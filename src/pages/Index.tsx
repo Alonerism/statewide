@@ -3,10 +3,24 @@ import { MainLayout } from '@/components/layout/MainLayout';
 import { NewRequestTab } from '@/components/tabs/NewRequestTab';
 import { StatewideTab } from '@/components/tabs/StatewideTab';
 import { AnalyticsTab } from '@/components/tabs/AnalyticsTab';
+import { PortfolioTab } from '@/components/tabs/PortfolioTab';
+import { ProfileTab } from '@/components/tabs/ProfileTab';
 import { useMaintenanceStore } from '@/store/maintenanceStore';
+import { useEffect } from 'react';
 
 const Index = () => {
-  const { activeTab } = useMaintenanceStore();
+  const { activeTab, theme } = useMaintenanceStore();
+
+  // Apply theme on mount
+  useEffect(() => {
+    if (theme === 'light') {
+      document.documentElement.classList.add('light');
+      document.documentElement.classList.remove('dark');
+    } else {
+      document.documentElement.classList.add('dark');
+      document.documentElement.classList.remove('light');
+    }
+  }, [theme]);
 
   return (
     <MainLayout>
@@ -21,6 +35,8 @@ const Index = () => {
           {activeTab === 'new-request' && <NewRequestTab />}
           {activeTab === 'statewide' && <StatewideTab />}
           {activeTab === 'analytics' && <AnalyticsTab />}
+          {activeTab === 'portfolio' && <PortfolioTab />}
+          {activeTab === 'profile' && <ProfileTab />}
         </motion.div>
       </AnimatePresence>
     </MainLayout>

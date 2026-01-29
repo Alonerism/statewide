@@ -1,25 +1,31 @@
 import { motion } from 'framer-motion';
-import { FileText, LayoutGrid, BarChart3, Building2, ChevronRight } from 'lucide-react';
+import { FileText, LayoutGrid, BarChart3, Building2, ChevronRight, User, Briefcase } from 'lucide-react';
 import { useMaintenanceStore } from '@/store/maintenanceStore';
+import { useTranslation } from '@/hooks/useTranslation';
 import { cn } from '@/lib/utils';
 
 import { UserRole } from '@/types/maintenance';
 
+type TabType = 'new-request' | 'statewide' | 'analytics' | 'portfolio' | 'profile';
+
 type NavItem = {
-  id: 'new-request' | 'statewide' | 'analytics';
-  label: string;
+  id: TabType;
+  labelKey: string;
   icon: typeof FileText;
   roles: UserRole[];
 };
 
 const navItems: NavItem[] = [
-  { id: 'new-request', label: 'New Request', icon: FileText, roles: ['property-manager'] },
-  { id: 'statewide', label: 'Statewide', icon: LayoutGrid, roles: ['back-office', 'property-manager'] },
-  { id: 'analytics', label: 'Analytics', icon: BarChart3, roles: ['back-office'] },
+  { id: 'new-request', labelKey: 'nav.newRequest', icon: FileText, roles: ['property-manager'] },
+  { id: 'profile', labelKey: 'nav.profile', icon: User, roles: ['property-manager'] },
+  { id: 'statewide', labelKey: 'nav.statewide', icon: LayoutGrid, roles: ['back-office'] },
+  { id: 'portfolio', labelKey: 'nav.portfolio', icon: Briefcase, roles: ['back-office'] },
+  { id: 'analytics', labelKey: 'nav.analytics', icon: BarChart3, roles: ['back-office'] },
 ];
 
 export function Sidebar() {
-  const { activeTab, setActiveTab, currentRole } = useMaintenanceStore();
+  const { t } = useTranslation();
+  const { activeTab, setActiveTab, currentRole, setCurrentRole } = useMaintenanceStore();
 
   const visibleItems = navItems.filter((item) =>
     item.roles.includes(currentRole)
@@ -47,7 +53,7 @@ export function Sidebar() {
 
       {/* Navigation */}
       <nav className="flex-1 p-4 space-y-1">
-        <p className="section-title px-4">Navigation</p>
+        <p className="section-title px-4">{t('nav.navigation')}</p>
         {visibleItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -55,13 +61,13 @@ export function Sidebar() {
           return (
             <motion.button
               key={item.id}
-              onClick={() => setActiveTab(item.id as typeof activeTab)}
+              onClick={() => setActiveTab(item.id)}
               className={cn('nav-item w-full relative', isActive && 'active')}
               whileHover={{ x: 4 }}
               whileTap={{ scale: 0.98 }}
             >
               <Icon className="w-4 h-4" />
-              <span className="flex-1 text-left">{item.label}</span>
+              <span className="flex-1 text-left">{t(item.labelKey as any)}</span>
               {isActive && (
                 <motion.div
                   layoutId="nav-indicator"
@@ -79,25 +85,25 @@ export function Sidebar() {
 
       {/* Role Switcher (for demo) */}
       <div className="p-4 border-t border-sidebar-border">
-        <p className="section-title px-4">Demo Role</p>
+        <p className="section-title px-4">{t('nav.demoRole')}</p>
         <div className="space-y-1">
           <button
-            onClick={() => useMaintenanceStore.getState().setCurrentRole('property-manager')}
+            onClick={() => setCurrentRole('property-manager')}
             className={cn(
               'nav-item w-full text-xs',
               currentRole === 'property-manager' && 'active'
             )}
           >
-            Property Manager
+            {t('nav.propertyManager')}
           </button>
           <button
-            onClick={() => useMaintenanceStore.getState().setCurrentRole('back-office')}
+            onClick={() => setCurrentRole('back-office')}
             className={cn(
               'nav-item w-full text-xs',
               currentRole === 'back-office' && 'active'
             )}
           >
-            Back Office
+            {t('nav.backOffice')}
           </button>
         </div>
       </div>
@@ -107,7 +113,7 @@ export function Sidebar() {
         <div className="glass-card p-3">
           <div className="flex items-center gap-2">
             <div className="w-2 h-2 rounded-full bg-status-closed animate-pulse" />
-            <span className="text-xs text-muted-foreground">System Online</span>
+            <span className="text-xs text-muted-foreground">{t('nav.systemOnline')}</span>
           </div>
         </div>
       </div>

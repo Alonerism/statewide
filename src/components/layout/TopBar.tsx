@@ -1,9 +1,12 @@
 import { motion } from 'framer-motion';
 import { Bell, Search, User, Clock } from 'lucide-react';
 import { useMaintenanceStore } from '@/store/maintenanceStore';
+import { useTranslation } from '@/hooks/useTranslation';
+import { SettingsDropdown } from './SettingsDropdown';
 import { useEffect, useState } from 'react';
 
 export function TopBar() {
+  const { t } = useTranslation();
   const { currentRole, tickets } = useMaintenanceStore();
   const [currentTime, setCurrentTime] = useState(new Date());
 
@@ -29,7 +32,7 @@ export function TopBar() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <input
               type="text"
-              placeholder="Search tickets, properties..."
+              placeholder={t('topbar.search')}
               className="bg-muted/50 border border-border/50 rounded-lg pl-10 pr-4 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30 transition-all w-64"
             />
           </div>
@@ -40,13 +43,13 @@ export function TopBar() {
           <div className="flex items-center gap-2">
             <div className="w-2 h-2 rounded-full bg-status-open" />
             <span className="text-xs text-muted-foreground">
-              <span className="font-medium text-foreground">{openTickets}</span> Open
+              <span className="font-medium text-foreground">{openTickets}</span> {t('topbar.open')}
             </span>
           </div>
           <div className="flex items-center gap-2">
             <div className="w-2 h-2 rounded-full bg-status-progress" />
             <span className="text-xs text-muted-foreground">
-              <span className="font-medium text-foreground">{inProgressTickets}</span> In Progress
+              <span className="font-medium text-foreground">{inProgressTickets}</span> {t('topbar.inProgress')}
             </span>
           </div>
         </div>
@@ -65,12 +68,14 @@ export function TopBar() {
             )}
           </button>
 
+          <SettingsDropdown />
+
           <div className="flex items-center gap-3 pl-4 border-l border-border/50">
             <div className="text-right">
               <p className="text-xs font-medium text-foreground">
-                {currentRole === 'property-manager' ? 'Property Manager' : 'Back Office'}
+                {currentRole === 'property-manager' ? t('nav.propertyManager') : t('nav.backOffice')}
               </p>
-              <p className="text-xs text-muted-foreground">Statewide Ops</p>
+              <p className="text-xs text-muted-foreground">{t('topbar.stateOps')}</p>
             </div>
             <div className="w-8 h-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
               <User className="w-4 h-4 text-primary" />

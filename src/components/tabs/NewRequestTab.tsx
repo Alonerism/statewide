@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Building2, 
@@ -11,10 +11,12 @@ import {
   CheckCircle2,
   ChevronDown,
   Star,
-  Send
+  Send,
+  Info
 } from 'lucide-react';
-import { MOCK_PROPERTIES, ISSUE_TYPES, Property } from '@/types/maintenance';
+import { ISSUE_TYPES, Property } from '@/types/maintenance';
 import { useMaintenanceStore } from '@/store/maintenanceStore';
+import { useTranslation } from '@/hooks/useTranslation';
 
 interface FormData {
   property: Property | null;
@@ -28,18 +30,6 @@ interface FormData {
   description: string;
 }
 
-const initialFormData: FormData = {
-  property: null,
-  unit: '',
-  reporterName: '',
-  phoneHome: '',
-  phoneWork: '',
-  issueType: '',
-  otherIssue: '',
-  bestTime: '',
-  description: '',
-};
-
 const bestTimeOptions = [
   'Morning (8am-12pm)',
   'Afternoon (12pm-5pm)',
@@ -49,16 +39,47 @@ const bestTimeOptions = [
 ];
 
 export function NewRequestTab() {
+  const { t } = useTranslation();
+  const { addTicket, managerProfile, properties } = useMaintenanceStore();
+  
+  // Get manager's assigned properties
+  const assignedProperties = managerProfile?.assignedPropertyIds?.length
+    ? properties.filter(p => managerProfile.assignedPropertyIds.includes(p.id))
+    : properties;
+
+  const initialFormData: FormData = {
+    property: null,
+    unit: '',
+    reporterName: managerProfile?.name || '',
+    phoneHome: managerProfile?.phoneHome || '',
+    phoneWork: managerProfile?.phoneWork || '',
+    issueType: '',
+    otherIssue: '',
+    bestTime: '',
+    description: '',
+  };
+
   const [formData, setFormData] = useState<FormData>(initialFormData);
   const [propertySearch, setPropertySearch] = useState('');
   const [isPropertyOpen, setIsPropertyOpen] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const { addTicket } = useMaintenanceStore();
+
+  // Update form when manager profile changes
+  useEffect(() => {
+    if (managerProfile) {
+      setFormData(prev => ({
+        ...prev,
+        reporterName: prev.reporterName || managerProfile.name,
+        phoneHome: prev.phoneHome || managerProfile.phoneHome,
+        phoneWork: prev.phoneWork || managerProfile.phoneWork,
+      }));
+    }
+  }, [managerProfile]);
 
   const starredIssues = ISSUE_TYPES.filter((i) => i.starred);
   const regularIssues = ISSUE_TYPES.filter((i) => !i.starred);
 
-  const filteredProperties = MOCK_PROPERTIES.filter(
+  const filteredProperties = assignedProperties.filter(
     (p) =>
       p.code.toLowerCase().includes(propertySearch.toLowerCase()) ||
       p.address.toLowerCase().includes(propertySearch.toLowerCase())
@@ -86,7 +107,12 @@ export function NewRequestTab() {
     setIsSubmitted(true);
     setTimeout(() => {
       setIsSubmitted(false);
-      setFormData(initialFormData);
+      setFormData({
+        ...initialFormData,
+        reporterName: managerProfile?.name || '',
+        phoneHome: managerProfile?.phoneHome || '',
+        phoneWork: managerProfile?.phoneWork || '',
+      });
     }, 3000);
   };
 
@@ -97,6 +123,8 @@ export function NewRequestTab() {
     formData.issueType &&
     (formData.issueType !== 'Other' || formData.otherIssue) &&
     formData.description;
+
+  const hasProfile = managerProfile && managerProfile.name;
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -118,10 +146,8 @@ export function NewRequestTab() {
             >
               <CheckCircle2 className="w-10 h-10 text-status-closed" />
             </motion.div>
-            <h2 className="text-2xl font-light text-foreground mb-2">Request Submitted</h2>
-            <p className="text-muted-foreground">
-              Your maintenance request has been logged and will be processed shortly.
-            </p>
+            <h2 className="text-2xl font-light text-foreground mb-2">{t('request.submitted')}</h2>
+            <p className="text-muted-foreground">{t('request.submittedMessage')}</p>
           </motion.div>
         ) : (
           <motion.div
@@ -133,11 +159,26 @@ export function NewRequestTab() {
           >
             {/* Header */}
             <div className="mb-8">
-              <h1 className="text-2xl font-light text-foreground mb-2">New Maintenance Request</h1>
-              <p className="text-sm text-muted-foreground">
-                Complete the intake form below to submit a new maintenance ticket.
-              </p>
+              <h1 className="text-2xl font-light text-foreground mb-2">{t('request.title')}</h1>
+              <p className="text-sm text-muted-foreground">{t('request.subtitle')}</p>
             </div>
+
+            {/* Profile Notice */}
+            {hasProfile && (
+              <motion.div
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="flex items-center gap-3 p-4 rounded-lg bg-primary/5 border border-primary/20"
+              >
+                <Info className="w-4 h-4 text-primary" />
+                <p className="text-sm text-muted-foreground">
+                  Logged in as <span className="text-foreground font-medium">{managerProfile.name}</span>
+                  {managerProfile.assignedPropertyIds.length > 0 && (
+                    <> • Managing {managerProfile.assignedPropertyIds.length} properties</>
+                  )}
+                </p>
+              </motion.div>
+            )}
 
             {/* Form Sections */}
             <div className="space-y-4">
@@ -153,8 +194,8 @@ export function NewRequestTab() {
                     <Building2 className="w-4 h-4 text-primary" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-medium text-foreground">Property</h3>
-                    <p className="text-xs text-muted-foreground">Select the property location</p>
+                    <h3 className="text-sm font-medium text-foreground">{t('request.property')}</h3>
+                    <p className="text-xs text-muted-foreground">{t('request.selectProperty')}</p>
                   </div>
                 </div>
 
@@ -166,7 +207,7 @@ export function NewRequestTab() {
                     <span className={formData.property ? 'text-foreground' : 'text-muted-foreground/60'}>
                       {formData.property
                         ? `${formData.property.code} – ${formData.property.address}`
-                        : 'Search or select property...'}
+                        : t('request.searchProperty')}
                     </span>
                     <ChevronDown className={`w-4 h-4 transition-transform ${isPropertyOpen ? 'rotate-180' : ''}`} />
                   </button>
@@ -184,7 +225,7 @@ export function NewRequestTab() {
                             type="text"
                             value={propertySearch}
                             onChange={(e) => setPropertySearch(e.target.value)}
-                            placeholder="Search properties..."
+                            placeholder={t('request.searchProperties')}
                             className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
                           />
                         </div>
@@ -224,14 +265,14 @@ export function NewRequestTab() {
                     <User className="w-4 h-4 text-primary" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-medium text-foreground">Reporter Information</h3>
-                    <p className="text-xs text-muted-foreground">Who is reporting this issue?</p>
+                    <h3 className="text-sm font-medium text-foreground">{t('request.reporter')}</h3>
+                    <p className="text-xs text-muted-foreground">{t('request.whoReporting')}</p>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs text-muted-foreground mb-1.5">Unit Number</label>
+                    <label className="block text-xs text-muted-foreground mb-1.5">{t('request.unitNumber')}</label>
                     <input
                       type="text"
                       value={formData.unit}
@@ -241,13 +282,16 @@ export function NewRequestTab() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-muted-foreground mb-1.5">Reporter Name</label>
+                    <label className="block text-xs text-muted-foreground mb-1.5">
+                      {t('request.reporterName')}
+                      {hasProfile && <span className="ml-1 text-primary text-[10px]">(auto-filled)</span>}
+                    </label>
                     <input
                       type="text"
                       value={formData.reporterName}
                       onChange={(e) => setFormData({ ...formData, reporterName: e.target.value })}
                       placeholder="Full name"
-                      className="input-field"
+                      className={`input-field ${hasProfile ? 'bg-primary/5 border-primary/20' : ''}`}
                     />
                   </div>
                 </div>
@@ -256,27 +300,29 @@ export function NewRequestTab() {
                   <div>
                     <label className="block text-xs text-muted-foreground mb-1.5">
                       <Phone className="w-3 h-3 inline mr-1" />
-                      Home Phone
+                      {t('request.homePhone')}
+                      {hasProfile && managerProfile.phoneHome && <span className="ml-1 text-primary text-[10px]">(auto-filled)</span>}
                     </label>
                     <input
                       type="tel"
                       value={formData.phoneHome}
                       onChange={(e) => setFormData({ ...formData, phoneHome: e.target.value })}
-                      placeholder="Optional"
-                      className="input-field"
+                      placeholder={t('request.optional')}
+                      className={`input-field ${hasProfile && managerProfile.phoneHome ? 'bg-primary/5 border-primary/20' : ''}`}
                     />
                   </div>
                   <div>
                     <label className="block text-xs text-muted-foreground mb-1.5">
                       <Phone className="w-3 h-3 inline mr-1" />
-                      Work Phone
+                      {t('request.workPhone')}
+                      {hasProfile && managerProfile.phoneWork && <span className="ml-1 text-primary text-[10px]">(auto-filled)</span>}
                     </label>
                     <input
                       type="tel"
                       value={formData.phoneWork}
                       onChange={(e) => setFormData({ ...formData, phoneWork: e.target.value })}
-                      placeholder="Optional"
-                      className="input-field"
+                      placeholder={t('request.optional')}
+                      className={`input-field ${hasProfile && managerProfile.phoneWork ? 'bg-primary/5 border-primary/20' : ''}`}
                     />
                   </div>
                 </div>
@@ -294,8 +340,8 @@ export function NewRequestTab() {
                     <Wrench className="w-4 h-4 text-primary" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-medium text-foreground">Issue Type</h3>
-                    <p className="text-xs text-muted-foreground">Select the category of the problem</p>
+                    <h3 className="text-sm font-medium text-foreground">{t('request.issueType')}</h3>
+                    <p className="text-xs text-muted-foreground">{t('request.selectCategory')}</p>
                   </div>
                 </div>
 
@@ -303,7 +349,7 @@ export function NewRequestTab() {
                 <div className="mb-4">
                   <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1">
                     <Star className="w-3 h-3 text-status-open" fill="currentColor" />
-                    Priority Issues
+                    {t('request.priorityIssues')}
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {starredIssues.map((issue) => (
@@ -324,7 +370,7 @@ export function NewRequestTab() {
 
                 {/* Regular Issues */}
                 <div>
-                  <p className="text-xs text-muted-foreground mb-2">All Issues</p>
+                  <p className="text-xs text-muted-foreground mb-2">{t('request.allIssues')}</p>
                   <div className="flex flex-wrap gap-2">
                     {regularIssues.map((issue) => (
                       <button
@@ -355,7 +401,7 @@ export function NewRequestTab() {
                         type="text"
                         value={formData.otherIssue}
                         onChange={(e) => setFormData({ ...formData, otherIssue: e.target.value })}
-                        placeholder="Describe the issue type..."
+                        placeholder={t('request.describeIssue')}
                         className="input-field"
                       />
                     </motion.div>
@@ -375,8 +421,8 @@ export function NewRequestTab() {
                     <Clock className="w-4 h-4 text-primary" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-medium text-foreground">Best Time for Repairs</h3>
-                    <p className="text-xs text-muted-foreground">When can maintenance access the unit?</p>
+                    <h3 className="text-sm font-medium text-foreground">{t('request.bestTime')}</h3>
+                    <p className="text-xs text-muted-foreground">{t('request.whenAccess')}</p>
                   </div>
                 </div>
 
@@ -409,15 +455,15 @@ export function NewRequestTab() {
                     <FileText className="w-4 h-4 text-primary" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-medium text-foreground">Problem Description</h3>
-                    <p className="text-xs text-muted-foreground">Provide details about the issue</p>
+                    <h3 className="text-sm font-medium text-foreground">{t('request.description')}</h3>
+                    <p className="text-xs text-muted-foreground">{t('request.provideDetails')}</p>
                   </div>
                 </div>
 
                 <textarea
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  placeholder="Describe the problem in detail. Include when it started, severity, and any relevant information..."
+                  placeholder={t('request.descriptionPlaceholder')}
                   rows={5}
                   className="input-field resize-none"
                 />
@@ -437,7 +483,7 @@ export function NewRequestTab() {
                   }`}
                 >
                   <Send className="w-4 h-4" />
-                  SUBMIT REQUEST
+                  {t('request.submit')}
                 </button>
               </motion.div>
             </div>
