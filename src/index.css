@@ -93,6 +93,49 @@
     --sidebar-border: 225 10% 14%;
     --sidebar-ring: 227 89% 63%;
   }
+
+  .light {
+    /* Light Theme - Enterprise/Architectural */
+    --background: 220 20% 97%;
+    --foreground: 225 15% 15%;
+    --card: 0 0% 100%;
+    --card-foreground: 225 15% 15%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 225 15% 15%;
+    --primary: 227 89% 55%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 14% 92%;
+    --secondary-foreground: 225 12% 35%;
+    --muted: 220 14% 94%;
+    --muted-foreground: 220 10% 45%;
+    --accent: 227 89% 55%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 62% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 14% 88%;
+    --input: 220 14% 92%;
+    --ring: 227 89% 55%;
+    
+    /* Status Colors - slightly adjusted for light mode */
+    --status-open: 38 92% 50%;
+    --status-progress: 227 89% 55%;
+    --status-closed: 142 52% 40%;
+    
+    /* Glass Effects - light mode */
+    --glass-bg: 0 0% 100% / 0.8;
+    --glass-border: 220 14% 80% / 0.5;
+    --glass-shadow: 0 8px 32px hsl(220 20% 80% / 0.3);
+    
+    /* Sidebar - light mode */
+    --sidebar-background: 220 20% 98%;
+    --sidebar-foreground: 225 12% 35%;
+    --sidebar-primary: 227 89% 55%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 220 14% 94%;
+    --sidebar-accent-foreground: 225 15% 15%;
+    --sidebar-border: 220 14% 90%;
+    --sidebar-ring: 227 89% 55%;
+  }
 }
 
 @layer base {
