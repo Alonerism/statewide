@@ -200,6 +200,12 @@
     background-size: 40px 40px;
   }
 
+  .light .blueprint-grid {
+    background-image: 
+      linear-gradient(hsl(220 14% 70% / 0.15) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(220 14% 70% / 0.15) 1px, transparent 1px);
+  }
+
   .input-field {
     @apply w-full bg-muted/50 border border-border/50 rounded-lg px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30 transition-all duration-200;
   }
