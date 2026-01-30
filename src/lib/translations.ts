@@ -11,13 +11,16 @@ export const translations = {
     'nav.backOffice': 'Back Office',
     'nav.systemOnline': 'System Online',
     'nav.navigation': 'Navigation',
-    
+    'nav.settings': 'Settings',
+    'nav.collapseSidebar': 'Collapse Sidebar',
+    'nav.expandSidebar': 'Expand Sidebar',
+
     // TopBar
     'topbar.search': 'Search tickets, properties...',
     'topbar.open': 'Open',
     'topbar.inProgress': 'In Progress',
     'topbar.stateOps': 'Statewide Ops',
-    
+
     // New Request Form
     'request.title': 'New Maintenance Request',
     'request.subtitle': 'Complete the intake form below to submit a new maintenance ticket.',
@@ -45,7 +48,7 @@ export const translations = {
     'request.submit': 'SUBMIT REQUEST',
     'request.submitted': 'Request Submitted',
     'request.submittedMessage': 'Your maintenance request has been logged and will be processed shortly.',
-    
+
     // Profile
     'profile.title': 'My Profile',
     'profile.subtitle': 'Your information will auto-fill maintenance request forms.',
@@ -57,7 +60,7 @@ export const translations = {
     'profile.selectProperties': 'Select the properties you manage',
     'profile.saveProfile': 'Save Profile',
     'profile.profileSaved': 'Profile saved successfully',
-    
+
     // Portfolio
     'portfolio.title': 'Property Portfolio',
     'portfolio.subtitle': 'Manage all properties, addresses, and assigned managers.',
@@ -75,7 +78,7 @@ export const translations = {
     'portfolio.unitPhotos': 'Unit Photos',
     'portfolio.addPhotos': 'Add Photos',
     'portfolio.noPhotos': 'No photos yet',
-    
+
     // Settings
     'settings.theme': 'Theme',
     'settings.light': 'Light',
@@ -83,7 +86,7 @@ export const translations = {
     'settings.language': 'Language',
     'settings.english': 'English',
     'settings.spanish': 'Español',
-    
+
     // Common
     'common.save': 'Save',
     'common.cancel': 'Cancel',
@@ -105,13 +108,16 @@ export const translations = {
     'nav.backOffice': 'Back Office',
     'nav.systemOnline': 'Sistema en Línea',
     'nav.navigation': 'Navegación',
-    
+    'nav.settings': 'Configuración',
+    'nav.collapseSidebar': 'Contraer Barra Lateral',
+    'nav.expandSidebar': 'Expandir Barra Lateral',
+
     // TopBar
     'topbar.search': 'Buscar tickets, propiedades...',
     'topbar.open': 'Abierto',
     'topbar.inProgress': 'En Progreso',
     'topbar.stateOps': 'Operaciones Estatales',
-    
+
     // New Request Form
     'request.title': 'Nueva Solicitud de Mantenimiento',
     'request.subtitle': 'Complete el formulario a continuación para enviar un nuevo ticket de mantenimiento.',
@@ -139,7 +145,7 @@ export const translations = {
     'request.submit': 'ENVIAR SOLICITUD',
     'request.submitted': 'Solicitud Enviada',
     'request.submittedMessage': 'Su solicitud de mantenimiento ha sido registrada y será procesada en breve.',
-    
+
     // Profile
     'profile.title': 'Mi Perfil',
     'profile.subtitle': 'Su información se completará automáticamente en los formularios de solicitud de mantenimiento.',
@@ -151,7 +157,7 @@ export const translations = {
     'profile.selectProperties': 'Seleccione las propiedades que administra',
     'profile.saveProfile': 'Guardar Perfil',
     'profile.profileSaved': 'Perfil guardado exitosamente',
-    
+
     // Portfolio
     'portfolio.title': 'Portafolio de Propiedades',
     'portfolio.subtitle': 'Administre todas las propiedades, direcciones y administradores asignados.',
@@ -169,7 +175,7 @@ export const translations = {
     'portfolio.unitPhotos': 'Fotos de la Unidad',
     'portfolio.addPhotos': 'Agregar Fotos',
     'portfolio.noPhotos': 'Sin fotos aún',
-    
+
     // Settings
     'settings.theme': 'Tema',
     'settings.light': 'Claro',
@@ -177,7 +183,7 @@ export const translations = {
     'settings.language': 'Idioma',
     'settings.english': 'English',
     'settings.spanish': 'Español',
-    
+
     // Common
     'common.save': 'Guardar',
     'common.cancel': 'Cancelar',
@@ -193,10 +199,10 @@ export type TranslationKey = keyof typeof translations.en;
 
 export function useTranslation() {
   const { language } = require('@/store/maintenanceStore').useMaintenanceStore();
-  
+
   const t = (key: TranslationKey): string => {
     return translations[language]?.[key] || translations.en[key] || key;
   };
-  
+
   return { t, language };
 }

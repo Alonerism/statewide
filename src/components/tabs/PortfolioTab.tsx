@@ -1,20 +1,31 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Building2, 
-  MapPin, 
-  User, 
-  Plus, 
-  Edit2, 
-  Trash2, 
-  X, 
+import {
+  Building2,
+  MapPin,
+  User,
+  Plus,
+  Edit2,
+  Trash2,
+  X,
   Save,
   Image,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Loader2
 } from 'lucide-react';
+import { useStore } from '@/hooks/useData';
 import { useMaintenanceStore, PropertyWithManager } from '@/store/maintenanceStore';
 import { useTranslation } from '@/hooks/useTranslation';
+import { toast } from 'sonner';
+
+// Parse units from free-form input (supports commas, spaces, newlines, semicolons)
+function parseUnits(input: string): string[] {
+  return input
+    .split(/[\s,;\n]+/) // Split on whitespace, commas, semicolons, newlines
+    .map((u) => u.trim())
+    .filter(Boolean);
+}
 
 interface EditingProperty {
   id?: string;
@@ -22,42 +33,63 @@ interface EditingProperty {
   address: string;
   managerId: string;
   units: string[];
+  unitsText: string; // Raw text input for units (parsed on save)
 }
 
 export function PortfolioTab() {
   const { t } = useTranslation();
-  const { properties, updateProperty, addProperty, deleteProperty } = useMaintenanceStore();
+  const { properties, updateProperty, addProperty, deleteProperty, propertiesLoading } = useStore();
   const [editingProperty, setEditingProperty] = useState<EditingProperty | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [expandedPropertyId, setExpandedPropertyId] = useState<string | null>(null);
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!editingProperty) return;
-    
-    if (editingProperty.id) {
-      updateProperty(editingProperty.id, {
-        code: editingProperty.code,
-        address: editingProperty.address,
-        managerId: editingProperty.managerId || undefined,
-        units: editingProperty.units,
-      });
-    } else {
-      addProperty({
-        code: editingProperty.code,
-        address: editingProperty.address,
-        managerId: editingProperty.managerId || undefined,
-        units: editingProperty.units,
-      });
+
+    // Parse units from the raw text input on save
+    const parsedUnits = parseUnits(editingProperty.unitsText);
+
+    setIsSaving(true);
+    try {
+      if (editingProperty.id) {
+        await updateProperty(editingProperty.id, {
+          code: editingProperty.code,
+          address: editingProperty.address,
+          managerId: editingProperty.managerId || undefined,
+          units: parsedUnits,
+        });
+        toast.success('Property updated successfully');
+      } else {
+        await addProperty({
+          code: editingProperty.code,
+          address: editingProperty.address,
+          managerId: editingProperty.managerId || undefined,
+          units: parsedUnits,
+        });
+        toast.success('Property added successfully');
+      }
+
+      setEditingProperty(null);
+      setIsAdding(false);
+    } catch (error) {
+      console.error('Failed to save property:', error);
+      toast.error('Failed to save property');
+    } finally {
+      setIsSaving(false);
     }
-    
-    setEditingProperty(null);
-    setIsAdding(false);
   };
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this property?')) {
-      deleteProperty(id);
+      try {
+        await deleteProperty(id);
+        toast.success('Property deleted successfully');
+      } catch (error) {
+        console.error('Failed to delete property:', error);
+        toast.error('Failed to delete property');
+      }
     }
   };
 
@@ -68,6 +100,7 @@ export function PortfolioTab() {
       address: property.address,
       managerId: property.managerId || '',
       units: property.units,
+      unitsText: property.units.join(', '),
     });
     setIsAdding(false);
   };
@@ -78,6 +111,7 @@ export function PortfolioTab() {
       address: '',
       managerId: '',
       units: ['1A', '1B', '2A', '2B'],
+      unitsText: '1A, 1B, 2A, 2B',
     });
     setIsAdding(true);
   };
@@ -177,19 +211,22 @@ export function PortfolioTab() {
 
               <div className="mt-4">
                 <label className="block text-xs text-muted-foreground mb-1.5">
-                  {t('portfolio.units')} (comma-separated)
+                  {t('portfolio.units')} (commas, spaces, or one per line)
                 </label>
-                <input
-                  type="text"
-                  value={editingProperty?.units.join(', ') || ''}
+                <textarea
+                  value={editingProperty?.unitsText || ''}
                   onChange={(e) =>
                     setEditingProperty((prev) =>
-                      prev ? { ...prev, units: e.target.value.split(',').map((u) => u.trim()).filter(Boolean) } : null
+                      prev ? { ...prev, unitsText: e.target.value } : null
                     )
                   }
-                  placeholder="e.g., 1A, 1B, 2A, 2B"
-                  className="input-field"
+                  placeholder="e.g., 1A, 1B, 2A, 2B or&#10;1A 1B 2A 2B or&#10;1A&#10;1B&#10;2A"
+                  className="input-field min-h-[80px] resize-y"
+                  rows={3}
                 />
+                <p className="text-xs text-muted-foreground mt-1">
+                  {parseUnits(editingProperty?.unitsText || '').length} unit(s) detected
+                </p>
               </div>
 
               <div className="flex gap-2 mt-4">

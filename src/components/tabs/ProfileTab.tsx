@@ -1,14 +1,23 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { User, Mail, Phone, Building2, CheckCircle2, Save } from 'lucide-react';
-import { useMaintenanceStore, ManagerProfile } from '@/store/maintenanceStore';
+import { User, Mail, Phone, Building2, CheckCircle2, Save, Loader2, Bell, BellOff } from 'lucide-react';
+import { useStore } from '@/hooks/useData';
+import { ManagerProfile } from '@/store/maintenanceStore';
 import { useTranslation } from '@/hooks/useTranslation';
+import { toast } from 'sonner';
+import { useAuth } from '@/contexts/AuthContext';
+import { useUpdateEmailPreference } from '@/hooks/useNotificationSettings';
 
 export function ProfileTab() {
   const { t } = useTranslation();
-  const { managerProfile, setManagerProfile, properties } = useMaintenanceStore();
+  const { managerProfile, setManagerProfile, properties } = useStore();
   const [showSaved, setShowSaved] = useState(false);
-  
+
+  // Auth context
+  const auth = useAuth();
+  const updateEmailPreference = useUpdateEmailPreference();
+  const [emailNotificationsEnabled, setEmailNotificationsEnabled] = useState(true);
+
   const [formData, setFormData] = useState<Omit<ManagerProfile, 'id'>>({
     name: '',
     email: '',
@@ -29,6 +38,13 @@ export function ProfileTab() {
     }
   }, [managerProfile]);
 
+  // Load email notification preference from auth profile
+  useEffect(() => {
+    if (auth?.profile) {
+      setEmailNotificationsEnabled(auth.profile.email_notifications_enabled ?? true);
+    }
+  }, [auth?.profile]);
+
   const handleSave = () => {
     const profile: ManagerProfile = {
       id: managerProfile?.id || Date.now().toString(),
@@ -36,8 +52,30 @@ export function ProfileTab() {
     };
     setManagerProfile(profile);
     setShowSaved(true);
+    toast.success(t('profile.profileSaved'));
     setTimeout(() => setShowSaved(false), 2000);
   };
+
+  const handleToggleEmailNotifications = async () => {
+    if (!auth?.user || !updateEmailPreference) return;
+
+    const newValue = !emailNotificationsEnabled;
+    setEmailNotificationsEnabled(newValue);
+
+    try {
+      await updateEmailPreference.mutateAsync({
+        userId: auth.user.id,
+        enabled: newValue,
+      });
+      toast.success(newValue ? 'Email notifications enabled' : 'Email notifications disabled');
+    } catch (err) {
+      // Revert on error
+      setEmailNotificationsEnabled(!newValue);
+      toast.error(err instanceof Error ? err.message : 'Failed to update notification preference');
+    }
+  };
+
+  const showEmailPreference = auth?.user && (auth?.isOps || auth?.isAdmin);
 
   const toggleProperty = (propertyId: string) => {
     setFormData((prev) => ({
@@ -195,6 +233,57 @@ export function ProfileTab() {
             </div>
           )}
         </motion.div>
+
+        {/* Email Notification Preferences (for ops/admin users) */}
+        {showEmailPreference && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.25 }}
+            className="glass-panel p-6"
+          >
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-8 h-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
+                <Bell className="w-4 h-4 text-primary" />
+              </div>
+              <div>
+                <h3 className="text-sm font-medium text-foreground">Email Notifications</h3>
+                <p className="text-xs text-muted-foreground">Receive email alerts for maintenance events</p>
+              </div>
+            </div>
+
+            <label className="flex items-center gap-3 p-4 rounded-lg border border-border/50 hover:border-border transition-colors cursor-pointer">
+              <button
+                onClick={handleToggleEmailNotifications}
+                disabled={updateEmailPreference?.isPending}
+                className={`relative w-12 h-6 rounded-full transition-colors ${
+                  emailNotificationsEnabled ? 'bg-primary' : 'bg-muted'
+                } ${updateEmailPreference?.isPending ? 'opacity-50 cursor-not-allowed' : ''}`}
+              >
+                <span
+                  className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-transform ${
+                    emailNotificationsEnabled ? 'left-7' : 'left-1'
+                  }`}
+                />
+              </button>
+              <div className="flex-1">
+                <span className="text-sm font-medium text-foreground">
+                  {emailNotificationsEnabled ? 'Notifications Enabled' : 'Notifications Disabled'}
+                </span>
+                <p className="text-xs text-muted-foreground">
+                  {emailNotificationsEnabled
+                    ? 'You will receive emails for new tickets, status changes, and closures.'
+                    : 'You will not receive any email notifications.'}
+                </p>
+              </div>
+              {emailNotificationsEnabled ? (
+                <Bell className="w-5 h-5 text-primary" />
+              ) : (
+                <BellOff className="w-5 h-5 text-muted-foreground" />
+              )}
+            </label>
+          </motion.div>
+        )}
 
         {/* Save Button */}
         <motion.div

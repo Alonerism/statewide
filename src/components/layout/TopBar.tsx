@@ -1,14 +1,19 @@
 import { motion } from 'framer-motion';
-import { Bell, Search, User, Clock } from 'lucide-react';
+import { Search, User, Clock } from 'lucide-react';
 import { useMaintenanceStore } from '@/store/maintenanceStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { SettingsDropdown } from './SettingsDropdown';
+import { NotificationsCenter } from './NotificationsCenter';
 import { useEffect, useState } from 'react';
 
 export function TopBar() {
   const { t } = useTranslation();
-  const { currentRole, tickets } = useMaintenanceStore();
+  const { currentRole, tickets, sidebarCollapsed } = useMaintenanceStore();
   const [currentTime, setCurrentTime] = useState(new Date());
+
+  // Match sidebar widths (with offset for margin)
+  const expandedLeft = 224 + 16; // 14rem + 1rem margin = 240px
+  const collapsedLeft = 64 + 16; // 4rem + 1rem margin = 80px
 
   useEffect(() => {
     const interval = setInterval(() => setCurrentTime(new Date()), 60000);
@@ -21,9 +26,17 @@ export function TopBar() {
   return (
     <motion.header
       initial={{ y: -20, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.4, delay: 0.1, ease: 'easeOut' }}
-      className="fixed top-4 left-72 right-4 z-30"
+      animate={{
+        y: 0,
+        opacity: 1,
+        left: sidebarCollapsed ? collapsedLeft : expandedLeft,
+      }}
+      transition={{
+        y: { duration: 0.4, delay: 0.1, ease: 'easeOut' },
+        opacity: { duration: 0.4, delay: 0.1, ease: 'easeOut' },
+        left: { duration: 0.3, ease: [0.4, 0, 0.2, 1] }
+      }}
+      className="fixed top-4 right-4 z-30"
     >
       <div className="floating-bar px-6 py-3 flex items-center justify-between">
         {/* Left: Search */}
@@ -61,12 +74,7 @@ export function TopBar() {
             <span>{currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
           </div>
 
-          <button className="relative p-2 rounded-lg hover:bg-muted/50 transition-colors">
-            <Bell className="w-4 h-4 text-muted-foreground" />
-            {openTickets > 0 && (
-              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-status-open" />
-            )}
-          </button>
+          <NotificationsCenter />
 
           <SettingsDropdown />
 

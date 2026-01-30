@@ -5,6 +5,7 @@ import { StatewideTab } from '@/components/tabs/StatewideTab';
 import { AnalyticsTab } from '@/components/tabs/AnalyticsTab';
 import { PortfolioTab } from '@/components/tabs/PortfolioTab';
 import { ProfileTab } from '@/components/tabs/ProfileTab';
+import { SettingsTab } from '@/components/tabs/SettingsTab';
 import { useMaintenanceStore } from '@/store/maintenanceStore';
 import { useEffect } from 'react';
 
@@ -37,6 +38,7 @@ const Index = () => {
           {activeTab === 'analytics' && <AnalyticsTab />}
           {activeTab === 'portfolio' && <PortfolioTab />}
           {activeTab === 'profile' && <ProfileTab />}
+          {activeTab === 'settings' && <SettingsTab />}
         </motion.div>
       </AnimatePresence>
     </MainLayout>

@@ -17,10 +17,18 @@ import {
   Timer,
   UserCheck,
   X,
+  Loader2,
+  Camera,
+  ChevronDown,
 } from 'lucide-react';
 import { MaintenanceRequest, TicketStatus } from '@/types/maintenance';
-import { useMaintenanceStore } from '@/store/maintenanceStore';
+import { useStore } from '@/hooks/useData';
 import { format } from 'date-fns';
+import { toast } from 'sonner';
+import { TicketPhotoGallery } from '@/components/tickets/TicketPhotoGallery';
+import { TicketPhotoUpload } from '@/components/tickets/TicketPhotoUpload';
+import { useUploadMultiplePhotos, useTicketPhotos } from '@/hooks/useTicketPhotos';
+import { sendStatusChangeNotification } from '@/hooks/useSendNotification';
 
 function StatusBadge({ status }: { status: TicketStatus }) {
   const config = {
@@ -80,57 +88,135 @@ function TicketListItem({
 }
 
 function TicketInspector({ ticket }: { ticket: MaintenanceRequest }) {
-  const { updateTicketStatus, finalizeTicket, selectTicket } = useMaintenanceStore();
+  const { updateTicketStatus, finalizeTicket, selectTicket } = useStore();
   const [workDone, setWorkDone] = useState(ticket.workDone || '');
   const [timeSpent, setTimeSpent] = useState(ticket.timeSpent || '');
   const [unableReason, setUnableReason] = useState(ticket.unableReason || '');
   const [assignedTo, setAssignedTo] = useState(ticket.assignedTo || '');
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [isFinalizing, setIsFinalizing] = useState(false);
+  const [showPhotoUpload, setShowPhotoUpload] = useState(false);
 
-  const handleStatusChange = (status: TicketStatus) => {
-    updateTicketStatus(ticket.id, status);
+  // Photo hooks
+  const uploadPhotos = useUploadMultiplePhotos();
+  const { data: ticketPhotos } = useTicketPhotos(ticket.id);
+
+  // Count photos
+  const photoCount = ticketPhotos?.length || 0;
+
+  const handleStatusChange = async (newStatus: TicketStatus) => {
+    const oldStatus = ticket.status;
+    setIsUpdating(true);
+    try {
+      await updateTicketStatus(ticket.id, newStatus);
+      toast.success(`Status updated to ${newStatus.replace('-', ' ')}`);
+
+      // Send email notification (if configured)
+      if (oldStatus !== newStatus) {
+        try {
+          await sendStatusChangeNotification(
+            {
+              ticketId: ticket.id,
+              propertyCode: ticket.propertyCode,
+              propertyAddress: ticket.propertyAddress,
+              unit: ticket.unit,
+              reporterName: ticket.reporterName,
+              phoneHome: ticket.phoneHome,
+              phoneWork: ticket.phoneWork,
+              issueType: ticket.issueType,
+              description: ticket.description,
+              bestTimeForRepairs: ticket.bestTimeForRepairs,
+              status: newStatus,
+              createdAt: ticket.createdAt,
+            },
+            oldStatus
+          );
+        } catch (emailError) {
+          console.error('Failed to send status change notification:', emailError);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to update status:', error);
+      toast.error('Failed to update status');
+    } finally {
+      setIsUpdating(false);
+    }
   };
 
-  const handleFinalize = () => {
+  const handleFinalize = async () => {
     if (!workDone || !timeSpent || !assignedTo) return;
 
-    finalizeTicket(ticket.id, {
-      workDone,
-      timeSpent,
-      dateCompleted: new Date(),
-      unableReason: unableReason || undefined,
-      assignedTo,
-    });
+    setIsFinalizing(true);
+    try {
+      await finalizeTicket(ticket.id, {
+        workDone,
+        timeSpent,
+        dateCompleted: new Date(),
+        unableReason: unableReason || undefined,
+        assignedTo,
+      });
+      toast.success('Ticket finalized and notifications sent');
+    } catch (error) {
+      console.error('Failed to finalize ticket:', error);
+      toast.error('Failed to finalize ticket');
+    } finally {
+      setIsFinalizing(false);
+    }
+  };
+
+  const handlePhotosSelected = async (files: File[]) => {
+    try {
+      await uploadPhotos.mutateAsync({
+        ticketId: ticket.id,
+        files,
+      });
+      setShowPhotoUpload(false);
+    } catch (error) {
+      // Error is handled by the hook
+    }
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, x: 20 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: 20 }}
-      className="h-full flex flex-col"
-    >
-      {/* Header */}
-      <div className="flex items-center justify-between p-6 border-b border-border/50">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center">
-            <FileText className="w-5 h-5 text-primary" />
-          </div>
-          <div>
-            <h2 className="text-lg font-medium text-foreground">
-              {ticket.propertyCode} – Unit {ticket.unit}
-            </h2>
-            <p className="text-sm text-muted-foreground">{ticket.issueType}</p>
-          </div>
-        </div>
-        <button
-          onClick={() => selectTicket(null)}
-          className="p-2 rounded-lg hover:bg-muted/50 transition-colors"
-        >
-          <X className="w-4 h-4 text-muted-foreground" />
-        </button>
-      </div>
+    <>
+      {/* Modal Overlay */}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={() => selectTicket(null)}
+        className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50"
+      />
 
-      <div className="flex-1 overflow-y-auto">
+      {/* Modal Content */}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 20 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: 20 }}
+        transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+        className="fixed inset-4 md:inset-8 lg:inset-12 xl:inset-x-[15%] xl:inset-y-8 z-50 bg-card border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between p-6 border-b border-border/50 bg-muted/30">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center">
+              <FileText className="w-5 h-5 text-primary" />
+            </div>
+            <div>
+              <h2 className="text-lg font-medium text-foreground">
+                {ticket.propertyCode} – Unit {ticket.unit}
+              </h2>
+              <p className="text-sm text-muted-foreground">{ticket.issueType}</p>
+            </div>
+          </div>
+          <button
+            onClick={() => selectTicket(null)}
+            className="p-2 rounded-lg hover:bg-muted/50 transition-colors"
+          >
+            <X className="w-5 h-5 text-muted-foreground" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto">
         {/* Original Request */}
         <div className="p-6 border-b border-border/50">
           <h3 className="section-title">Original Request</h3>
@@ -198,6 +284,46 @@ function TicketInspector({ ticket }: { ticket: MaintenanceRequest }) {
                 <span className="text-xs text-muted-foreground">Description</span>
               </div>
               <p className="text-sm text-foreground leading-relaxed">{ticket.description}</p>
+            </div>
+
+            {/* Photos Section */}
+            <div className="glass-card p-4">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <Camera className="w-4 h-4 text-muted-foreground" />
+                  <span className="text-xs text-muted-foreground">
+                    Photos {photoCount > 0 && `(${photoCount})`}
+                  </span>
+                </div>
+                <button
+                  onClick={() => setShowPhotoUpload(!showPhotoUpload)}
+                  className="text-xs text-primary hover:text-primary/80 flex items-center gap-1"
+                >
+                  {showPhotoUpload ? 'Cancel' : 'Add Photos'}
+                  <ChevronDown className={`w-3 h-3 transition-transform ${showPhotoUpload ? 'rotate-180' : ''}`} />
+                </button>
+              </div>
+
+              {/* Photo Gallery */}
+              <TicketPhotoGallery ticketId={ticket.id} canDelete={true} />
+
+              {/* Photo Upload (collapsible) */}
+              <AnimatePresence>
+                {showPhotoUpload && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="mt-4 pt-4 border-t border-border/50"
+                  >
+                    <TicketPhotoUpload
+                      onFilesSelected={handlePhotosSelected}
+                      isUploading={uploadPhotos.isPending}
+                      maxFiles={5}
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             {/* Status Controls */}
@@ -315,23 +441,33 @@ function TicketInspector({ ticket }: { ticket: MaintenanceRequest }) {
 
             <button
               onClick={handleFinalize}
-              disabled={!workDone || !timeSpent || !assignedTo}
+              disabled={!workDone || !timeSpent || !assignedTo || isFinalizing}
               className={`w-full btn-primary py-4 text-base mt-6 ${
-                !workDone || !timeSpent || !assignedTo ? 'opacity-50 cursor-not-allowed' : ''
+                !workDone || !timeSpent || !assignedTo || isFinalizing ? 'opacity-50 cursor-not-allowed' : ''
               }`}
             >
-              <Send className="w-4 h-4" />
-              FINALIZE & SEND
+              {isFinalizing ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Finalizing...
+                </>
+              ) : (
+                <>
+                  <Send className="w-4 h-4" />
+                  FINALIZE & SEND
+                </>
+              )}
             </button>
           </div>
         </div>
-      </div>
-    </motion.div>
+        </div>
+      </motion.div>
+    </>
   );
 }
 
 export function StatewideTab() {
-  const { tickets, selectedTicketId, selectTicket } = useMaintenanceStore();
+  const { tickets, selectedTicketId, selectTicket, ticketsLoading } = useStore();
   const [statusFilter, setStatusFilter] = useState<TicketStatus | 'all'>('all');
 
   const filteredTickets =
@@ -340,69 +476,63 @@ export function StatewideTab() {
   const selectedTicket = tickets.find((t) => t.id === selectedTicketId);
 
   return (
-    <div className="flex gap-6 h-[calc(100vh-8rem)]">
-      {/* Ticket List */}
-      <div className="w-96 flex flex-col">
-        <div className="mb-4">
-          <h1 className="text-2xl font-light text-foreground mb-2">Statewide Operations</h1>
-          <p className="text-sm text-muted-foreground">
-            {filteredTickets.length} ticket{filteredTickets.length !== 1 ? 's' : ''} in queue
-          </p>
-        </div>
-
-        {/* Filters */}
-        <div className="flex gap-2 mb-4">
-          {(['all', 'open', 'in-progress', 'closed'] as const).map((status) => (
-            <button
-              key={status}
-              onClick={() => setStatusFilter(status)}
-              className={`px-3 py-1.5 text-xs rounded-lg border transition-all ${
-                statusFilter === status
-                  ? 'bg-primary/10 border-primary/30 text-primary'
-                  : 'bg-muted/30 border-border/50 text-muted-foreground hover:border-border hover:text-foreground'
-              }`}
-            >
-              {status === 'all' ? 'All' : status === 'in-progress' ? 'In Progress' : status.charAt(0).toUpperCase() + status.slice(1)}
-            </button>
-          ))}
-        </div>
-
-        {/* List */}
-        <div className="flex-1 overflow-y-auto space-y-2 pr-2">
-          {filteredTickets.map((ticket) => (
-            <TicketListItem
-              key={ticket.id}
-              ticket={ticket}
-              isSelected={ticket.id === selectedTicketId}
-              onClick={() => selectTicket(ticket.id)}
-            />
-          ))}
-        </div>
+    <div className="max-w-5xl mx-auto">
+      {/* Header */}
+      <div className="mb-6">
+        <h1 className="text-2xl font-light text-foreground mb-2">Statewide Operations</h1>
+        <p className="text-sm text-muted-foreground">
+          {filteredTickets.length} ticket{filteredTickets.length !== 1 ? 's' : ''} in queue
+        </p>
       </div>
 
-      {/* Inspector Panel */}
-      <div className="flex-1 glass-panel overflow-hidden">
-        <AnimatePresence mode="wait">
-          {selectedTicket ? (
-            <TicketInspector key={selectedTicket.id} ticket={selectedTicket} />
-          ) : (
-            <motion.div
-              key="empty"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="h-full flex items-center justify-center"
-            >
-              <div className="text-center">
-                <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-muted/30 border border-border/50 flex items-center justify-center">
-                  <ChevronRight className="w-6 h-6 text-muted-foreground" />
-                </div>
-                <p className="text-muted-foreground">Select a ticket to view details</p>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+      {/* Filters */}
+      <div className="flex gap-2 mb-6">
+        {(['all', 'open', 'in-progress', 'closed'] as const).map((status) => (
+          <button
+            key={status}
+            onClick={() => setStatusFilter(status)}
+            className={`px-4 py-2 text-sm rounded-lg border transition-all ${
+              statusFilter === status
+                ? 'bg-primary/10 border-primary/30 text-primary'
+                : 'bg-muted/30 border-border/50 text-muted-foreground hover:border-border hover:text-foreground'
+            }`}
+          >
+            {status === 'all' ? 'All' : status === 'in-progress' ? 'In Progress' : status.charAt(0).toUpperCase() + status.slice(1)}
+          </button>
+        ))}
       </div>
+
+      {/* Ticket Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {filteredTickets.map((ticket) => (
+          <TicketListItem
+            key={ticket.id}
+            ticket={ticket}
+            isSelected={ticket.id === selectedTicketId}
+            onClick={() => selectTicket(ticket.id)}
+          />
+        ))}
+      </div>
+
+      {filteredTickets.length === 0 && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="glass-panel p-12 text-center"
+        >
+          <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-muted/30 border border-border/50 flex items-center justify-center">
+            <CheckCircle2 className="w-6 h-6 text-muted-foreground" />
+          </div>
+          <p className="text-muted-foreground">No tickets match the current filter</p>
+        </motion.div>
+      )}
+
+      {/* Ticket Inspector Modal */}
+      <AnimatePresence>
+        {selectedTicket && (
+          <TicketInspector key={selectedTicket.id} ticket={selectedTicket} />
+        )}
+      </AnimatePresence>
     </div>
   );
 }
