@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, DoorOpen, Droplets, Flame, Lightbulb, Plus, Refrigerator, type LucideIcon } from 'lucide-react';
-import { addNote, addPhotos, addRepair, sendForReview } from '@/data/store';
+import { LIVE, addNote, addPhotos, addRepair, sendForReview, useSession } from '@/data/store';
+import { SignOut } from './People';
 import type { Data, Manager, Photo, Repair } from '@/data/types';
 import { relative, showDay, today } from '@/lib/dates';
 import { floors, unitName } from '@/lib/logic';
@@ -37,7 +38,7 @@ export function ManagerApp({ data, manager, route }: { data: Data; manager: Mana
   const repair = page === 'repair' ? repairs.find((r) => r.id === id) : undefined;
   return (
     <>
-      <header className="top"><a className="logo" href="#home"><Logo /> StateWide</a><span>{manager.name}</span></header>
+      <header className="top"><a className="logo" href="#home"><Logo /> StateWide</a><span>{manager.name}{LIVE && <SignOut />}</span></header>
       {repair ? <Request key={repair.id} data={data} repair={repair} sent={route.endsWith('-sent')} />
         : page === 'report' ? <Report data={data} manager={manager} asked={Number(id) || 1} />
         : <Requests data={data} repairs={repairs} manager={manager} />}
@@ -48,6 +49,7 @@ export function ManagerApp({ data, manager, route }: { data: Data; manager: Mana
 function Requests({ data, repairs, manager }: { data: Data; repairs: Repair[]; manager: Manager }) {
   const [draft, setDraft] = useKept(draftKeys(manager.id)[0], blank);
   const unsent = draft.building !== '';
+  const { saving } = useSession();
   const [older, setOlder] = useState(false);
   const newest = (a: Repair, b: Repair) => b.reportedOn.localeCompare(a.reportedOn) || b.number - a.number;
   const open = repairs.filter((r) => r.status !== 'done').sort((a, b) => Number(b.sentBack !== '') - Number(a.sentBack !== '') || newest(a, b));
@@ -69,7 +71,9 @@ function Requests({ data, repairs, manager }: { data: Data; repairs: Repair[]; m
     <main className="phone">
       <section className="hello">
         <h1>Hi {manager.name.split(' ')[0]}</h1>
-        {unsent ? (
+        {unsent && saving ? (
+          <p role="status">Sending your report{draft.title && `: ${draft.title}`}. Keep this page open until it is done.</p>
+        ) : unsent ? (
           <>
             <p>You did not finish your last report{draft.title && `: ${draft.title}`}.</p>
             <a className="button orange big" href={`#report-${draft.title ? 3 : 2}`}>Finish and send it</a>
@@ -108,6 +112,7 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
   const [photos, setPhotos, photosKept] = useKept(photosKey, noPhotos);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const { saving } = useSession();
   const { unit, title, details, urgent } = draft;
   const change = (part: Partial<Draft>) => setDraft({ ...draft, ...part });
   const b = mine.find((x) => x.id === draft.building) ?? mine[0];
@@ -118,8 +123,8 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
   const where = `${b.name}, ${unitName(data, unit)}`;
   const send = async () => {
     setFailed(false);
-    // The kept copy makes room first. It comes back if sending fails.
-    forget(photosKey);
+    // In the sample, the kept copy makes room first. It comes back if sending fails.
+    if (!LIVE) forget(photosKey);
     const id = await addRepair({
       buildingId: b.id, unitId: unit, title: title.trim(), details: details.trim(), urgent, status: 'new', worker: '',
       scheduledOn: null, reportedOn: today(), doneOn: null, workDone: '', cost: null, reportedBy: manager.name, photos,
@@ -130,7 +135,9 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
       return;
     }
     forget(textKey, photosKey);
-    location.replace(`#repair-${id}-sent`);
+    setDraft(blank);
+    // Sending can take long on a bad connection. Leave people alone who went elsewhere meanwhile.
+    if (location.hash === '#report-3') location.replace(`#repair-${id}-sent`);
   };
 
   return (
@@ -173,7 +180,7 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
         <>
           <h1>Add photos</h1>
           <p className="facts">{urgent && <span className="tag urgent">Urgent</span>} {title}. {where}</p>
-          <Form submit="Send to the office" onSubmit={send} busy={busy ? 'Adding photos…' : ''}>
+          <Form submit="Send to the office" onSubmit={send} busy={busy ? 'Adding photos…' : saving ? 'Sending…' : ''}>
             <PhotoInput photos={photos} onChange={setPhotos} onBusy={setBusy} />
             {!photosKept && <p className="bad">There is no room to keep these photos. Send the report before you close this page.</p>}
             <Field label="Your report" rows={4} value={details} onChange={(v) => change({ details: v })} hint="When it started, how bad it is, when someone can come in." />
@@ -192,6 +199,7 @@ function Request({ data, repair: r, sent }: { data: Data; repair: Repair; sent: 
   const [note, setNote] = useKept(keys[2], '');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const { saving } = useSession();
   const [finishing, setFinishing] = useState(workDone !== '' || photos.length > 0);
   const open = r.status === 'new' || r.status === 'scheduled';
   return (
@@ -204,6 +212,7 @@ function Request({ data, repair: r, sent }: { data: Data; repair: Repair; sent: 
       {r.details && <p className="report">{r.details}</p>}
       <Photos photos={r.photos} />
       {r.worker && r.status !== 'done' && <p className="report">Worker: {r.worker}</p>}
+      {r.status === 'review' && saving && <p className="note" role="status">Sending to the office. Keep this page open until it is done.</p>}
       {!open && r.workDone && <div className="card"><b>What was done</b><p>{r.workDone}</p></div>}
 
       {open && !finishing && <button className="big" onClick={() => setFinishing(true)}><Check /> The work is finished</button>}
@@ -214,7 +223,7 @@ function Request({ data, repair: r, sent }: { data: Data; repair: Repair; sent: 
             busy={busy ? 'Adding photos…' : ''}
             onSubmit={async () => {
               setFailed(false);
-              forget(keys[1]);
+              if (!LIVE) forget(keys[1]);
               if (await sendForReview(r.id, workDone.trim(), photos)) {
                 setWorkDone('');
                 setPhotos(noPhotos);
@@ -232,7 +241,7 @@ function Request({ data, repair: r, sent }: { data: Data; repair: Repair; sent: 
       )}
 
       {((open && !finishing) || r.notes.length > 0) && <h2>Notes</h2>}
-      {r.notes.length > 0 && <ul className="rows">{r.notes.map((n) => <li key={n.id}><div><time dateTime={n.on}>{showDay(n.on, false)}</time><span className="grow">{n.text}</span></div></li>)}</ul>}
+      {r.notes.length > 0 && <ul className="rows">{r.notes.map((n) => <li key={n.id}><div><time dateTime={n.on}>{showDay(n.on, false)}</time><span className="grow">{n.text}{n.by && <small>{n.by}</small>}</span></div></li>)}</ul>}
       {open && !finishing && (
         <>
           <Form submit="Add note" onSubmit={() => { if (note.trim()) addNote(r.id, note.trim()); setNote(''); }}>

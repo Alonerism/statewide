@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { useSaveProblem } from '@/data/store';
+import { dismissError, useSaveProblem, useSession } from '@/data/store';
 
 let message = '';
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -18,11 +18,12 @@ export function toast(text: string) {
 
 export function Toasts() {
   const text = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => message);
+  const { error, offline, status } = useSession();
   const problem = useSaveProblem();
   return (
     <>
-      <div className="toast" role="status">{!problem && text && <p>{text}</p>}</div>
-      <div className="toast" role="alert">{problem && <p className="wrong">{problem}</p>}</div>
+      <div className="toast" role="status">{offline && status === 'ready' ? <p>No connection. Your changes will be sent when it is back.</p> : !problem && !error && text && <p>{text}</p>}</div>
+      <div className="toast" role="alert">{error ? <p className="wrong">{error} <button onClick={dismissError}>OK</button></p> : problem && <p className="wrong">{problem}</p>}</div>
     </>
   );
 }
