@@ -4,10 +4,11 @@ import type { Building, Data, Unit } from '@/data/types';
 import { money, relative, showDay } from '@/lib/dates';
 import { byLabel, getHistory, leaseEnding, unitLight } from '@/lib/logic';
 import { Back } from '@/ui/bits';
+import { Compare } from '@/ui/Compare';
 import { UnitForm } from '@/ui/forms';
 import { History } from '@/ui/History';
 
-export function UnitPage({ data, building, unit }: { data: Data; building: Building; unit: Unit }) {
+export function UnitPage({ data, building, unit, compare }: { data: Data; building: Building; unit: Unit; compare: boolean }) {
   const [open, setOpen] = useState<'unit' | null>(null);
   const items = getHistory(data, building.id, unit.id);
   const spent = items.reduce((s, i) => s + (i.cost ?? 0), 0);
@@ -23,7 +24,7 @@ export function UnitPage({ data, building, unit }: { data: Data; building: Build
       </div>
       <nav className="units" aria-label="Other apartments">
         {all.map((u) => (
-          <a key={u.id} href={`#unit-${u.id}`} className={unitLight(data, u.id)} aria-current={u.id === unit.id ? 'page' : undefined}>{u.label}</a>
+          <a key={u.id} href={`#unit-${u.id}${compare ? '-compare' : ''}`} className={unitLight(data, u.id)} aria-current={u.id === unit.id ? 'page' : undefined}>{u.label}</a>
         ))}
       </nav>
       <div className="card tenant">
@@ -40,8 +41,11 @@ export function UnitPage({ data, building, unit }: { data: Data; building: Build
         </dl>
         {unit.notes && <p>{unit.notes}</p>}
       </div>
-      <h2>What happened here</h2>
-      <History data={data} buildingId={building.id} unitId={unit.id} />
+      <nav className="tabs" aria-label={`Apartment ${unit.label}`}>
+        <a href={`#unit-${unit.id}`} aria-current={compare ? undefined : 'page'}>History</a>
+        <a href={`#unit-${unit.id}-compare`} aria-current={compare ? 'page' : undefined}>Compare</a>
+      </nav>
+      {compare ? <Compare data={data} building={building} unit={unit} /> : <History data={data} buildingId={building.id} unitId={unit.id} />}
       {open === 'unit' && <UnitForm unit={unit} onClose={() => setOpen(null)} />}
     </main>
   );

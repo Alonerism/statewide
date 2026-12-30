@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { getHistory, type HistoryItem } from '@/lib/logic';
 import { money, showDay, yearOf } from '@/lib/dates';
+import { typeOf, type RepairType } from '@/lib/repairTypes';
 import type { Data } from '@/data/types';
 import { KindIcon } from './kind';
 import { Status } from './bits';
+import { Timeline } from './Timeline';
 
 type Filter = 'all' | 'building' | 'units' | 'insurance';
 const filters: [Filter, string][] = [
@@ -22,7 +24,12 @@ const passes = (i: HistoryItem, f: Filter) =>
 /** Year by year record of a building, or of one apartment when unitId is given. */
 export function History({ data, buildingId, unitId }: { data: Data; buildingId: string; unitId?: string }) {
   const [filter, setFilter] = useState<Filter>('all');
-  const items = getHistory(data, buildingId, unitId).filter((i) => passes(i, filter));
+  const [picked, setType] = useState<RepairType | null>(null);
+  const shown = getHistory(data, buildingId, unitId).filter((i) => passes(i, filter));
+  const repairs = shown.flatMap((i) => i.repair ?? []);
+  /** A type stays picked only while the chart still has a row for it. */
+  const type = repairs.some((r) => typeOf(r.title) === picked) ? picked : null;
+  const items = type ? shown.filter((i) => i.repair && typeOf(i.title) === type) : shown;
   const years = [...new Set(items.map((i) => yearOf(i.on)))];
   return (
     <>
@@ -33,6 +40,7 @@ export function History({ data, buildingId, unitId }: { data: Data; buildingId: 
           ))}
         </div>
       )}
+      {repairs.length > 0 && <Timeline data={data} repairs={repairs} showUnit={unitId === undefined} type={type} onType={setType} />}
       {!items.length && <p className="empty">Nothing recorded yet. Past repairs can be added too, with the date they were done.</p>}
       {years.map((y) => {
         const list = items.filter((i) => yearOf(i.on) === y);
