@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CircleUserRound, DoorOpen, House, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
+import { CircleUserRound, DoorOpen, FileUp, House, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
 import { LIVE, resetSample, setViewer, useData, useSession, useViewer } from '@/data/store';
 import { search } from '@/lib/logic';
 import { useRoute } from '@/lib/route';
@@ -11,6 +11,7 @@ import { Insurance } from '@/screens/Insurance';
 import { ManagerApp } from '@/screens/ManagerApp';
 import { People } from '@/screens/People';
 import { RepairPage, Repairs } from '@/screens/Repairs';
+import { YardiFiles, YardiReview, useWaitingFiles } from '@/screens/Yardi';
 import { UnitPage } from '@/screens/UnitPage';
 import { RepairForm } from '@/ui/forms';
 import { Logo } from '@/ui/Logo';
@@ -21,6 +22,7 @@ function Screen({ data, route }: { data: Data; route: string }) {
   const [page, id = '', ...rest] = route.split('-');
   if (page === 'repairs') return <Repairs data={data} view={id} />;
   if (page === 'people' && LIVE) return <People data={data} />;
+  if (page === 'yardi' && LIVE) return id ? <YardiReview key={id} id={route.slice(6)} /> : <YardiFiles />;
   if (page === 'insurance') return <Insurance data={data} view={id} />;
   if (page === 'apartments') return <Apartments data={data} filter={id} />;
   if (page === 'building') {
@@ -70,6 +72,7 @@ export function App() {
 /** Everything behind the sign-in: the office's screens, or a building manager's. */
 function Office({ route }: { route: string }) {
   const { me } = useSession();
+  const files = useWaitingFiles(route, me?.role === 'office');
   const data = useData();
   const viewer = useViewer();
   const manager = data.managers.find((m) => m.id === viewer);
@@ -114,7 +117,12 @@ function Office({ route }: { route: string }) {
         <div className="page">
           <div className="bar">
             <SearchBox data={data} />
-            {me && <a className="button quiet" href="#people" aria-current={page === 'people' ? 'page' : undefined}><CircleUserRound /> <span>People</span></a>}
+            {me && (
+              <nav aria-label="Office">
+                <a className="button quiet" href="#yardi" aria-label={`Yardi files${files ? `, ${files} waiting` : ''}`}><FileUp /> <span>Yardi</span>{files > 0 && <em>{files}</em>}</a>
+                <a className="button quiet" href="#people" aria-label="People"><CircleUserRound /> <span>People</span></a>
+              </nav>
+            )}
           </div>
           <Screen data={data} route={route} />
         </div>
