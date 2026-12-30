@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowRight, FileUp } from 'lucide-react';
-import { addImport, addSendKey, approveImport, dismissImport, listImports, listSendKeys, openImport, revokeSendKey, setImportColumns } from '@/data/store';
+import { addImport, addSendKey, approveImport, dismissImport, listImports, listSendKeys, openImport, revokeSendKey, setImportColumns, setSendKeyAutomatic } from '@/data/store';
 import type { ImportChange, ImportField, ImportFile, ImportReview, SendKey } from '@/data/types';
 import { money, plural, showDay, toDay } from '@/lib/dates';
 import { go } from '@/lib/route';
@@ -56,7 +56,7 @@ export function YardiFiles() {
       {files && files.length > 0 && (
         <ul className="rows">
           {files.map((f) => {
-            const text = <span className="grow"><b>{f.name}</b><small>{at(f.receivedAt)}, from {f.sentBy}{f.status !== 'waiting' && `. ${outcome(f)}`}</small></span>;
+            const text = <span className="grow"><b>{f.name}</b><small>{at(f.receivedAt)}, from {f.sentBy}{f.status !== 'waiting' && `. ${outcome(f)}`}{f.status === 'waiting' && f.held && `. ${f.held}`}</small></span>;
             return <li key={f.id}>{f.status === 'waiting' ? <a href={`#yardi-${f.id}`}>{text}<span className="tag urgent">{outcome(f)}</span></a> : <div>{text}</div>}</li>;
           })}
         </ul>
@@ -68,7 +68,7 @@ export function YardiFiles() {
 
 /** For an office computer that sends the files by itself. Rarely needed, so it stays folded. */
 function Keys() {
-  const [keys, wrong, again] = useLoaded<SendKey[]>(listSendKeys);
+  const [keys, wrong, again, setKeys] = useLoaded<SendKey[]>(listSendKeys);
   const [name, setName] = useState('');
   const [secret, setSecret] = useState('');
   const [stopping, setStopping] = useState('');
@@ -80,20 +80,22 @@ function Keys() {
       again();
     } catch (e) {
       setRefused(message(e));
+      again();
     }
   };
   return (
     <details className="keys">
       <summary>Let an office computer send files by itself</summary>
-      <p className="facts">Each computer gets its own key. A key can only send files in. It can't read or change anything.</p>
+      <p className="facts">Each computer gets its own key. A key can only send files in. It can't read anything.</p>
       {keys && keys.length > 0 && (
         <ul className="rows">
           {keys.map((k) => (
-            <li key={k.id}><div>
+            <li key={k.id}><div className="key">
               <span className="grow"><b>{k.name}</b><small>{!k.active ? 'Stopped' : k.lastUsed ? `Last sent ${at(k.lastUsed)}` : 'Not used yet'}</small></span>
               {k.active && (stopping === k.id
                 ? <><button onClick={() => void attempt(async () => { await revokeSendKey(k.id); setStopping(''); })}>Stop it for good</button><button className="quiet" onClick={() => setStopping('')}>Keep it</button></>
                 : <button className="quiet" onClick={() => setStopping(k.id)}>Stop</button>)}
+              {k.active && <label className="check"><input type="checkbox" checked={k.automatic} onChange={(e) => { const on = e.target.checked; setKeys(keys.map((x) => (x.id === k.id ? { ...x, automatic: on } : x))); void attempt(() => setSendKeyAutomatic(k.id, on)); }} /> <span>Save ordinary changes without asking. Files that look wrong still wait for you.</span></label>}
             </div></li>
           ))}
         </ul>
@@ -122,6 +124,7 @@ export function YardiReview({ id }: { id: string }) {
     <main className={review.confirmed && !columns ? 'column' : undefined}>
       <Back href="yardi">Yardi files</Back>
       <h1>{review.file.name}</h1>
+      {review.file.held && <p className="note back-note"><b>Not saved by itself:</b> {review.file.held}</p>}
       {review.confirmed && !columns
         ? <Changes key={review.changes.map((c) => c.id).join()} review={review} onColumns={() => setColumns(true)} onStale={again} />
         : <Columns review={review} onDone={(r) => { setReview(r); setColumns(false); }} />}
@@ -221,7 +224,7 @@ function Changes({ review, onColumns, onStale }: { review: ImportReview; onColum
       <label>
         <input type="checkbox" checked={!off.includes(c.id)} onChange={(e) => flip([c.id], e.target.checked)} />
         <span className="grow">
-          <b>{c.kind === 'building' ? c.buildingName : `Apt ${c.label}`}</b>{kindName[c.kind] && <> <span className="tag">{kindName[c.kind]}</span></>}
+          <b>{c.kind === 'building' ? c.buildingName : `Apt ${c.label}`}</b>{kindName[c.kind] && ` (${kindName[c.kind].toLowerCase()})`}
           {c.fields.map((f) => (
             <small key={f.field}>{names[f.field]}: {c.kind === 'changed' && <><s>{shown(f.field, f.from)}</s> <ArrowRight aria-label="becomes" /> </>}<b>{shown(f.field, f.to)}</b></small>
           ))}

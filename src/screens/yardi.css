@@ -23,3 +23,7 @@ summary { cursor: pointer; }
 .bar nav { display: flex; gap: 8px; }
 .bar em { min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--orange); color: #2b1200; font-style: normal; font-size: 14px; font-weight: 700; text-align: center; }
 @media (max-width: 640px) { .bar .button span { display: none; } }
+.sheet, .facts + form, .note + form { margin-top: 16px; }
+.key { flex-wrap: wrap; }
+.key .check { flex: 1 1 100%; font-weight: 400; }
+main > .note { margin-top: 14px; }
