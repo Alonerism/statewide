@@ -65,6 +65,10 @@ database, and so in the database backups.
 An office computer can send files by itself with a key from the office's screen. The key can't read anything. Sending the same
 file again does nothing.
 
+A key can be made automatic, which is off at first. Ordinary changes to tenants, phones, rent and leases are then saved without
+anyone ticking them. The whole file still waits for the office when it has a new building or apartment, columns nobody has
+checked, or many apartments missing, emptied, changed or unreadable at once. `doubts` in `yardi.ts` has the exact limits.
+
 ```sh
 curl --fail -X POST "$PUBLIC_URL/api/incoming?name=rentroll.csv" -H 'x-statewide: 1' \
   -H "Authorization: Bearer $KEY" --data-binary @rentroll.csv

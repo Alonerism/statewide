@@ -251,3 +251,22 @@ export function compare(file: FileBuilding[], known: KnownBuilding[]): Compariso
   }
   return out;
 }
+
+/** Why a file should not be saved without a person looking at it, or empty when it only holds ordinary changes. */
+export function doubts(result: Comparison, warnings: number): string {
+  const count = (test: (c: ImportChange) => boolean) => result.changes.filter((x) => test(x.shown)).length;
+  const changed = count((c) => c.kind === 'changed');
+  const missing = count((c) => c.kind === 'missing');
+  const emptied = count((c) => c.fields.some((f) => f.field === 'tenant' && f.from !== '' && f.to === ''));
+  const all = changed + missing + result.same;
+  // One or two odd apartments are normal, also in a small building.
+  const many = (n: number) => n > Math.max(2, all / 10);
+  if (count((c) => c.kind === 'building')) return 'It has a building that StateWide does not know.';
+  if (count((c) => c.kind === 'unit')) return 'It has an apartment that StateWide does not know.';
+  if (!all) return 'No apartments were found in it.';
+  if (many(missing)) return `${missing} apartments are missing from it.`;
+  if (many(emptied)) return `${emptied} apartments would become vacant at once.`;
+  if (many(warnings)) return `${warnings} rows could not be read in full.`;
+  if (changed > Math.max(5, all / 2)) return `${changed} of ${all} apartments would change at once.`;
+  return '';
+}

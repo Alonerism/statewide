@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { ImportColumns, ImportFile, ImportReview, SendKey } from '../src/data/types';
 import { body, key, stop, type Env } from './app';
 import { transaction, type Db, type Tx } from './db';
-import { compare, guess, headingsOf, readTable, readUnits, TOP, UnreadableFile, type KnownBuilding } from './yardi';
+import { compare, doubts, guess, headingsOf, readTable, readUnits, TOP, UnreadableFile, type KnownBuilding } from './yardi';
 
 const KEEP_DAYS = 30;
 const MAX_WAITING = 50;
@@ -12,7 +12,7 @@ const MAX_WAITING = 50;
 const newId = () => randomBytes(10).toString('hex');
 const fingerprint = (content: string | Uint8Array) => createHash('sha256').update(content).digest();
 
-const FILE = `id, name, received_at as "receivedAt", sent_by as "sentBy", status, decided_by as "decidedBy", saved`;
+const FILE = `id, name, received_at as "receivedAt", sent_by as "sentBy", status, decided_by as "decidedBy", saved, held`;
 const column = z.number().int().min(0).max(500).optional();
 const columnsBody = z.object({
   headingRow: z.number().int().min(0).max(TOP - 1),
@@ -57,9 +57,10 @@ const sent = async (c: Context) => new Uint8Array(await c.req.arrayBuffer());
 export function addIncoming(api: Hono<Env>, db: Db) {
   api.post('/incoming', async (c) => {
     const secret = c.req.header('authorization')?.match(/^Bearer (\S{1,100})$/)?.[1] ?? '';
-    const { rows } = await db.query('update send_keys set last_used = now() where token_hash = $1 and revoked_at is null returning name', [fingerprint(secret)]);
+    const { rows } = await db.query('update send_keys set last_used = now() where token_hash = $1 and revoked_at is null returning name, automatic', [fingerprint(secret)]);
     if (!rows[0]) throw stop(401, 'This key does not work.');
-    const { isNew } = await receive(db, await sent(c), fileName(c), rows[0].name);
+    const { id, isNew } = await receive(db, await sent(c), fileName(c), rows[0].name);
+    if (isNew && rows[0].automatic) await saveByItself(db, id, rows[0].name);
     return c.json({ ok: true, new: isNew });
   });
 }
@@ -118,6 +119,26 @@ async function save(tx: Tx, result: ReturnType<typeof compare>, accept: Set<stri
   return saved;
 }
 
+/** Saves the whole file or nothing of it. Whatever goes wrong, the file is still there for the office. */
+async function saveByItself(db: Db, id: string, sender: string) {
+  let held: string;
+  try {
+    held = await transaction(db, `import ${id}`, async (tx) => {
+      await tx.query('lock table buildings, units in share row exclusive mode');
+      const { result, review } = await look(tx, id);
+      const doubt = review.confirmed ? doubts(result, review.warnings.length) : 'Someone has to check the columns of this kind of report once.';
+      if (doubt) return doubt;
+      const count = await save(tx, result, new Set(result.changes.map((x) => x.shown.id)));
+      await tx.query(`update imports set status = 'approved', content = null, decided_by = $2, decided_at = now(), saved = $3 where id = $1`, [id, `${sender}, automatically`, count]);
+      return '';
+    });
+  } catch (e) {
+    console.error(`Import ${id}`, e);
+    held = 'Something went wrong while saving it by itself.';
+  }
+  if (held) await db.query('update imports set held = $2 where id = $1', [id, held]);
+}
+
 /** Office only: the caller adds these after its check. */
 export function addImports(api: Hono<Env>, db: Db) {
   api.get('/imports', async (c) => {
@@ -169,7 +190,7 @@ export function addImports(api: Hono<Env>, db: Db) {
   });
 
   api.get('/send-keys', async (c) => {
-    const { rows } = await db.query(`select id, name, created_at as "createdAt", last_used as "lastUsed", revoked_at is null as active from send_keys order by revoked_at is null desc, created_at desc`);
+    const { rows } = await db.query(`select id, name, created_at as "createdAt", last_used as "lastUsed", automatic, revoked_at is null as active from send_keys order by revoked_at is null desc, created_at desc`);
     return c.json(rows as SendKey[]);
   });
 
@@ -178,6 +199,12 @@ export function addImports(api: Hono<Env>, db: Db) {
     const secret = randomBytes(32).toString('hex');
     await db.query('insert into send_keys (id, name, token_hash, created_by) values ($1, $2, $3, $4)', [newId(), name, fingerprint(secret), c.get('me').name]);
     return c.json({ secret });
+  });
+
+  api.put('/send-keys/:id', async (c) => {
+    const { automatic } = await body(c, z.object({ automatic: z.boolean() }));
+    await db.query('update send_keys set automatic = $2 where id = $1', [key(c), automatic]);
+    return c.json({ ok: true });
   });
 
   api.delete('/send-keys/:id', async (c) => {

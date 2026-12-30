@@ -367,6 +367,27 @@ describe.skipIf(!base)('server', () => {
       await office.ask('GET', '/imports');
       expect((await db.query("select 1 from imports where content is not null")).rowCount).toBe(0);
     });
+    it('saves ordinary changes by itself only when that is on, and holds odd files', async () => {
+      const { secret } = (await (await office.ask('POST', '/send-keys', { name: 'Nightly' })).json()) as { secret: string };
+      const post = (rows: string) => nobody.ask('POST', '/incoming?name=night.csv', file(rows), { 'x-statewide': '1', authorization: `Bearer ${secret}` });
+      const newest = async () => ((await (await office.ask('GET', '/imports')).json()) as { sentBy: string; status: string; held: string; saved: number; decidedBy: string }[]).find((f) => f.sentBy === 'Nightly');
+      const all = (tenant: string) => ['1A', '1B', '2A', '2B'].map((u) => `9,Juniper,${u},${u === '1A' ? tenant : ''},`).join('\n');
+      await office.ask('PUT', '/units/b3-1A', { tenant: 'Before', phone: '1', notes: 'Keep', rent: 5, leaseEndsOn: null });
+      for (const u of ['1B', '2A', '2B']) await office.ask('PUT', `/units/b3-${u}`, { tenant: '', phone: '', notes: '', rent: null, leaseEndsOn: null });
+      await post(all('Not yet'));
+      expect(await newest()).toMatchObject({ status: 'waiting', held: '' });
+      const [k] = (await (await office.ask('GET', '/send-keys')).json()) as { id: string; automatic: boolean }[];
+      expect(k.automatic).toBe(false);
+      expect(await ramon.status('PUT', `/send-keys/${k.id}`, { automatic: true })).toBe(403);
+      expect(await office.status('PUT', `/send-keys/${k.id}`, { automatic: true })).toBe(200);
+      await db.query("update imports set status = 'dismissed', content = null");
+      await post(all('By itself'));
+      expect(await newest()).toMatchObject({ status: 'approved', saved: 1, decidedBy: 'Nightly, automatically' });
+      expect(await unit('b3-1A')).toMatchObject({ tenant: 'By itself', notes: 'Keep', phone: '' });
+      await post('999,Unknown,1,X,1\n');
+      expect(await newest()).toMatchObject({ status: 'waiting', held: 'It has a building that StateWide does not know.' });
+      expect((await office.data()).data.buildings.some((b) => b.name === 'Unknown')).toBe(false);
+    });
     it('is closed to managers', async () => {
       expect(await ramon.status('GET', '/imports')).toBe(403);
       expect(await ramon.status('POST', '/imports?name=x.csv', file('1,1,1,1,1'))).toBe(403);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import writeWorkbook from 'write-excel-file/node';
-import { compare, guess, readTable, readUnits, type KnownBuilding } from './yardi';
+import { compare, doubts, guess, readTable, readUnits, type KnownBuilding } from './yardi';
 
 const csv = (text: string) => new TextEncoder().encode(text);
 const read = async (text: string, property = '') => {
@@ -78,5 +78,22 @@ describe('comparing', () => {
   it('lists what the file has not got, with nothing to approve', () => {
     const r = compare(file({ code: '1' }), known([unit('1'), unit('2')]));
     expect(r.changes.map((c) => [c.shown.kind, c.shown.label, c.step])).toEqual([['missing', '2', null]]);
+  });
+});
+
+describe('saving without a person', () => {
+  const units = Array.from({ length: 40 }, (_, i) => ({ id: `u${i}`, label: `${i + 1}`, yardi_code: null, tenant: 'Old', phone: '', rent: 1000, lease_ends_on: null }));
+  const known: KnownBuilding[] = [{ id: 'b', code: '670', yardi_code: null, name: 'Alder', address: '', units }];
+  const doubt = (edit: (u: { code: string; tenant: string }, i: number) => object | null, warnings = 0) =>
+    doubts(compare([{ code: '670', name: '', address: '', units: units.map((u, i) => edit({ code: u.label, tenant: 'Old' }, i)).filter((u) => u !== null) as never }], known), warnings);
+  it('lets ordinary changes through and stops at anything odd', () => {
+    expect(doubt((u, i) => (i < 4 ? { ...u, tenant: 'New' } : u))).toBe('');
+    expect(doubt((u, i) => (i < 4 ? null : u))).toBe('');
+    expect(doubt((u, i) => (i < 5 ? null : u))).toBe('5 apartments are missing from it.');
+    expect(doubt((u, i) => (i < 5 ? { ...u, tenant: '' } : u))).toBe('5 apartments would become vacant at once.');
+    expect(doubt((u) => ({ ...u, tenant: 'New' }))).toContain('40 of 40');
+    expect(doubt((u, i) => (i ? u : { ...u, code: '999' }))).toContain('an apartment that StateWide does not know');
+    expect(doubt((u) => u, 5)).toContain('could not be read');
+    expect(doubts(compare([], known), 0)).toContain('No apartments');
   });
 });

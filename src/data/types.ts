@@ -149,6 +149,8 @@ export interface ImportFile {
   decidedBy: string;
   /** How many changes were saved. */
   saved: number;
+  /** Why a file from an automatic sender was left for the office, in words to show. Empty otherwise. */
+  held: string;
 }
 
 export type ImportField = 'property' | 'building' | 'address' | 'unit' | 'tenant' | 'phone' | 'rent' | 'leaseEndsOn';
@@ -191,5 +193,7 @@ export interface SendKey {
   name: string;
   createdAt: string;
   lastUsed: string | null;
+  /** Saves ordinary changes without anyone ticking them. Files that look wrong still wait for the office. */
+  automatic: boolean;
   active: boolean;
 }

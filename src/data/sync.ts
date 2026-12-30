@@ -234,6 +234,7 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
       dismiss: async (id: string) => void (await call('DELETE', `/imports/${id}`)),
       keys: async (): Promise<SendKey[]> => (await call('GET', '/send-keys')).json(),
       addKey: async (name: string): Promise<string> => (await (await call('POST', '/send-keys', { name })).json()).secret,
+      setAutomatic: async (id: string, automatic: boolean) => void (await call('PUT', `/send-keys/${id}`, { automatic })),
       revokeKey: async (id: string) => void (await call('DELETE', `/send-keys/${id}`)),
     },
     async createPasswordLink(userId: string): Promise<string> {
