@@ -104,11 +104,21 @@ export function guess(table: Table): { headingRow: number; columns: ImportColumn
   return best;
 }
 
-export interface FileUnit { code: string; tenant?: string; phone?: string; rent?: number; leaseEndsOn?: string }
+export interface FileUnit { code: string; tenant?: string; phone?: string; rent?: number; leaseEndsOn?: string; /** It has a lease date that makes no sense. */ badLease?: true }
 export interface FileBuilding { code: string; name: string; address: string; units: FileUnit[] }
 
 /** Excel drops the zeros in front of 0101, and people write #101. All of those mean the same door. */
 export const same = (code: string) => code.toLowerCase().replace(/^(apt|unit)\b\.?/, '').replace(/[\s#]/g, '').replace(/^0+(?=.)/, '');
+
+/** 'Whitfield, Dana M.' and 'Dana Whitfield' both give dana and whitfield. */
+const namesIn = (name: string) => [...new Set(name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f'’]/g, '').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1))].sort();
+
+/** 'same' is one name written two ways. 'related' shares a first and last name, such as when a spouse is added to the lease. */
+export function person(a: string, b: string): 'same' | 'related' | 'other' {
+  const [x, y] = [namesIn(a), namesIn(b)];
+  if (a.toLowerCase() === b.toLowerCase() || (x.length > 0 && x.join(' ') === y.join(' '))) return 'same';
+  return x.filter((w) => y.includes(w)).length >= 2 ? 'related' : 'other';
+}
 
 function money(text: string): number | null {
   const n = Number(text.replace(/[$,\s]/g, ''));
@@ -160,8 +170,10 @@ export function readUnits(table: Table, headingRow: number, columns: ImportColum
     }
     if (get('leaseEndsOn')) {
       const d = day(get('leaseEndsOn'));
-      if (d === null) warnings.push(`${where}, apartment ${unit}: could not read the date “${get('leaseEndsOn')}”.`);
-      else line.leaseEndsOn = d;
+      if (d === null) {
+        line.badLease = true;
+        warnings.push(`${where}, apartment ${unit}: could not read the date “${get('leaseEndsOn')}”.`);
+      } else line.leaseEndsOn = d;
     }
 
     const id = `${same(where)} ${same(unit)}`;
@@ -169,7 +181,7 @@ export function readUnits(table: Table, headingRow: number, columns: ImportColum
     if (!before) {
       found.set(id, line);
       b.units.push(line);
-    } else if (line.tenant && before.tenant && line.tenant !== before.tenant) {
+    } else if (line.tenant && before.tenant && person(line.tenant, before.tenant) === 'other') {
       warnings.push(`${where}, apartment ${unit} is there more than once. Used ${before.tenant}, not ${line.tenant}.`);
     } else {
       // The same tenant again, with something the first row did not have.
@@ -234,11 +246,12 @@ export function compare(file: FileBuilding[], known: KnownBuilding[]): Compariso
       matched.add(u.id);
       if (!u.yardi_code) out.links.push({ table: 'units', id: u.id, code: fu.code });
       const to: Extract<Step, { do: 'change' }>['to'] = {};
-      if (fu.tenant !== undefined && fu.tenant !== u.tenant) to.tenant = fu.tenant;
+      const who = fu.tenant === undefined ? 'same' : person(fu.tenant, u.tenant);
+      if (who !== 'same') to.tenant = fu.tenant;
       // The old tenant's phone and lease don't belong to the next one. Other blanks in a file mean "not told", so they change nothing.
-      const moved = to.tenant !== undefined && u.tenant !== '';
+      const moved = who === 'other' && u.tenant !== '';
       const phone = fu.phone ?? (moved ? '' : u.phone);
-      const lease = fu.leaseEndsOn ?? (moved ? null : u.lease_ends_on);
+      const lease = fu.leaseEndsOn ?? (moved && !fu.badLease ? null : u.lease_ends_on);
       if (phone !== u.phone) to.phone = phone;
       if (lease !== u.lease_ends_on) to.lease_ends_on = lease;
       if (fu.rent !== undefined && fu.rent !== u.rent) to.rent = fu.rent;
@@ -258,6 +271,7 @@ export function doubts(result: Comparison, warnings: number): string {
   const changed = count((c) => c.kind === 'changed');
   const missing = count((c) => c.kind === 'missing');
   const emptied = count((c) => c.fields.some((f) => f.field === 'tenant' && f.from !== '' && f.to === ''));
+  const phones = count((c) => c.fields.some((f) => f.field === 'phone' && f.to === ''));
   const all = changed + missing + result.same;
   // One or two odd apartments are normal, also in a small building.
   const many = (n: number) => n > Math.max(2, all / 10);
@@ -266,6 +280,7 @@ export function doubts(result: Comparison, warnings: number): string {
   if (!all) return 'No apartments were found in it.';
   if (many(missing)) return `${missing} apartments are missing from it.`;
   if (many(emptied)) return `${emptied} apartments would become vacant at once.`;
+  if (many(phones)) return `${phones} phone numbers would be emptied at once.`;
   if (many(warnings)) return `${warnings} rows could not be read in full.`;
   if (changed > Math.max(5, all / 2)) return `${changed} of ${all} apartments would change at once.`;
   return '';

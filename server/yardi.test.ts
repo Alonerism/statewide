@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import writeWorkbook from 'write-excel-file/node';
-import { compare, doubts, guess, readTable, readUnits, type KnownBuilding } from './yardi';
+import { compare, doubts, guess, person, readTable, readUnits, type KnownBuilding } from './yardi';
 
 const csv = (text: string) => new TextEncoder().encode(text);
 const read = async (text: string, property = '') => {
@@ -29,7 +29,7 @@ describe('reading a Yardi file', () => {
     const { buildings, warnings } = await read(ROLL);
     expect(buildings).toEqual([
       { code: '670', name: 'Alder Court', address: '', units: [
-        { code: '1A', tenant: 'Whitfield, Dana', rent: 1700, leaseEndsOn: '2027-06-30' }, { code: '1B', tenant: '' }, { code: '2B', tenant: 'Cho "Mina"', rent: 1890 },
+        { code: '1A', tenant: 'Whitfield, Dana', rent: 1700, leaseEndsOn: '2027-06-30' }, { code: '1B', tenant: '' }, { code: '2B', tenant: 'Cho "Mina"', rent: 1890, badLease: true },
       ] },
       { code: '690', name: 'New Place', address: '', units: [{ code: '01', tenant: 'Ann Lee', rent: 1500, leaseEndsOn: '2028-01-01' }] },
     ]);
@@ -75,6 +75,17 @@ describe('comparing', () => {
     expect(fields({ rent: 1100 })).toEqual([['rent', '1100']]);
     expect(fields({})).toBeUndefined();
   });
+  it('knows one name written two ways, and keeps the phone of someone who is still there', () => {
+    expect([person('Dana Whitfield', 'WHITFIELD, Dana M.'), person('José Núñez', 'Nunez, Jose'), person('', '')]).toEqual(['same', 'same', 'same']);
+    expect([person('Dana Whitfield', 'Whitfield, Dana & Tom'), person('Dana Whitfield', 'Whitfield, Tom'), person('Dana', '')]).toEqual(['related', 'other', 'other']);
+    const one = (tenant: string) => compare(file({ code: '1', tenant }), known([unit('1', { tenant: 'Dana Whitfield' })]));
+    expect(one('Whitfield, Dana').same).toBe(1);
+    expect(one('Whitfield, Dana & Tom').changes[0].shown.fields).toEqual([{ field: 'tenant', from: 'Dana Whitfield', to: 'Whitfield, Dana & Tom' }]);
+  });
+  it('never empties a date because the new one could not be read', async () => {
+    const { buildings } = await read('Prop,Unit,Tenant,Lease To\n670,1,New,02/31/2027');
+    expect(compare(buildings, known([unit('1')])).changes[0].shown.fields.map((f) => f.field)).toEqual(['tenant', 'phone']);
+  });
   it('lists what the file has not got, with nothing to approve', () => {
     const r = compare(file({ code: '1' }), known([unit('1'), unit('2')]));
     expect(r.changes.map((c) => [c.shown.kind, c.shown.label, c.step])).toEqual([['missing', '2', null]]);
@@ -94,6 +105,8 @@ describe('saving without a person', () => {
     expect(doubt((u) => ({ ...u, tenant: 'New' }))).toContain('40 of 40');
     expect(doubt((u, i) => (i ? u : { ...u, code: '999' }))).toContain('an apartment that StateWide does not know');
     expect(doubt((u) => u, 5)).toContain('could not be read');
+    const phones = compare([{ code: '670', name: '', address: '', units: units.map((u, i) => ({ code: u.label, tenant: i < 5 ? 'New' : 'Old' })) }], [{ ...known[0], units: units.map((u) => ({ ...u, phone: '555' })) }]);
+    expect(doubts(phones, 0)).toBe('5 phone numbers would be emptied at once.');
     expect(doubts(compare([], known), 0)).toContain('No apartments');
   });
 });
