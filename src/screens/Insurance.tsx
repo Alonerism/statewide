@@ -1,41 +1,41 @@
+import { useState } from 'react';
+import { CalendarDays, LayoutGrid, Plus, UsersRound } from 'lucide-react';
 import type { Data } from '@/data/types';
-import { money, plural, showDay, today } from '@/lib/dates';
-import { covers, currentPolicies, EXPECTED_KINDS, levelOf, POLICY_KINDS } from '@/lib/insurance';
-import { PolicyList } from '@/ui/PolicyRow';
+import { money, plural } from '@/lib/dates';
+import { currentPolicies, levelOf, missingKinds } from '@/lib/insurance';
+import { AgentBoard, BuildingGrid, EndCalendar, PolicyDialog } from '@/ui/InsuranceViews';
+import { PolicyForm, type PolicyTask } from '@/ui/PolicyForm';
 
-export function Insurance({ data }: { data: Data }) {
+export function Insurance({ data, view }: { data: Data; view: string }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [form, setForm] = useState<{ task: PolicyTask; buildingId?: string } | null>(null);
   const current = currentPolicies(data);
-  const due = current.filter((p) => levelOf(p) !== 'ok');
-  const later = current.filter((p) => levelOf(p) === 'ok');
-  const name = (id: string) => data.buildings.find((b) => b.id === id)?.name ?? '';
-  const insured = new Set(current.map((p) => p.buildingId)).size;
+  const count = (level: string) => current.filter((p) => levelOf(p) === level).length;
+  const missing = data.buildings.reduce((n, b) => n + missingKinds(data, b.id).length, 0);
   const total = current.reduce((s, p) => s + (p.premium ?? 0), 0);
-  const combined = POLICY_KINDS[2];
-  const kinds = [...new Set([...EXPECTED_KINDS, ...current.map((p) => p.kind).filter((k) => k !== combined)])];
+  const needs = [count('late') && `${count('late')} ended`, count('soon') && `${count('soon')} to renew soon`, missing && `${missing} missing`].filter(Boolean);
+  const open = current.find((p) => p.id === openId);
+  const show = { data, onOpen: (p: { id: string }) => setOpenId(p.id) };
+  const at = view === 'agents' || view === 'calendar' ? view : 'buildings';
+  const tab = (id: string) => ({ href: id === 'buildings' ? '#insurance' : `#insurance-${id}`, 'aria-current': at === id ? ('page' as const) : undefined });
   return (
-    <main className="column">
-      <h1>Insurance</h1>
-      <p className="facts">{current.length === 1 ? '1 policy' : `${current.length} policies`} across {plural(insured, 'building')}, {money(total)} a year.</p>
-      <h2>Renew now</h2>
-      {due.length ? <PolicyList data={data} policies={due} where={name} /> : <p className="empty">Nothing ends in the next 60 days.</p>}
-      <h2>What each building has</h2>
-      <div className="scroll">
-        <table>
-          <thead><tr><th>Building</th>{kinds.map((k) => <th key={k}>{k}</th>)}</tr></thead>
-          <tbody>
-            {data.buildings.map((b) => (
-              <tr key={b.id}>
-                <th scope="row"><a href={`#building-${b.id}-insurance`}>{b.name}</a></th>
-                {kinds.map((k) => {
-                  const p = current.filter((x) => x.buildingId === b.id && covers(x, k)).pop();
-                  return <td key={k}>{!p ? EXPECTED_KINDS.includes(k) ? <span className="none">None</span> : <small>No</small> : p.endsOn < today() ? <b className="bad">Expired</b> : `Until ${showDay(p.endsOn)}`}</td>;
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <main className="insurance">
+      <div className="title">
+        <h1>Insurance</h1>
+        <button onClick={() => setForm({ task: { do: 'add' } })}><Plus /> Add policy</button>
       </div>
-      {later.length > 0 && <><h2>Up to date</h2><PolicyList data={data} policies={later} where={name} /></>}
+      <p className="facts">{needs.length > 0 && <><b className="bad">{needs.join(', ')}.</b> </>}{current.length === 1 ? '1 policy' : `${current.length} policies`} in {plural(data.buildings.length, 'building')}, {money(total)} a year.</p>
+      <nav className="chips links" aria-label="Insurance views">
+        <a {...tab('buildings')}><LayoutGrid /> Buildings</a>
+        <a {...tab('agents')}><UsersRound /> Agents</a>
+        <a {...tab('calendar')}><CalendarDays /> Calendar</a>
+      </nav>
+      {at === 'buildings' && <BuildingGrid {...show} onAdd={(b, kind) => setForm({ task: { do: 'add', kind }, buildingId: b.id })} />}
+      {at === 'agents' && <AgentBoard {...show} />}
+      {at === 'calendar' && <EndCalendar {...show} />}
+      {open && !form && <PolicyDialog data={data} policy={open} onClose={() => setOpenId(null)}
+        onTask={(task) => setForm({ task, buildingId: open.buildingId })} />}
+      {form && <PolicyForm data={data} buildingId={form.buildingId} task={form.task} onClose={() => { setForm(null); if (form.task.do === 'renew') setOpenId(null); }} />}
     </main>
   );
 }

@@ -29,7 +29,7 @@ export function BuildingInsurance({ data, building: b }: { data: Data; building:
           <PolicyList data={data} policies={closed} />
         </details>
       )}
-      {adding && <PolicyForm buildingId={b.id} task={{ do: 'add' }} onClose={() => setAdding(false)} />}
+      {adding && <PolicyForm data={data} buildingId={b.id} task={{ do: 'add' }} onClose={() => setAdding(false)} />}
     </>
   );
 }

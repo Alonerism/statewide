@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { FileText, Paperclip, X } from 'lucide-react';
 import type { PolicyFile } from '@/data/types';
 import { today } from '@/lib/dates';
+import { Dialog } from './bits';
 
 const MAX_MB = 10;
 
@@ -14,6 +15,14 @@ const read = (file: File) =>
   });
 
 export function DocumentLink({ file }: { file: PolicyFile }) {
+  const [open, setOpen] = useState(false);
+  if (file.url.startsWith('data:image/'))
+    return (
+      <>
+        <button type="button" className="doc" onClick={() => setOpen(true)}><FileText aria-hidden /> {file.name}</button>
+        {open && <Dialog title={file.name} onClose={() => setOpen(false)}><img className="full" src={file.url} alt={file.name} /></Dialog>}
+      </>
+    );
   return <a className="doc" href={file.url} download={file.name}><FileText aria-hidden /> {file.name}</a>;
 }
 

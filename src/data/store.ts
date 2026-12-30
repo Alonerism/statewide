@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { nextDue } from '@/lib/logic';
 import { today } from '@/lib/dates';
-import { sampleData } from './sample';
+import { sampleData, withAgents } from './sample';
 import type { Building, Data, Day, Photo, Policy, Reminder, Repair, Unit } from './types';
 
 /**
@@ -13,7 +13,7 @@ const KEY = 'statewide-sample-v4';
 function load(): Data {
   try {
     const saved = localStorage.getItem(KEY);
-    if (saved) return JSON.parse(saved) as Data;
+    if (saved) return withAgents(JSON.parse(saved) as Data);
   } catch {
     // Storage is blocked or unreadable: start from the sample.
   }

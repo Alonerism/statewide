@@ -1,22 +1,23 @@
 import { useState } from 'react';
 import { deletePolicy, savePolicy } from '@/data/store';
-import type { Policy } from '@/data/types';
+import type { Data, Policy } from '@/data/types';
 import { addMonths, today } from '@/lib/dates';
 import { changes, earlierDraft, POLICY_KINDS, renewalDraft } from '@/lib/insurance';
 import { DeleteButton, Dialog, Field, Form } from './bits';
 import { DocumentInput } from './Documents';
 
 export type PolicyTask =
-  | { do: 'add' }
+  | { do: 'add'; kind?: string }
   | { do: 'edit' | 'renew' | 'earlier'; policy: Policy };
 
 const num = (s: string) => (s.trim() === '' ? null : Number(s));
 
 /** Adds, edits or renews a policy, or fills in the year before it. Renewing keeps the old one in the history. */
-export function PolicyForm({ buildingId, task, onClose }: { buildingId: string; task: PolicyTask; onClose: () => void }) {
+export function PolicyForm({ data, buildingId, task, onClose }: { data: Data; buildingId?: string; task: PolicyTask; onClose: () => void }) {
   const from = task.do === 'add' ? null : task.policy;
   const start = task.do === 'renew' ? renewalDraft(task.policy) : task.do === 'earlier' ? earlierDraft(task.policy) : from;
-  const [kind, setKind] = useState(start?.kind ?? 'Property');
+  const [building, setBuilding] = useState(buildingId ?? '');
+  const [kind, setKind] = useState(start?.kind ?? (task.do === 'add' ? task.kind : undefined) ?? 'Property');
   const [company, setCompany] = useState(start?.company ?? '');
   const [policyNumber, setPolicyNumber] = useState(start?.policyNumber ?? '');
   const [contact, setContact] = useState(start?.contact ?? '');
@@ -27,6 +28,8 @@ export function PolicyForm({ buildingId, task, onClose }: { buildingId: string; 
   const [endsOn, setEndsOn] = useState(start?.endsOn ?? addMonths(today(), 12));
   const [notes, setNotes] = useState(start?.notes ?? '');
   const [files, setFiles] = useState(start?.files ?? []);
+
+  const agents = [...new Set(data.policies.map((p) => p.contact).filter(Boolean))].sort();
 
   const terms = { company, premium: num(premium), limit: num(limit), deductible: num(deductible), startsOn };
   const different = task.do === 'renew' && startsOn ? changes(task.policy, terms) : [];
@@ -39,7 +42,7 @@ export function PolicyForm({ buildingId, task, onClose }: { buildingId: string; 
 
   const save = () => {
     savePolicy({
-      ...terms, id: task.do === 'edit' ? task.policy.id : undefined, buildingId, kind: kind.trim(), company: company.trim(),
+      ...terms, id: task.do === 'edit' ? task.policy.id : undefined, buildingId: building, kind: kind.trim(), company: company.trim(),
       policyNumber: policyNumber.trim(), contact: contact.trim(), endsOn, notes: notes.trim(), files,
       renewedById: start?.renewedById ?? null, renewalStartedOn: start?.renewalStartedOn ?? null, closedOn: start?.closedOn ?? null,
     }, task.do === 'renew' ? task.policy.id : undefined);
@@ -50,6 +53,10 @@ export function PolicyForm({ buildingId, task, onClose }: { buildingId: string; 
     <Dialog title={title} onClose={onClose}>
       <Form submit={submit} onSubmit={save}
         aside={task.do === 'edit' && <DeleteButton what="policy" onDelete={() => { deletePolicy(task.policy.id); onClose(); }} />}>
+        {!buildingId && (
+          <Field label="Building" required value={building} onChange={setBuilding}
+            options={[{ value: '', label: 'Choose' }, ...data.buildings.map((b) => ({ value: b.id, label: b.name }))]} />
+        )}
         <div className="two">
           <Field label="Type" required value={kind} onChange={setKind} suggestions={POLICY_KINDS} />
           <Field label="Insurance company" required value={company} onChange={setCompany} autoFocus={!start} />
@@ -63,7 +70,7 @@ export function PolicyForm({ buildingId, task, onClose }: { buildingId: string; 
           <Field label="Pays up to" type="number" value={limit} onChange={setLimit} />
           <Field label="Deductible" type="number" value={deductible} onChange={setDeductible} />
           <Field label="Policy number" value={policyNumber} onChange={setPolicyNumber} />
-          <Field label="Agent" value={contact} onChange={setContact} hint="Name and phone." />
+          <Field label="Agent" value={contact} onChange={setContact} hint="Name, then phone." suggestions={agents} />
         </div>
         {different.length > 0 && (
           <div className="note changes" role="status">

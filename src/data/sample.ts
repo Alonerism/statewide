@@ -11,6 +11,19 @@ const heater = svg('<path fill="#dfe3da" d="M0 0h400v300H0z"/><path fill="#a87f5
 
 const paper = svg('<path fill="#fff" d="M0 0h400v300H0z"/><path stroke="#b8c2cc" stroke-width="8" d="M40 100h320M40 130h320M40 160h320M40 190h220"/><text x="40" y="62" font-family="sans-serif" font-size="26" fill="#334">Sample policy, not real</text>');
 
+const AGENTS: Record<string, string> = {
+  'Harbor Mutual': 'Karen Whitlow, 555-0188',
+  'Keystone Casualty': 'Karen Whitlow, 555-0188',
+  'Tremor Specialty': 'Luis Prado, 555-0142',
+  'Pacific Crest': 'Joan Mercer, 555-0167',
+};
+
+/** Samples saved before there were several agents still have the one everybody shared. */
+export const withAgents = (data: Data): Data => ({
+  ...data,
+  policies: data.policies.map((p) => (p.contact === 'Karen, 555-0188' && AGENTS[p.company] ? { ...p, contact: AGENTS[p.company] } : p)),
+});
+
 /** Made-up buildings, people and policies. Dates follow today, so the alerts always look real. */
 export function sampleData(): Data {
   const now = today();
@@ -95,7 +108,7 @@ export function sampleData(): Data {
 
   const policy = (id: string, buildingId: string, kind: string, company: string, policyNumber: string, endsIn: number, premium: number, more: Partial<Policy> = {}): Policy => {
     const endsOn = addDays(now, endsIn);
-    return { id, buildingId, kind, company, policyNumber, contact: 'Karen, 555-0188', premium, limit: kind === 'Liability' ? 2_000_000 : premium * 420, deductible: kind === 'Earthquake' ? 50_000 : 5_000, startsOn: addMonths(endsOn, -12), endsOn, renewedById: null, renewalStartedOn: null, closedOn: null, notes: '', files: [], ...more };
+    return { id, buildingId, kind, company, policyNumber, contact: AGENTS[company], premium, limit: kind === 'Liability' ? 2_000_000 : premium * 420, deductible: kind === 'Earthquake' ? 50_000 : 5_000, startsOn: addMonths(endsOn, -12), endsOn, renewedById: null, renewalStartedOn: null, closedOn: null, notes: '', files: [], ...more };
   };
   const policies: Policy[] = [
     policy('p1', 'b1', 'Property', 'Harbor Mutual', 'HM-20418', -541, 7650, { renewedById: 'p2' }),
