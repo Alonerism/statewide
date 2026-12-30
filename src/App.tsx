@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
-import { DoorOpen, House, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
-import { resetSample, setViewer, useData, useViewer } from '@/data/store';
+import { CircleUserRound, DoorOpen, House, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
+import { LIVE, resetSample, setViewer, useData, useSession, useViewer } from '@/data/store';
 import { search } from '@/lib/logic';
 import { useRoute } from '@/lib/route';
+import { ChoosePassword, Loading, SignIn } from '@/screens/Account';
 import { Apartments } from '@/screens/Apartments';
 import { BuildingPage } from '@/screens/BuildingPage';
 import { Home } from '@/screens/Home';
 import { Insurance } from '@/screens/Insurance';
 import { ManagerApp } from '@/screens/ManagerApp';
+import { People } from '@/screens/People';
 import { RepairPage, Repairs } from '@/screens/Repairs';
 import { UnitPage } from '@/screens/UnitPage';
 import { RepairForm } from '@/ui/forms';
@@ -18,6 +20,7 @@ import type { Data } from '@/data/types';
 function Screen({ data, route }: { data: Data; route: string }) {
   const [page, id = '', ...rest] = route.split('-');
   if (page === 'repairs') return <Repairs data={data} />;
+  if (page === 'people' && LIVE) return <People data={data} />;
   if (page === 'insurance') return <Insurance data={data} />;
   if (page === 'apartments') return <Apartments data={data} filter={id} />;
   if (page === 'building') {
@@ -56,8 +59,18 @@ function SearchBox({ data }: { data: Data }) {
 }
 
 export function App() {
-  const data = useData();
+  const { status, offline } = useSession();
   const route = useRoute();
+  if (LIVE && route.startsWith('password-')) return <><Toasts /><ChoosePassword token={route.slice(9)} /></>;
+  if (status === 'loading') return <Loading offline={offline} />;
+  if (status === 'signed-out') return <><Toasts /><SignIn /></>;
+  return <Office route={route} />;
+}
+
+/** Everything behind the sign-in: the office's screens, or a building manager's. */
+function Office({ route }: { route: string }) {
+  const { me } = useSession();
+  const data = useData();
   const viewer = useViewer();
   const manager = data.managers.find((m) => m.id === viewer);
   const page = route.split('-')[0];
@@ -72,7 +85,7 @@ export function App() {
     scrollTo(0, 0);
   }, [route]);
   const tab = (id: string, on: string[]) => ({ href: `#${id}`, 'aria-current': on.includes(page) ? ('page' as const) : undefined });
-  const sample = (
+  const sample = !LIVE && (
     <div className="sample">
       <span>Sample data. See it as</span>
       <select aria-label="See it as" value={manager?.id ?? 'office'} onChange={(e) => { setViewer(e.target.value); location.hash = 'home'; }}>
@@ -99,7 +112,10 @@ export function App() {
           </nav>
         </header>
         <div className="page">
-          <SearchBox data={data} />
+          <div className="bar">
+            <SearchBox data={data} />
+            {me && <a className="button quiet" href="#people" aria-current={page === 'people' ? 'page' : undefined}><CircleUserRound /> <span>People</span></a>}
+          </div>
           <Screen data={data} route={route} />
         </div>
       </div>

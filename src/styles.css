@@ -173,6 +173,22 @@ button:disabled { opacity: .65; cursor: default; }
 .back-note { background: var(--orange-soft); }
 .rows .grow > b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
+/* Signing in */
+main.front { max-width: none; margin: 0; position: relative; isolation: isolate; overflow: hidden; min-height: 100vh; min-height: 100dvh; display: grid; place-content: center; padding: 24px 16px 90px; background: linear-gradient(#cfe2ff, #edf4ff 70%); }
+.front .card { width: min(420px, calc(100vw - 32px)); margin: 0; padding: 28px; background: #fff; box-shadow: 0 20px 50px #0c21481f; }
+.front .logo { padding: 0; }
+.front .primary { width: 100%; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bar .search { flex: 1; }
+.toast button { pointer-events: auto; min-height: 36px; margin-left: 10px; }
+.top > span { display: flex; align-items: center; gap: 6px; }
+fieldset { border: 0; padding: 0; margin: 0; }
+dialog > input { width: 100%; margin: 12px 0 14px; }
+dialog > .primary { margin-top: 12px; }
+dialog > input + .primary { margin-top: 0; }
+.front .field > span { color: var(--ink); font-weight: 650; }
+.title + .rows { margin-top: 10px; }
+
 /* Lists */
 .rows { list-style: none; padding: 0; }
 .rows > li + li { border-top: 1px solid var(--line); }

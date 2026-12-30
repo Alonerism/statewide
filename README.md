@@ -19,7 +19,6 @@ One place for the office of a company that manages apartment buildings.
 The screens read and change everything through `src/data/store.ts`, and don't know which of the two they are in.
 
 This repository is public. Passwords, staff email addresses and tenant details don't belong in it.
-## Run it
 
 ```sh
 npm install
