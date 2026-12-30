@@ -59,6 +59,8 @@ The office adds a rent roll or unit list as `.xlsx` or `.csv`. The first time a 
 column holds what. After that, files with the same headings go straight to a list of new, changed and missing apartments. Only
 the changes that the office ticks are saved. Nothing is deleted, and repairs, photos, notes and insurance are never touched.
 
+Names are compared without order, commas or capitals. A tenant's phone and lease are only cleared when someone else has moved in.
+
 A file holds tenant details, so its content is wiped once the office decides, or after 30 days. Until then it is in the
 database, and so in the database backups.
 
