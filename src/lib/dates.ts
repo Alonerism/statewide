@@ -1,0 +1,55 @@
+import type { Day } from '@/data/types';
+
+export function toDay(d: Date): Day {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+export const today = (): Day => toDay(new Date());
+
+function parts(day: Day): [number, number, number] {
+  const [y, m, d] = day.split('-').map(Number);
+  return [y, m, d];
+}
+
+export function addDays(day: Day, n: number): Day {
+  const [y, m, d] = parts(day);
+  return toDay(new Date(y, m - 1, d + n));
+}
+
+/** Keeps to the end of the month: Jan 31 plus one month is Feb 28. */
+export function addMonths(day: Day, n: number): Day {
+  const [y, m, d] = parts(day);
+  const last = new Date(y, m - 1 + n + 1, 0).getDate();
+  return toDay(new Date(y, m - 1 + n, Math.min(d, last)));
+}
+
+export function daysBetween(from: Day, to: Day): number {
+  const [a, b, c] = parts(from);
+  const [x, y, z] = parts(to);
+  return Math.round((Date.UTC(x, y - 1, z) - Date.UTC(a, b - 1, c)) / 86_400_000);
+}
+
+export const yearOf = (day: Day) => day.slice(0, 4);
+
+export function showDay(day: Day, withYear = true): string {
+  const [y, m, d] = parts(day);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(withYear ? { year: 'numeric' } : {}),
+  });
+}
+
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export function relative(day: Day, now: Day = today()): string {
+  const n = daysBetween(now, day);
+  if (n === 0) return 'today';
+  if (n === 1) return 'tomorrow';
+  if (n === -1) return 'yesterday';
+  return n > 0 ? `in ${n} days` : `${-n} days ago`;
+}
+
+export const money = (n: number) =>
+  n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });

@@ -1,0 +1,261 @@
+import type { Building, Data, Day, Policy, Reminder, Repair, Unit } from '@/data/types';
+import { addMonths, daysBetween, plural, relative, showDay, today } from './dates';
+
+export const POLICY_WARNING_DAYS = 60;
+export const REMINDER_WARNING_DAYS = 30;
+export const STALE_REPAIR_DAYS = 7;
+
+export interface Alert {
+  id: string;
+  level: 'late' | 'soon';
+  title: string;
+  detail: string;
+  buildingId: string;
+  href: string;
+  /** Lower comes first. */
+  rank: number;
+}
+
+export function unitName(data: Data, unitId: string | null): string {
+  if (!unitId) return 'Whole building';
+  return `Apt ${data.units.find((u) => u.id === unitId)?.label ?? '?'}`;
+}
+
+/** Everything the office should act on, most pressing first. */
+export function getAlerts(data: Data, now: Day = today()): Alert[] {
+  const alerts: Alert[] = [];
+
+  for (const p of data.policies) {
+    if (p.renewedById) continue;
+    const left = daysBetween(now, p.endsOn);
+    if (left > POLICY_WARNING_DAYS) continue;
+    alerts.push({
+      id: `policy-${p.id}`,
+      level: left < 0 ? 'late' : 'soon',
+      title: left < 0 ? `${p.kind} insurance has expired` : `Renew ${p.kind.toLowerCase()} insurance`,
+      detail: `${p.company}, ${left < 0 ? 'ended' : 'ends'} ${relative(p.endsOn, now)}`,
+      buildingId: p.buildingId,
+      href: `building-${p.buildingId}-insurance`,
+      rank: left,
+    });
+  }
+
+  for (const b of data.buildings) {
+    if (data.policies.some((p) => p.buildingId === b.id)) continue;
+    alerts.push({
+      id: `uninsured-${b.id}`,
+      level: 'soon',
+      title: 'No insurance on file',
+      detail: 'Add the policy to get renewal alerts',
+      buildingId: b.id,
+      href: `building-${b.id}-insurance`,
+      rank: 20,
+    });
+  }
+
+  for (const r of data.reminders) {
+    if (r.closed) continue;
+    const left = daysBetween(now, r.dueOn);
+    if (left > REMINDER_WARNING_DAYS) continue;
+    alerts.push({
+      id: `reminder-${r.id}`,
+      level: left < 0 ? 'late' : 'soon',
+      title: r.title,
+      detail: `${left < 0 ? 'Was due' : 'Due'} ${relative(r.dueOn, now)}`,
+      buildingId: r.buildingId,
+      href: `building-${r.buildingId}-insurance`,
+      rank: left,
+    });
+  }
+
+  for (const r of data.repairs) {
+    if (r.status === 'done') continue;
+    const age = daysBetween(r.reportedOn, now);
+    const missed = r.scheduledOn !== null && r.scheduledOn < now;
+    const stale = r.status === 'new' && age >= STALE_REPAIR_DAYS;
+    if (!r.urgent && !missed && !stale) continue;
+    alerts.push({
+      id: `repair-${r.id}`,
+      level: r.urgent || missed ? 'late' : 'soon',
+      title: r.title,
+      detail: `${unitName(data, r.unitId)}, ${
+        missed
+          ? `visit was ${showDay(r.scheduledOn!, false)}, not closed`
+          : r.scheduledOn
+            ? `urgent, visit ${relative(r.scheduledOn, now)}`
+            : `${r.urgent ? 'urgent, ' : ''}nobody assigned${age > 0 ? ` for ${plural(age, 'day')}` : ''}`
+      }`,
+      buildingId: r.buildingId,
+      href: `repair-${r.id}`,
+      rank: r.urgent ? -1000 - age : -age,
+    });
+  }
+
+  return alerts.sort((a, b) => (a.level === b.level ? a.rank - b.rank : a.level === 'late' ? -1 : 1));
+}
+
+/** Floor for labels such as 2B, 203 or 1204. Null when the label says nothing about a floor. */
+export function floorOf(label: string): number | null {
+  const m = label.trim().match(/^(\d+)([A-Za-z]*)$/);
+  if (!m) return null;
+  if (m[2]) return Number(m[1]);
+  return m[1].length >= 3 ? Number(m[1].slice(0, -2)) : null;
+}
+
+export const byLabel = (a: Unit, b: Unit) =>
+  a.label.localeCompare(b.label, 'en', { numeric: true, sensitivity: 'base' });
+
+/** Rows of units from the top floor down, as they'd look on the front of the building. */
+export function floors(units: Unit[]): Unit[][] {
+  const sorted = [...units].sort(byLabel);
+  if (sorted.length && sorted.every((u) => floorOf(u.label) !== null)) {
+    const map = new Map<number, Unit[]>();
+    for (const u of sorted) {
+      const f = floorOf(u.label)!;
+      map.set(f, [...(map.get(f) ?? []), u]);
+    }
+    return [...map.entries()].sort((a, b) => b[0] - a[0]).map(([, row]) => row);
+  }
+  const perRow = Math.min(6, Math.max(2, Math.ceil(Math.sqrt(sorted.length))));
+  const rows: Unit[][] = [];
+  for (let i = 0; i < sorted.length; i += perRow) rows.push(sorted.slice(i, i + perRow));
+  return rows.reverse();
+}
+
+export type Light = 'off' | 'open' | 'urgent';
+
+export function unitLight(data: Data, unitId: string): Light {
+  const open = data.repairs.filter((r) => r.unitId === unitId && r.status !== 'done');
+  if (open.some((r) => r.urgent)) return 'urgent';
+  return open.length ? 'open' : 'off';
+}
+
+export interface HistoryItem {
+  id: string;
+  kind: 'repair' | 'insurance' | 'date';
+  on: Day;
+  title: string;
+  detail: string;
+  where: string;
+  unitId: string | null;
+  cost: number | null;
+  open: boolean;
+  repair?: Repair;
+}
+
+/** All that happened to a building, or to one apartment when unitId is given, newest first. */
+export function getHistory(data: Data, buildingId: string, unitId?: string): HistoryItem[] {
+  const items: HistoryItem[] = data.repairs
+    .filter((r) => r.buildingId === buildingId && (unitId === undefined || r.unitId === unitId))
+    .map((r) => ({
+      id: `repair-${r.id}`,
+      kind: 'repair',
+      on: r.doneOn ?? r.reportedOn,
+      title: r.title,
+      detail: r.workDone || r.details,
+      where: unitName(data, r.unitId),
+      unitId: r.unitId,
+      cost: r.cost,
+      open: r.status !== 'done',
+      repair: r,
+    }));
+
+  if (unitId === undefined) {
+    for (const p of data.policies.filter((x) => x.buildingId === buildingId)) {
+      items.push({
+        id: `policy-${p.id}`,
+        kind: 'insurance',
+        on: p.startsOn,
+        title: `${p.kind} insurance started`,
+        detail: `${p.company}, until ${showDay(p.endsOn)}`,
+        where: 'Insurance',
+        unitId: null,
+        cost: p.premium,
+        open: false,
+      });
+    }
+    for (const r of data.reminders.filter((x) => x.buildingId === buildingId)) {
+      r.doneOn.forEach((on, i) =>
+        items.push({
+          id: `reminder-${r.id}-${i}`,
+          kind: 'date',
+          on,
+          title: r.title,
+          detail: 'Marked done',
+          where: 'Whole building',
+          unitId: null,
+          cost: null,
+          open: false,
+        }),
+      );
+    }
+  }
+  return items.sort((a, b) => b.on.localeCompare(a.on) || b.id.localeCompare(a.id));
+}
+
+/** The next due date after finishing a repeating reminder. Skips dates that already passed. */
+export function nextDue(r: Reminder, now: Day = today()): Day | null {
+  if (!r.everyMonths) return null;
+  let n = 1;
+  while (addMonths(r.dueOn, r.everyMonths * n) <= now) n++;
+  return addMonths(r.dueOn, r.everyMonths * n);
+}
+
+/** A new policy that picks up where the old one ends, for the same length of time. */
+export function renewalDraft(p: Policy): Omit<Policy, 'id'> {
+  return {
+    ...p,
+    startsOn: p.endsOn,
+    endsOn: addMonths(p.endsOn, Math.max(1, Math.round(daysBetween(p.startsOn, p.endsOn) / 30.44))),
+    renewedById: null,
+  };
+}
+
+export interface Hit {
+  id: string;
+  title: string;
+  detail: string;
+  href: string;
+}
+
+export function search(data: Data, text: string): Hit[] {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const match = (...fields: string[]) => {
+    const all = fields.join(' ').toLowerCase();
+    return words.every((w) => all.includes(w));
+  };
+  const building = (id: string) => data.buildings.find((b) => b.id === id) as Building;
+  const hits: Hit[] = [];
+  for (const b of data.buildings)
+    if (match(b.code, b.name, b.address))
+      hits.push({ id: b.id, title: b.name, detail: b.address, href: `building-${b.id}` });
+  for (const u of data.units) {
+    const b = building(u.buildingId);
+    if (match('apt', u.label, u.tenant, u.phone, b.name, b.code))
+      hits.push({ id: u.id, title: `${b.name}, apt ${u.label}`, detail: u.tenant || 'Vacant', href: `unit-${u.id}` });
+  }
+  for (const r of data.repairs) {
+    const b = building(r.buildingId);
+    if (match(String(r.number), r.title, r.details, r.workDone, r.worker, unitName(data, r.unitId), b.name))
+      hits.push({
+        id: r.id,
+        title: r.title,
+        detail: `${b.name}, ${unitName(data, r.unitId)}, ${r.status === 'done' ? 'done' : 'open'}`,
+        href: `repair-${r.id}`,
+      });
+  }
+  for (const p of data.policies) {
+    const b = building(p.buildingId);
+    if (match('insurance', p.kind, p.company, p.policyNumber, b.name))
+      hits.push({
+        id: p.id,
+        title: `${p.kind} insurance`,
+        detail: `${b.name}, ${p.company}, until ${showDay(p.endsOn)}`,
+        href: `building-${b.id}-insurance`,
+      });
+  }
+  return hits.slice(0, 12);
+}
+
+export const workersOf = (data: Data) => [...new Set(data.repairs.map((r) => r.worker).filter(Boolean))].sort();

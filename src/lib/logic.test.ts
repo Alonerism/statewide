@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { sampleData } from '@/data/sample';
+import type { Data, Policy, Reminder, Unit } from '@/data/types';
+import { addDays, addMonths, daysBetween, today } from './dates';
+import { floorOf, floors, getAlerts, getHistory, nextDue, renewalDraft, search, unitLight } from './logic';
+
+const NOW = '2026-12-30';
+const empty: Data = {
+  buildings: [{ id: 'b', code: '1', name: 'Test', address: '', notes: '', color: 0 }],
+  units: [], repairs: [], policies: [], reminders: [],
+};
+const policy = (endsOn: string, renewedById: string | null = null): Policy => ({
+  id: 'p', buildingId: 'b', kind: 'Property', company: 'Co', policyNumber: '1', contact: '', premium: 1,
+  startsOn: addMonths(endsOn, -12), endsOn, renewedById,
+});
+const unit = (label: string): Unit => ({ id: label, buildingId: 'b', label, tenant: '', phone: '', notes: '' });
+
+describe('dates', () => {
+  it('counts days across a daylight saving change', () => {
+    expect(daysBetween('2026-03-01', '2026-03-31')).toBe(30);
+    expect(addDays('2026-12-30', 3)).toBe('2027-01-02');
+  });
+  it('stays at the end of short months', () => {
+    expect(addMonths('2027-01-31', 1)).toBe('2027-02-28');
+    expect(addMonths('2028-02-29', 12)).toBe('2029-02-28');
+  });
+});
+
+describe('alerts', () => {
+  const levels = (p: Policy) => getAlerts({ ...empty, policies: [p] }, NOW).map((a) => a.level);
+  it('warns 60 days before a policy ends, and turns late the day after', () => {
+    expect(levels(policy(addDays(NOW, 61)))).toEqual([]);
+    expect(levels(policy(addDays(NOW, 60)))).toEqual(['soon']);
+    expect(levels(policy(NOW))).toEqual(['soon']);
+    expect(levels(policy(addDays(NOW, -1)))).toEqual(['late']);
+  });
+  it('is quiet once the policy was renewed', () => {
+    expect(levels(policy(addDays(NOW, -1), 'next'))).toEqual([]);
+  });
+  it('flags a building with no insurance', () => {
+    expect(getAlerts(empty, NOW).map((a) => a.title)).toEqual(['No insurance on file']);
+  });
+  it('puts late items first, led by urgent repairs', () => {
+    const alerts = getAlerts(sampleData(), today());
+    expect(alerts[0].title).toBe('No heat');
+    const firstSoon = alerts.findIndex((a) => a.level === 'soon');
+    expect(alerts.slice(firstSoon).every((a) => a.level === 'soon')).toBe(true);
+  });
+});
+
+describe('building front', () => {
+  it('reads the floor from common labels', () => {
+    expect(['2B', '203', '1204', 'Rear', '7'].map(floorOf)).toEqual([2, 2, 12, null, null]);
+  });
+  it('puts the top floor first', () => {
+    expect(floors(['1A', '2B', '2A', '10A'].map(unit)).map((r) => r.map((u) => u.label))).toEqual([['10A'], ['2A', '2B'], ['1A']]);
+  });
+  it('keeps every unit when labels have no floor', () => {
+    expect(floors(['Rear', '1', '2', 'Front', '3'].map(unit)).flat()).toHaveLength(5);
+    expect(floors([])).toEqual([]);
+  });
+  it('lights a window by its open repairs only', () => {
+    const d = sampleData();
+    expect(unitLight(d, 'b2-402')).toBe('urgent');
+    expect(unitLight(d, 'b1-2B')).toBe('open');
+    expect(unitLight(d, 'b1-1A')).toBe('off');
+  });
+});
+
+describe('history', () => {
+  it('shows one apartment only its own repairs', () => {
+    const h = getHistory(sampleData(), 'b1', 'b1-2B');
+    expect(h).toHaveLength(3);
+    expect(h.every((i) => i.unitId === 'b1-2B')).toBe(true);
+  });
+  it('includes insurance and whole-building work, newest first', () => {
+    const h = getHistory(sampleData(), 'b1');
+    expect(new Set(h.map((i) => i.kind))).toEqual(new Set(['repair', 'insurance', 'date']));
+    expect([...h].sort((a, b) => b.on.localeCompare(a.on)).map((i) => i.on)).toEqual(h.map((i) => i.on));
+  });
+});
+
+describe('renewing', () => {
+  it('starts where the old policy ended, for the same term', () => {
+    const d = renewalDraft(policy('2027-01-22'));
+    expect([d.startsOn, d.endsOn]).toEqual(['2027-01-22', '2028-01-22']);
+  });
+  it('moves a repeating date to the next one in the future', () => {
+    const r: Reminder = { id: 'r', buildingId: 'b', title: 'x', dueOn: '2024-06-01', everyMonths: 12, doneOn: [], closed: false };
+    expect(nextDue(r, NOW)).toBe('2027-06-01');
+    expect(nextDue({ ...r, everyMonths: null }, NOW)).toBeNull();
+  });
+});
+
+describe('search', () => {
+  it('finds an apartment by building and label, and by tenant', () => {
+    const d = sampleData();
+    expect(search(d, 'marlow 402')[0].href).toBe('unit-b2-402');
+    expect(search(d, 'dana').some((h) => h.href.startsWith('unit-'))).toBe(true);
+    expect(search(d, '  ')).toEqual([]);
+  });
+});

@@ -1,0 +1,100 @@
+import { addDays, addMonths, today } from '@/lib/dates';
+import type { Building, Data, Policy, Reminder, Repair, Unit } from './types';
+
+/** Made-up buildings, people and policies. Dates follow today, so the alerts always look real. */
+export function sampleData(): Data {
+  const now = today();
+  const ago = (days: number) => addDays(now, -days);
+
+  const buildings: Building[] = [
+    { id: 'b1', code: '670', name: 'Alder Court', address: '670 Alder St', notes: 'Main water shutoff is in the garage, left of the ramp.', color: 0 },
+    { id: 'b2', code: '671', name: 'The Marlow', address: '1420 Marlow Ave', notes: 'Roof hatch key is in the office lockbox.', color: 1 },
+    { id: 'b3', code: '672', name: 'Juniper House', address: '88 Juniper Rd', notes: '', color: 2 },
+    { id: 'b4', code: '673', name: 'Pico Terrace', address: '305 Terrace Pl', notes: 'Elevator company has a 24 hour line on the cab panel.', color: 3 },
+  ];
+
+  const names = ['Dana Whitfield', 'Luis Ortega', 'Priya Nair', 'Tom Becker', 'Mina Cho', 'Andre Lewis', 'Sofia Reyes', 'Hal Jensen', 'Ruth Adler', 'Omar Haddad', 'Grace Kim', 'Ben Foster', 'Ines Duarte', 'Carl Nyberg', 'Yara Saleh', 'Paul Medina', 'Joy Okafor', 'Nick Romano', 'Lena Vogel', 'Sam Porter'];
+  const layout: Record<string, string[]> = {
+    b1: ['1A', '1B', '1C', '2A', '2B', '2C', '3A', '3B', '3C'],
+    b2: ['101', '102', '103', '104', '201', '202', '203', '204', '301', '302', '303', '304', '401', '402', '403', '404'],
+    b3: ['1A', '1B', '2A', '2B'],
+    b4: ['101', '102', '103', '201', '202', '203', '301', '302', '303', '401', '402', '403', '501', '502', '503'],
+  };
+  const vacant = new Set(['b1-3C', 'b2-303', 'b4-401']);
+  let n = 0;
+  const units: Unit[] = Object.entries(layout).flatMap(([buildingId, labels]) =>
+    labels.map((label) => {
+      const id = `${buildingId}-${label}`;
+      const i = n++;
+      return vacant.has(id)
+        ? { id, buildingId, label, tenant: '', phone: '', notes: 'Vacant, ready to show.' }
+        : { id, buildingId, label, tenant: names[i % names.length], phone: `555-01${String(i + 10).padStart(2, '0')}`, notes: '' };
+    }),
+  );
+
+  let number = 1000;
+  const past = (buildingId: string, unit: string | null, days: number, title: string, workDone: string, cost: number, worker: string): Repair => ({
+    id: `r${++number}`, number, buildingId, unitId: unit && `${buildingId}-${unit}`, title, details: '', urgent: false,
+    status: 'done', worker, scheduledOn: ago(days), reportedOn: ago(days + 3), doneOn: ago(days), workDone, cost, notes: [],
+  });
+  const open = (buildingId: string, unit: string | null, days: number, title: string, details: string, more: Partial<Repair> = {}): Repair => ({
+    id: `r${++number}`, number, buildingId, unitId: unit && `${buildingId}-${unit}`, title, details, urgent: false,
+    status: 'new', worker: '', scheduledOn: null, reportedOn: ago(days), doneOn: null, workDone: '', cost: null, notes: [], ...more,
+  });
+
+  const repairs: Repair[] = [
+    past('b1', null, 2010, 'Roof resealed', 'Sealed the full roof and replaced flashing on the north side.', 14800, 'Summit Roofing'),
+    past('b2', null, 1650, 'Main sewer line replaced', 'Replaced 40 feet of clay pipe from the building to the street.', 22400, 'Rapid Rooter'),
+    past('b4', null, 1320, 'Elevator motor replaced', 'New hoist motor, passed inspection the same week.', 31500, 'Vertical Lift Co'),
+    past('b1', '2B', 1105, 'Kitchen sink leak', 'Replaced the trap and supply line.', 240, 'Manny'),
+    past('b2', '203', 960, 'Heater not working', 'Replaced the igniter.', 310, 'Manny'),
+    past('b3', null, 890, 'Exterior painted', 'Full exterior, two coats, trim included.', 11200, 'BrightCoat'),
+    past('b1', null, 730, 'Boiler replaced', 'New 200k BTU boiler with a 10 year warranty.', 18900, 'Valley Mechanical'),
+    past('b2', '304', 610, 'Refrigerator replaced', 'Old compressor failed. New unit installed.', 890, 'Office'),
+    past('b1', '2B', 480, 'Water stain under kitchen sink', 'Tightened the supply line and replaced the washer.', 120, 'Manny'),
+    past('b4', '302', 420, 'Bathroom fan', 'Replaced the fan and cleaned the duct.', 185, 'Manny'),
+    past('b4', null, 350, 'Garage gate motor', 'Replaced the motor and both remotes.', 2150, 'GateWorks'),
+    past('b2', null, 240, 'Roof drain cleared', 'Removed debris from both drains and tested them.', 380, 'Summit Roofing'),
+    past('b3', '2A', 190, 'Front door lock', 'Rekeyed the lock. Two new keys given to the tenant.', 95, 'Manny'),
+    past('b1', '1A', 120, 'Clogged shower drain', 'Snaked the drain and cleared hair.', 110, 'Manny'),
+    past('b2', '102', 64, 'Dishwasher leaking', 'New door gasket.', 145, 'Manny'),
+    past('b4', '203', 31, 'Outlet sparks in bedroom', 'Replaced the outlet and checked the circuit.', 220, 'Volt Electric'),
+    past('b2', null, 16, 'Lobby lights out', 'Swapped six fixtures to LED.', 540, 'Volt Electric'),
+    open('b2', '402', 1, 'No heat', 'Heater does not turn on. A baby lives in the apartment.', { urgent: true }),
+    open('b1', '2B', 3, 'Leak under kitchen sink', 'Water on the cabinet floor again.', {
+      status: 'scheduled', worker: 'Manny', scheduledOn: addDays(now, 1),
+      notes: [{ id: 'n1', on: ago(2), text: 'Tenant is home after 3 pm.' }],
+    }),
+    open('b4', '501', 11, 'Balcony door sticks', 'The tenant has to lift the door to close it.'),
+    open('b4', null, 6, 'Stairwell lights flicker', 'Floors 2 and 3.', { status: 'scheduled', worker: 'Volt Electric', scheduledOn: ago(1) }),
+    open('b2', '101', 2, 'Replace blinds', 'Two broken slats in the living room.'),
+    open('b3', '1B', 4, 'Stove burner will not light', 'Front left burner.', { status: 'scheduled', worker: 'Manny', scheduledOn: addDays(now, 3) }),
+  ];
+
+  const policy = (id: string, buildingId: string, kind: string, company: string, policyNumber: string, endsIn: number, premium: number, renewedById: string | null = null): Policy => {
+    const endsOn = addDays(now, endsIn);
+    return { id, buildingId, kind, company, policyNumber, contact: 'Karen, 555-0188', premium, startsOn: addMonths(endsOn, -12), endsOn, renewedById };
+  };
+  const policies: Policy[] = [
+    policy('p1', 'b1', 'Property', 'Harbor Mutual', 'HM-20418', -541, 7650, 'p2'),
+    policy('p2', 'b1', 'Property', 'Harbor Mutual', 'HM-22907', -176, 8120, 'p3'),
+    policy('p3', 'b1', 'Property', 'Harbor Mutual', 'HM-25533', 189, 8940),
+    policy('p4', 'b1', 'Liability', 'Keystone Casualty', 'KC-7741', 23, 3150),
+    policy('p5', 'b2', 'Property', 'Harbor Mutual', 'HM-25871', 142, 15300),
+    policy('p6', 'b2', 'Earthquake', 'Tremor Specialty', 'TS-0093', -4, 6800),
+    policy('p7', 'b4', 'Property', 'Pacific Crest', 'PC-55120', 301, 13750),
+    policy('p8', 'b4', 'Liability', 'Keystone Casualty', 'KC-8102', 51, 4400),
+  ];
+
+  const reminder = (id: string, buildingId: string, title: string, dueIn: number, everyMonths: number | null, doneOn: string[] = []): Reminder => ({
+    id, buildingId, title, dueOn: addDays(now, dueIn), everyMonths, doneOn, closed: false,
+  });
+  const reminders: Reminder[] = [
+    reminder('d1', 'b4', 'Elevator inspection', 12, 12, [ago(353)]),
+    reminder('d2', 'b1', 'Fire extinguisher check', 74, 12, [ago(291)]),
+    reminder('d3', 'b2', 'Fire alarm test', 160, 12, [ago(205)]),
+    reminder('d4', 'b3', 'Gutter cleaning', 28, 6, [ago(154)]),
+  ];
+
+  return { buildings, units, repairs, policies, reminders };
+}

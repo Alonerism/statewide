@@ -1,60 +1,27 @@
-# Maintenance Operations Portal
+# StateWide
 
-Enterprise maintenance operations console for property management.
+One place for the office of a company that manages apartment buildings.
 
-## Technology Stack
+- **Buildings:** each building is drawn with a window for every apartment, lit when a repair is open.
+- **History:** repairs, insurance and checks for a building year by year, and for each apartment on its own page.
+- **Insurance and dates:** alerts 60 days before a policy ends and 30 days before an inspection or other date.
+- **Repairs:** open work orders by urgency, with worker, visit date, notes, and what was fixed there before.
 
-- **Vite** - Fast build tool and development server
-- **TypeScript** - Type-safe JavaScript
-- **React** - UI framework
-- **shadcn/ui** - Component library
-- **Tailwind CSS** - Utility-first CSS framework
-- **Supabase** - Backend and database
+## Status
 
-## Getting Started
+This version runs on made-up data kept in the browser (`src/data/sample.ts`). There is no sign-in or shared
+database yet, so don't enter real tenant details. All saving goes through `src/data/store.ts`, which the
+database will replace.
 
-### Prerequisites
+The files in `supabase/` belong to the old app. Don't run them on a new database: `005_setup_admin_user.sql`
+leaves the email queue, with tenant names and phone numbers, open to everyone.
 
-- Node.js 18+ and npm installed ([install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating))
-
-### Installation
+## Run it
 
 ```sh
-# Clone the repository
-git clone <YOUR_GIT_URL>
-
-# Navigate to the project directory
-cd operations-console
-
-# Install dependencies
 npm install
-
-# Start the development server
-npm run dev
+npm run dev            # http://localhost:8080
+npm test
+npm run build
+npm run build:preview  # the whole app in one HTML file, in dist-single/
 ```
-
-The application will be available at `http://localhost:8080`.
-
-## Scripts
-
-- `npm run dev` - Start development server
-- `npm run build` - Build for production
-- `npm run preview` - Preview production build
-- `npm run lint` - Run ESLint
-- `npm run test` - Run tests
-
-## Project Structure
-
-```
-src/
-  components/     # React components
-  hooks/          # Custom React hooks
-  lib/            # Utility functions
-  pages/          # Page components
-  types/          # TypeScript types
-public/           # Static assets
-```
-
-## Environment Variables
-
-See `.env.example` for required environment variables.
