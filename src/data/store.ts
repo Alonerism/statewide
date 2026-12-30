@@ -297,6 +297,8 @@ export const dismissImport = async (id: string) => live().imports.dismiss(id);
 export const listSendKeys = async () => live().imports.keys();
 /** Gives the secret for the office computer. It can't be shown again. */
 export const addSendKey = async (name: string) => live().imports.addKey(name);
+/** Off for a new key. See SendKey.automatic. */
+export const setSendKeyAutomatic = async (id: string, automatic: boolean) => live().imports.setAutomatic(id, automatic);
 export const revokeSendKey = async (id: string) => live().imports.revokeKey(id);
 
 /** 'office' or a manager's id. In the sample a menu picks it. Otherwise the sign-in decides. */
