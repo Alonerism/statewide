@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { CalendarDays, Check, Copy, List, UsersRound } from 'lucide-react';
 import { addNote, addPhotos, deleteRepair, sendBack, updateRepair } from '@/data/store';
 import type { Data, Repair } from '@/data/types';
 import { addDays, daysBetween, money, plural, relative, showDay, today } from '@/lib/dates';
@@ -8,12 +8,14 @@ import { KindIcon } from '@/ui/kind';
 import { go } from '@/lib/route';
 import { Back, DeleteButton, Field, Form, Status } from '@/ui/bits';
 import { PhotoInput, Photos } from '@/ui/Photos';
+import { VisitCalendar, WorkerBoard } from '@/ui/RepairViews';
 import { ApproveForm, FinishForm } from '@/ui/forms';
 
-export function Repairs({ data }: { data: Data }) {
+export function Repairs({ data, view }: { data: Data; view: string }) {
   const [building, setBuilding] = useState('');
-  const [worker, setWorker] = useState('');
-  const open = data.repairs.filter((r) => r.status !== 'done' && (!building || r.buildingId === building) && (!worker || r.worker === worker));
+  const open = data.repairs.filter((r) => r.status !== 'done' && (!building || r.buildingId === building));
+  const at = view === 'workers' || view === 'calendar' ? view : 'list';
+  const tab = (id: string) => ({ href: id === 'list' ? '#repairs' : `#repairs-${id}`, 'aria-current': at === id ? ('page' as const) : undefined });
   const oldest = (a: Repair, b: Repair) => a.reportedOn.localeCompare(b.reportedOn);
   const groups: [string, Repair[]][] = [
     ['Finished, needs your OK', open.filter((r) => r.status === 'review').sort(oldest)],
@@ -22,16 +24,23 @@ export function Repairs({ data }: { data: Data }) {
     ['Assigned', open.filter((r) => !r.urgent && r.status === 'scheduled').sort((a, b) => (a.scheduledOn ?? '9').localeCompare(b.scheduledOn ?? '9'))],
   ];
   return (
-    <main className="column">
-      <div className="title">
-        <h1>Open repairs</h1>
+    <main className={at === 'list' ? 'column' : undefined}>
+      <h1>Open repairs</h1>
+      <div className="views">
+        <nav className="chips links" aria-label="Repair views">
+          <a {...tab('list')}><List /> List</a>
+          <a {...tab('workers')}><UsersRound /> Workers</a>
+          <a {...tab('calendar')}><CalendarDays /> Calendar</a>
+        </nav>
+        <select aria-label="Building" value={building} onChange={(e) => setBuilding(e.target.value)}>
+          <option value="">All buildings</option>
+          {data.buildings.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </select>
       </div>
-      <div className="two">
-        <Field label="Building" value={building} onChange={setBuilding} options={[{ value: '', label: 'All buildings' }, ...data.buildings.map((b) => ({ value: b.id, label: b.name }))]} />
-        <Field label="Worker" value={worker} onChange={setWorker} options={[{ value: '', label: 'Everyone' }, ...workersOf(data).map((w) => ({ value: w, label: w }))]} />
-      </div>
-      {!open.length && <p className="empty">No open repairs here.</p>}
-      {groups.filter(([, list]) => list.length).map(([name, list]) => (
+      {at === 'workers' && <WorkerBoard data={data} repairs={open} />}
+      {at === 'calendar' && <VisitCalendar data={data} repairs={open} />}
+      {at === 'list' && !open.length && <p className="empty">No open repairs here.</p>}
+      {at === 'list' && groups.filter(([, list]) => list.length).map(([name, list]) => (
         <section className="year" key={name}>
           <h3>{name}<small>{list.length}</small></h3>
           <ul className="rows">

@@ -61,3 +61,6 @@ export function twelveMonths(now: Day, skip = 0): Day[] {
 }
 
 export const sameMonth = (a: Day, b: Day) => a.slice(0, 7) === b.slice(0, 7);
+
+/** The Sunday on or before this day. */
+export const startOfWeek = (day: Day): Day => addDays(day, -new Date(`${day}T12:00`).getDay());

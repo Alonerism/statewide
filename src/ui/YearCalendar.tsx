@@ -17,7 +17,7 @@ export type CalendarItem = {
 const monthName = (first: Day, year = false) =>
   new Date(Number(first.slice(0, 4)), Number(first.slice(5, 7)) - 1, 1).toLocaleDateString('en-US', { month: 'long', ...(year ? { year: 'numeric' } : {}) });
 
-function Entry({ item: i, full }: { item: CalendarItem; full?: boolean }) {
+export function Entry({ item: i, full }: { item: CalendarItem; full?: boolean }) {
   const shared = { className: `due-date ${i.level ?? 'ok'}`, 'aria-label': [showDay(i.on), i.title, i.detail].filter(Boolean).join(', ') };
   const inside = <><b>{full ? showDay(i.on) : Number(i.on.slice(8))}</b><span>{i.title}{i.detail && <small>{i.detail}</small>}</span></>;
   return i.href !== undefined ? <a {...shared} href={i.href}>{inside}</a> : <button {...shared} onClick={i.onOpen}>{inside}</button>;
