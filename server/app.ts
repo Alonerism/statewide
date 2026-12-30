@@ -12,6 +12,7 @@ import { choosePassword, createPasswordLink, Limiter, listUsers, PASSWORD_MIN, s
 import { readAll, readBuildings, readPolicies, readReminders, readRepairFor, readUnits } from './data';
 import { transaction, type Db, type Tx } from './db';
 import { fileType, type FileStore } from './files';
+import { addImports, addIncoming } from './imports';
 
 export interface Settings {
   db: Db;
@@ -22,7 +23,7 @@ export interface Settings {
   addressOf?: (c: Context) => string;
 }
 
-type Env = { Variables: { me: User } };
+export type Env = { Variables: { me: User } };
 
 const MAX_FILE = 10 * 1024 * 1024;
 const MAX_PHOTOS_PER_REPAIR = 60;
@@ -56,16 +57,16 @@ const reminderBody = z.object({
 });
 const userBody = z.object({ name: needed, email: z.email('Check the email address.').max(200), role: z.enum(['office', 'manager']), buildingIds: z.array(id).max(1000), active: z.boolean() });
 
-const stop = (code: 400 | 401 | 403 | 404 | 409 | 413 | 429, message: string) => new HTTPException(code, { message });
+export const stop = (code: 400 | 401 | 403 | 404 | 409 | 413 | 429, message: string) => new HTTPException(code, { message });
 
-async function body<T>(c: Context, shape: z.ZodType<T>): Promise<T> {
+export async function body<T>(c: Context, shape: z.ZodType<T>): Promise<T> {
   const parsed = shape.safeParse(await c.req.json().catch(() => null));
   if (parsed.success) return parsed.data;
   const first = parsed.error.issues[0];
   throw stop(400, first?.code === 'custom' || first?.code === 'invalid_format' && first.format === 'email' ? first.message : `Something in the form is not right${first?.path.length ? ` (${first.path.join(' ')})` : ''}.`);
 }
 
-function key(c: Context, name = 'id'): string {
+export function key(c: Context, name = 'id'): string {
   const parsed = id.safeParse(c.req.param(name));
   if (!parsed.success) throw stop(404, 'Not found.');
   return parsed.data;
@@ -109,7 +110,7 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
   const limited = (maxSize: number) => bodyLimit({ maxSize, onError: () => { throw stop(413, 'That file is too large. The most is 10 MB.'); } });
   const forFiles = limited(MAX_FILE);
   const forForms = limited(1024 * 1024);
-  api.use((c, next) => (/\/(photos|files)\//.test(c.req.path) ? forFiles : forForms)(c, next));
+  api.use((c, next) => (/\/(photos|files)\/|^\/api\/(incoming|imports)$/.test(c.req.path) ? forFiles : forForms)(c, next));
 
   api.get('/health', async (c) => {
     await db.query('select 1');
@@ -157,6 +158,8 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     deleteCookie(c, COOKIE, { path: '/', secure });
     return c.json({ ok: true });
   });
+
+  addIncoming(api, db);
 
   // Everything below needs someone signed in.
 
@@ -458,6 +461,8 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     if (!user?.active) throw stop(404, 'That person can not sign in right now.');
     return c.json({ url: passwordUrl(publicUrl, await createPasswordLink(db, user.id)) });
   });
+
+  addImports(api, db);
 
   api.notFound((c) => c.json({ error: 'Not found.' }, 404));
   app.route('/api', api);

@@ -136,3 +136,64 @@ export interface Data {
   policies: Policy[];
   reminders: Reminder[];
 }
+
+/** A file from Yardi that the office looks over before anything in it is saved. */
+export interface ImportFile {
+  id: string;
+  name: string;
+  /** The exact moment, as an ISO time. */
+  receivedAt: string;
+  sentBy: string;
+  /** 'expired' means nobody decided within 30 days, and the file was wiped. */
+  status: 'waiting' | 'approved' | 'dismissed' | 'expired';
+  decidedBy: string;
+  /** How many changes were saved. */
+  saved: number;
+  /** Why a file from an automatic sender was left for the office, in words to show. Empty otherwise. */
+  held: string;
+}
+
+export type ImportField = 'property' | 'building' | 'address' | 'unit' | 'tenant' | 'phone' | 'rent' | 'leaseEndsOn';
+
+/** Which column of the file holds what, counted from 0. Only unit is always needed. */
+export type ImportColumns = Partial<Record<ImportField, number>>;
+
+export interface ImportChange {
+  id: string;
+  /** 'missing' is only for information: an apartment that StateWide has and the file has not. It can't be approved. */
+  kind: 'building' | 'unit' | 'changed' | 'missing';
+  buildingName: string;
+  /** The apartment, or empty for a building. */
+  label: string;
+  /** What would change. For a new building or apartment, `from` is empty. Dates are 'YYYY-MM-DD'. */
+  fields: { field: 'address' | 'apartments' | 'tenant' | 'phone' | 'rent' | 'leaseEndsOn'; from: string; to: string }[];
+}
+
+export interface ImportReview {
+  file: ImportFile;
+  /** The first rows of the file, to pick the columns by. */
+  rows: string[][];
+  /** Which of those rows holds the headings, counted from 0. */
+  headingRow: number;
+  columns: ImportColumns;
+  /** The property code for the whole file, when no column has it. */
+  property: string;
+  /** False until someone has confirmed the columns for this kind of report. There are no changes to show before that. */
+  confirmed: boolean;
+  changes: ImportChange[];
+  /** Apartments that are the same in both. */
+  same: number;
+  /** Rows that could not be read in full, in words to show. */
+  warnings: string[];
+}
+
+/** Lets a program on an office computer send files in, and nothing else. */
+export interface SendKey {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsed: string | null;
+  /** Saves ordinary changes without anyone ticking them. Files that look wrong still wait for the office. */
+  automatic: boolean;
+  active: boolean;
+}

@@ -1,4 +1,4 @@
-import type { Data, User } from './types';
+import type { Data, ImportColumns, ImportFile, ImportReview, SendKey, User } from './types';
 
 /** The production build talks to the server. `npm run dev` and the preview build use the sample instead. */
 export const LIVE = import.meta.env.MODE === 'production' || import.meta.env.MODE === 'server';
@@ -218,6 +218,24 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
       const { id, ...body } = user;
       await call('PUT', `/users/${id}`, body);
       await refresh();
+    },
+    imports: {
+      list: async (): Promise<ImportFile[]> => (await call('GET', '/imports')).json(),
+      add: async (file: File): Promise<string> => (await (await call('POST', `/imports?name=${encodeURIComponent(file.name)}`, file)).json()).id,
+      open: async (id: string): Promise<ImportReview> => (await call('GET', `/imports/${id}`)).json(),
+      setColumns: async (id: string, choice: { headingRow: number; columns: ImportColumns; property: string }): Promise<ImportReview> =>
+        (await call('PUT', `/imports/${id}/columns`, choice)).json(),
+      async approve(id: string, changes: string[]): Promise<number> {
+        const { saved } = await (await call('POST', `/imports/${id}/approve`, { changes })).json();
+        edits++;
+        await refresh();
+        return saved;
+      },
+      dismiss: async (id: string) => void (await call('DELETE', `/imports/${id}`)),
+      keys: async (): Promise<SendKey[]> => (await call('GET', '/send-keys')).json(),
+      addKey: async (name: string): Promise<string> => (await (await call('POST', '/send-keys', { name })).json()).secret,
+      setAutomatic: async (id: string, automatic: boolean) => void (await call('PUT', `/send-keys/${id}`, { automatic })),
+      revokeKey: async (id: string) => void (await call('DELETE', `/send-keys/${id}`)),
     },
     async createPasswordLink(userId: string): Promise<string> {
       return (await (await call('POST', `/users/${userId}/link`)).json()).url;
