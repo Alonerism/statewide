@@ -11,7 +11,7 @@ import type { Building, Data, Day, Note, Photo, Policy, Reminder, Repair, Unit, 
  */
 export { LIVE, type Session } from './sync';
 
-const KEY = 'statewide-sample-v3';
+const KEY = 'statewide-sample-v5';
 const nothing: Data = { managers: [], buildings: [], units: [], repairs: [], policies: [], reminders: [] };
 
 function load(): Data {
@@ -26,8 +26,6 @@ function load(): Data {
 }
 
 let data = load();
-/** Whether the sample could keep the last change. Browsers only give it a few megabytes. */
-let stored = true;
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((l) => l());
 const subscribe = (l: () => void) => {
@@ -35,17 +33,30 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-function set(next: Data) {
-  data = next;
-  if (!LIVE) {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(data));
-      stored = true;
-    } catch {
-      stored = false;
-    }
+/** False only in browsers that block storage. The sample's changes then last until the page closes. */
+const canStore = !LIVE && (() => {
+  try {
+    localStorage.setItem(`${KEY}-test`, '1');
+    localStorage.removeItem(`${KEY}-test`);
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+let saveProblem = '';
+
+/** In the sample, changes nothing on screen when saving fails, so the screen never shows more than what is stored. */
+function set(next: Data): boolean {
+  try {
+    if (canStore) localStorage.setItem(KEY, JSON.stringify(next));
+    data = next;
+    saveProblem = '';
+  } catch {
+    saveProblem = 'Not saved. The sample ran out of space in this browser. Press Start over at the top to clear it.';
   }
   tell();
+  return saveProblem === '';
 }
 
 const upsertAll = <T extends { id: string }>(list: T[], items: T[] = []) => items.reduce(upsert, list);
@@ -68,7 +79,10 @@ function merge(saved: Saved[]) {
 
 const sync = LIVE ? startSync(set, merge, tell) : null;
 const send: NonNullable<typeof sync>['send'] = (...requests) => sync?.send(...requests);
-const deliver: NonNullable<typeof sync>['deliver'] = async (request) => (sync ? sync.deliver(request) : stored);
+const deliver: NonNullable<typeof sync>['deliver'] = async (request) => (sync ? sync.deliver(request) : true);
+
+/** Shown when the browser has no room for the sample. With the server, `useSession().error` covers it. */
+export const useSaveProblem = (): string => useSyncExternalStore(subscribe, () => saveProblem);
 
 export const useData = (): Data => useSyncExternalStore(subscribe, () => data);
 
@@ -118,8 +132,8 @@ export function saveUnit(unit: Unit) {
 
 const byMe = () => sync?.session().me?.name ?? data.managers.find((m) => m.id === viewer)?.name ?? 'Office';
 
-function change(id: string, next: (r: Repair) => Partial<Repair>) {
-  set({ ...data, repairs: data.repairs.map((r) => (r.id === id ? { ...r, ...next(r) } : r)) });
+function change(id: string, next: (r: Repair) => Partial<Repair>): boolean {
+  return set({ ...data, repairs: data.repairs.map((r) => (r.id === id ? { ...r, ...next(r) } : r)) });
 }
 
 /** Fresh ids, so two phones can't pick the same one. */
@@ -132,29 +146,26 @@ const upload = (repairId: string, photos: Photo[]) =>
 
 /**
  * Gives the new repair's id once it is really saved, or null when it was not. Until then the caller must keep what was
- * typed. The number shown at first is a guess, and the server gives the real one.
+ * typed. With the server, nothing shows as sent before the server has it.
  */
 export async function addRepair(draft: Omit<Repair, 'id' | 'number' | 'notes' | 'approvedBy' | 'sentBack'>): Promise<string | null> {
   const id = newId();
   const number = Math.max(1000, ...data.repairs.map((r) => r.number)) + 1;
   const photos = own(draft.photos);
-  const before = data;
-  set({ ...data, repairs: [...data.repairs, { ...draft, photos, id, number, notes: [], sentBack: '', approvedBy: draft.status === 'done' ? byMe() : '' }] });
-  if (!LIVE && !stored) {
-    set(before);
-    return null;
-  }
+  if (!LIVE && !set({ ...data, repairs: [...data.repairs, { ...draft, photos, id, number, notes: [], sentBack: '', approvedBy: draft.status === 'done' ? byMe() : '' }] })) return null;
   const saved = deliver({ method: 'POST', path: '/repairs', body: { ...draft, photos: undefined, id } });
   // A refused photo shows as an error. It does not undo the report, or people would send that twice.
   await Promise.all(upload(id, photos).map(deliver));
   return (await saved) ? id : null;
 }
 
-export type RepairChange = Partial<Pick<Repair, 'title' | 'details' | 'urgent' | 'status' | 'worker' | 'scheduledOn' | 'doneOn' | 'workDone' | 'cost'>>;
+export type RepairChange = Partial<Pick<Repair, 'title' | 'details' | 'urgent' | 'status' | 'worker' | 'scheduledOn' | 'doneOn' | 'workDone' | 'cost' | 'sentBack'>>;
 
-export function updateRepair(id: string, c: RepairChange) {
-  change(id, (r) => ({ ...c, ...((c.status ?? r.status) === 'done' ? { approvedBy: r.approvedBy || byMe(), sentBack: '' } : { approvedBy: '' }) }));
+/** False when the sample had no room for it. */
+export function updateRepair(id: string, c: RepairChange): boolean {
+  const shown = change(id, (r) => ({ ...c, ...((c.status ?? r.status) === 'done' ? { approvedBy: r.approvedBy || byMe(), sentBack: '' } : { approvedBy: '' }) }));
   send({ method: 'PATCH', path: `/repairs/${id}`, body: c });
+  return shown;
 }
 
 export function addNote(id: string, text: string) {
@@ -165,25 +176,15 @@ export function addNote(id: string, text: string) {
 
 /** True once every photo is really saved. */
 export async function addPhotos(id: string, added: Photo[]): Promise<boolean> {
-  const before = data;
   const photos = own(added);
-  change(id, (r) => ({ photos: [...r.photos, ...photos] }));
-  if (!LIVE && !stored) {
-    set(before);
-    return false;
-  }
+  if (!LIVE && !change(id, (r) => ({ photos: [...r.photos, ...photos] }))) return false;
   return (await Promise.all(upload(id, photos).map(deliver))).every(Boolean);
 }
 
 /** The work is finished. The repair stays open until the office approves it. True once this is really saved. */
 export async function sendForReview(id: string, workDone: string, added: Photo[]): Promise<boolean> {
-  const before = data;
   const photos = own(added);
-  change(id, (r) => ({ status: 'review', workDone, sentBack: '', photos: [...r.photos, ...photos] }));
-  if (!LIVE && !stored) {
-    set(before);
-    return false;
-  }
+  if (!LIVE && !change(id, (r) => ({ status: 'review', workDone, sentBack: '', photos: [...r.photos, ...photos] }))) return false;
   // The photos go first, so the office never checks a repair whose pictures are still on their way.
   const uploads = upload(id, photos).map(deliver);
   const sent = deliver({ method: 'POST', path: `/repairs/${id}/review`, body: { workDone } });
@@ -197,8 +198,9 @@ export function approveRepair(id: string, cost: number | null) {
 
 /** Back to the manager with the reason. The visit has to be planned again. */
 export function sendBack(id: string, reason: string) {
-  change(id, () => ({ status: 'new', scheduledOn: null, sentBack: reason }));
-  send({ method: 'POST', path: `/repairs/${id}/send-back`, body: { reason } });
+  const note: Note = { id: newId(), on: today(), text: `Sent back by the office: ${reason}`, by: byMe() };
+  change(id, (r) => ({ status: 'new', scheduledOn: null, sentBack: reason, notes: [...r.notes, note] }));
+  send({ method: 'PUT', path: `/repairs/${id}/notes/${note.id}`, body: { on: note.on, text: note.text } }, { method: 'POST', path: `/repairs/${id}/send-back`, body: { reason } });
 }
 
 export function deleteRepair(id: string) {
@@ -246,9 +248,9 @@ export function saveReminder(draft: Draft<Reminder>) {
   send({ method: 'PUT', path: `/reminders/${reminder.id}`, body: reminder });
 }
 
-export function finishReminder(r: Reminder, on: Day = today()) {
-  const next = nextDue(r);
-  saveReminder({ ...r, doneOn: [...r.doneOn, on], dueOn: next ?? r.dueOn, closed: next === null });
+export function finishReminder(r: Reminder, on: Day) {
+  const next = nextDue(r, on);
+  saveReminder({ ...r, doneOn: [...r.doneOn, on].sort(), dueOn: next ?? r.dueOn, closed: next === null });
 }
 
 export function deleteReminder(id: string) {

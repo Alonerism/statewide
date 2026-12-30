@@ -91,7 +91,7 @@ describe.skipIf(!base)('server', () => {
     const sample = sampleData();
     const sorted = <T extends { id: string }>(l: T[]) => [...l].sort((a, b) => a.id.localeCompare(b.id));
     expect(sorted(data.units)).toEqual(sorted(sample.units));
-    expect(sorted(data.policies)).toEqual(sorted(sample.policies));
+    expect(sorted(data.policies)).toEqual(sorted(sample.policies).map((p) => ({ ...p, files: [] })));
     expect(sorted(data.reminders)).toEqual(sorted(sample.reminders));
     expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ ...r, photos: [] })));
     expect(me.role).toBe('office');

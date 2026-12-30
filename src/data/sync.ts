@@ -67,7 +67,7 @@ export function toBlob(dataUrl: string): Blob {
 
 /**
  * Keeps the screen and the server in step. The screen changes at once, and changes are sent one at
- * a time in the order they were made. A bad connection only delays them.
+ * a time in the order they were made. A bad connection only delays them, for as long as the page stays open.
  */
 export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) => void, changed: () => void) {
   let session: Session = { status: 'loading', me: null, users: [], saving: false, offline: false, error: '' };
@@ -125,9 +125,14 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
       if (next.method === 'PATCH') await wait(TYPING_MS);
       next.sent = true;
       try {
-        saved.push(await (await call(next.method, next.path, next.body)).json());
+        const result: Saved = await (await call(next.method, next.path, next.body)).json();
+        saved.push(result);
         queue.shift();
-        next.settle?.(true);
+        if (next.settle) {
+          // On screen before the caller hears of it, so it can go straight to the new record.
+          merge([result]);
+          next.settle(true);
+        }
         if (session.offline) update({ offline: false });
       } catch (e) {
         if (e instanceof Unreachable) {
@@ -192,7 +197,7 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
       update({ saving: true });
       void run();
     },
-    /** Like send, for one request. True once the server has it, however long that takes, and false if it was refused. */
+    /** For one request that must not show as done until it is. True once the server has it, however long that takes, and false if it was refused. */
     deliver(request: Request): Promise<boolean> {
       edits++;
       const delivered = new Promise<boolean>((settle) => queue.push({ ...request, settle }));

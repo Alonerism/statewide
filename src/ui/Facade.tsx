@@ -9,9 +9,9 @@ const words: Record<Light, string> = { off: 'nothing open', open: 'repair open',
  */
 export function Facade({ data, building, links = false }: { data: Data; building: Building; links?: boolean }) {
   const rows = floors(data.units.filter((u) => u.buildingId === building.id));
-  const columns = Math.min(10, Math.max(2, ...rows.map((r) => r.length)));
+  const columns = Math.min(24, Math.max(2, ...rows.map((r) => r.length)));
   return (
-    <div className={`facade paint-${building.color % 5} ${links ? 'large' : ''}`} style={{ '--columns': columns } as React.CSSProperties} aria-hidden={!links}>
+    <div className={`facade paint-${building.color % 5} ${links ? 'large' : ''}`} style={{ '--columns': columns, ...(links ? {} : { '--w': `${Math.min(26, 260 / columns)}px` }) } as React.CSSProperties} aria-hidden={!links}>
       <div className="roof"><i /><i /></div>
       <div className="wall">
         {rows.map((row, i) => (

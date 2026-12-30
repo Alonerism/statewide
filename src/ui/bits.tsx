@@ -5,30 +5,68 @@ import type { Alert } from '@/lib/logic';
 import { showDay } from '@/lib/dates';
 import { KindIcon } from './kind';
 
+/** Closes at once, unless something was typed: then it asks first. */
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const typed = useRef(false);
+  const [asking, setAsking] = useState(false);
   const id = useId();
+  const leave = () => (typed.current ? setAsking(true) : onClose());
+  const latest = useRef(leave);
+  latest.current = leave;
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
+    const back = () => latest.current();
+    addEventListener('hashchange', back);
+    return () => removeEventListener('hashchange', back);
   }, []);
   return (
-    <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }}>
+    <dialog ref={ref} aria-labelledby={id} onInput={() => { typed.current = true; }} onCancel={(e) => { e.preventDefault(); leave(); }}>
       <header>
         <h2 id={id}>{title}</h2>
-        <button type="button" className="icon" aria-label="Close" onClick={onClose}><X /></button>
+        <button type="button" className="icon" aria-label="Close" onClick={leave}><X /></button>
       </header>
+      {asking && (
+        <p className="note sure" role="alert">Throw away what you typed?
+          <button type="button" onClick={onClose}>Throw away</button>
+          <button type="button" className="primary" onClick={() => setAsking(false)}>Keep writing</button>
+        </p>
+      )}
       {children}
     </dialog>
   );
 }
 
-export function Form({ onSubmit, submit, children, aside }: { onSubmit: () => void; submit: string; children: ReactNode; aside?: ReactNode }) {
+/** While busy says what it is waiting for, and cannot be sent. */
+export function Form({ onSubmit, submit, children, aside, busy = '' }: { onSubmit: () => void | Promise<void>; submit: string; children: ReactNode; aside?: ReactNode; busy?: string }) {
+  const [sending, setSending] = useState(false);
+  const lock = useRef(false);
+  const send = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (lock.current || busy) return;
+    for (const el of e.currentTarget.elements) {
+      if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.required && !el.value.trim()) {
+        el.setCustomValidity('Please fill this in.');
+        el.reportValidity();
+        el.addEventListener('input', () => el.setCustomValidity(''), { once: true });
+        return;
+      }
+    }
+    lock.current = true;
+    setSending(true);
+    try {
+      await onSubmit();
+    } finally {
+      lock.current = false;
+      setSending(false);
+    }
+  };
   return (
-    <form onSubmit={(e: FormEvent) => { e.preventDefault(); onSubmit(); }}>
+    <form onSubmit={(e) => void send(e)}>
       {children}
       <footer>
-        <button className="primary">{submit}</button>
+        <button className="primary" disabled={sending || busy !== ''}>{busy || (sending ? 'Sending…' : submit)}</button>
         {aside}
       </footer>
     </form>
@@ -46,12 +84,14 @@ type FieldProps = {
   options?: { value: string; label: string }[];
   suggestions?: string[];
   min?: string;
+  max?: string;
+  maxLength?: number;
   autoFocus?: boolean;
 };
 
-export function Field({ label, value, onChange, type = 'text', required, hint, rows, options, suggestions, min, autoFocus }: FieldProps) {
+export function Field({ label, value, onChange, type = 'text', required, hint, rows, options, suggestions, min, max, maxLength, autoFocus }: FieldProps) {
   const id = useId();
-  const common = { id, value, required, autoFocus, 'aria-describedby': hint ? `${id}-hint` : undefined };
+  const common = { id, value, maxLength: options ? undefined : maxLength, required, autoFocus, 'aria-describedby': hint ? `${id}-hint` : undefined };
   return (
     <div className="field">
       <label htmlFor={id}>{label}{!required && !options && <span> (optional)</span>}</label>
@@ -62,7 +102,7 @@ export function Field({ label, value, onChange, type = 'text', required, hint, r
       ) : rows ? (
         <textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
       ) : (
-        <input {...common} type={type} min={type === 'number' ? '0' : min} step={type === 'number' ? '0.01' : undefined}
+        <input {...common} type={type} min={type === 'number' ? '0' : min} max={max} step={type === 'number' ? '0.01' : undefined}
           list={suggestions ? `${id}-list` : undefined} onChange={(e) => onChange(e.target.value)} />
       )}
       {suggestions && <datalist id={`${id}-list`}>{suggestions.map((s) => <option key={s} value={s} />)}</datalist>}
@@ -88,6 +128,7 @@ export function DeleteButton({ what, onDelete }: { what: string; onDelete: () =>
 export function Status({ repair: r }: { repair: Repair }) {
   if (r.status === 'done') return <span className="tag done">Done</span>;
   if (r.status === 'review') return <span className="tag review">Needs your OK</span>;
+  if (r.status === 'new' && r.sentBack) return <span className="tag urgent">Sent back</span>;
   if (r.urgent) return <span className="tag urgent">Urgent</span>;
   if (r.status === 'scheduled') return <span className="tag open">{r.scheduledOn ? `Visit ${showDay(r.scheduledOn, false)}` : 'Assigned'}</span>;
   return <span className="tag new">New</span>;

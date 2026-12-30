@@ -12,6 +12,7 @@ import { RepairPage, Repairs } from '@/screens/Repairs';
 import { UnitPage } from '@/screens/UnitPage';
 import { RepairForm } from '@/ui/forms';
 import { Logo } from '@/ui/Logo';
+import { Toasts } from '@/ui/toast';
 import type { Data } from '@/data/types';
 
 function Screen({ data, route }: { data: Data; route: string }) {
@@ -60,6 +61,7 @@ export function App() {
   const viewer = useViewer();
   const manager = data.managers.find((m) => m.id === viewer);
   const page = route.split('-')[0];
+  const [sure, setSure] = useState(false);
   const [adding, setAdding] = useState(false);
   /** New repairs start from the building or apartment on screen. */
   const [, shown = ''] = route.split(/-(.*)/);
@@ -77,13 +79,14 @@ export function App() {
         <option value="office">The office</option>
         {data.managers.map((m) => <option key={m.id} value={m.id}>{m.name}, building manager</option>)}
       </select>
-      <button className="quiet" onClick={resetSample}>Start over</button>
+      {sure ? <><button onClick={() => { resetSample(); setSure(false); }}>Erase my changes</button><button className="quiet" onClick={() => setSure(false)}>Keep them</button></> : <button className="quiet" onClick={() => setSure(true)}>Start over</button>}
     </div>
   );
-  if (manager) return <>{sample}<ManagerApp key={manager.id} data={data} manager={manager} route={route} /></>;
+  if (manager) return <>{sample}<Toasts /><ManagerApp key={manager.id} data={data} manager={manager} route={route} /></>;
   return (
     <>
       {sample}
+      <Toasts />
       <div className="shell">
         <header className="side">
           <a className="logo" href="#home"><Logo /> StateWide</a>

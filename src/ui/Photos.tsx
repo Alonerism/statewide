@@ -18,12 +18,14 @@ async function shrink(file: File): Promise<string> {
   return canvas.toDataURL('image/jpeg', 0.75);
 }
 
-export function PhotoInput({ photos, onChange, after = false }: { photos: Photo[]; onChange: (p: Photo[]) => void; after?: boolean }) {
+export function PhotoInput({ photos, onChange, onBusy, after = false, label = 'Add photos' }: { photos: Photo[]; onChange: (p: Photo[]) => void; onBusy?: (busy: boolean) => void; after?: boolean; label?: string }) {
   const id = useId();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string[]>([]);
   const add = async (files: File[]) => {
+    if (!files.length) return;
     setBusy(true);
+    onBusy?.(true);
     const added: Photo[] = [];
     const bad: string[] = [];
     for (const f of files) {
@@ -34,8 +36,9 @@ export function PhotoInput({ photos, onChange, after = false }: { photos: Photo[
       }
     }
     setFailed(bad);
-    setBusy(false);
     if (added.length) onChange([...photos, ...added]);
+    setBusy(false);
+    onBusy?.(false);
   };
   return (
     <div className="photo-input">
@@ -49,10 +52,10 @@ export function PhotoInput({ photos, onChange, after = false }: { photos: Photo[
           ))}
         </div>
       )}
-      <label className="button" htmlFor={id}><Camera /> {busy ? 'Adding…' : photos.length ? 'Add more photos' : 'Add photos'}</label>
+      <label className="button" htmlFor={id}><Camera /> {busy ? 'Adding…' : photos.length ? 'Add more photos' : label}</label>
       <input id={id} className="hidden" type="file" accept="image/*" multiple disabled={busy}
         onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ''; }} />
-      {failed.length > 0 && <small role="alert" className="bad">Could not open {failed.join(', ')}. Try a JPEG or PNG photo.</small>}
+      {failed.length > 0 && <small role="alert" className="bad">{failed.length === 1 ? '1 file' : `${failed.length} files`} could not be added. Take the photo again, or pick another one.</small>}
     </div>
   );
 }
@@ -60,7 +63,7 @@ export function PhotoInput({ photos, onChange, after = false }: { photos: Photo[
 export function Photos({ photos }: { photos: Photo[] }) {
   const [open, setOpen] = useState<Photo | null>(null);
   if (!photos.length) return null;
-  const name = (p: Photo) => (p.after ? 'After' : 'Before');
+  const name = (p: Photo) => (p.after ? 'Finished work' : 'Report');
   return (
     <div className="photos">
       {photos.map((p) => (
