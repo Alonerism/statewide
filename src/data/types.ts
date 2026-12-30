@@ -45,6 +45,8 @@ export interface User {
 /** 'review' means the work is finished and the office has not approved it yet. */
 export type RepairStatus = 'new' | 'scheduled' | 'review' | 'done';
 
+export type RepairType = 'water' | 'heat' | 'power' | 'appliance' | 'door' | 'shell' | 'other';
+
 export interface Photo {
   id: string;
   url: string;
@@ -70,6 +72,8 @@ export interface Repair {
   title: string;
   details: string;
   urgent: boolean;
+  /** Set by the office. Empty or left out means it is guessed from the title. */
+  type?: RepairType | '';
   status: RepairStatus;
   worker: string;
   scheduledOn: Day | null;

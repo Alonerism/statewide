@@ -93,7 +93,7 @@ describe.skipIf(!base)('server', () => {
     expect(sorted(data.units)).toEqual(sorted(sample.units));
     expect(sorted(data.policies)).toEqual(sorted(sample.policies).map((p) => ({ ...p, files: [] })));
     expect(sorted(data.reminders)).toEqual(sorted(sample.reminders));
-    expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ ...r, photos: [] })));
+    expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', ...r, photos: [] })));
     expect(me.role).toBe('office');
     expect(users).toHaveLength(3);
     expect(JSON.stringify(users)).not.toContain('scrypt');
@@ -159,9 +159,9 @@ describe.skipIf(!base)('server', () => {
       expect([data.policies, data.reminders]).toEqual([[], []]);
     });
     it('sends a request, which can not carry anything only the office decides', async () => {
-      const sent = await ramon.ask('POST', '/repairs', request('q1', { status: 'done', doneOn: '2026-12-30', worker: 'Me', cost: 900, workDone: 'x' }));
+      const sent = await ramon.ask('POST', '/repairs', request('q1', { status: 'done', doneOn: '2026-12-30', worker: 'Me', cost: 900, workDone: 'x', type: 'heat' }));
       const [r] = ((await sent.json()) as Data).repairs;
-      expect(r).toMatchObject({ status: 'new', worker: '', cost: null, doneOn: null, workDone: '', reportedBy: 'Ramon Vega', approvedBy: '' });
+      expect(r).toMatchObject({ status: 'new', type: '', worker: '', cost: null, doneOn: null, workDone: '', reportedBy: 'Ramon Vega', approvedBy: '' });
       expect(r.number).toBeGreaterThan(1023);
       expect((await office.repair('q1'))?.title).toBe('Broken window');
     });
@@ -203,6 +203,15 @@ describe.skipIf(!base)('server', () => {
       expect(await office.status('PATCH', '/repairs/q1', { status: 'done' })).toBe(400);
       expect(await office.status('PATCH', '/repairs/q1', { status: 'done', doneOn: '2026-12-31', cost: 210.5 })).toBe(200);
       expect(await office.repair('q1')).toMatchObject({ status: 'done', doneOn: '2026-12-31', cost: 210.5, approvedBy: 'Olive Office' });
+    });
+    it('keeps the type the office gives it, through other changes, until it is emptied', async () => {
+      const type = async () => (await office.repair('q1'))?.type;
+      expect(await office.status('PATCH', '/repairs/q1', { type: 'door' })).toBe(200);
+      expect(await office.status('PATCH', '/repairs/q1', { urgent: true })).toBe(200);
+      expect(await type()).toBe('door');
+      expect(await office.status('PATCH', '/repairs/q1', { type: 'windows' })).toBe(400);
+      expect(await office.status('PATCH', '/repairs/q1', { type: '' })).toBe(200);
+      expect(await type()).toBe('');
     });
     it('is closed to the manager once done, and open again if the office reopens it', async () => {
       expect(await ramon.status('PUT', '/repairs/q1/notes/n11', { on: '2026-12-30', text: 'late' })).toBe(403);

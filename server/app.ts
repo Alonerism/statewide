@@ -43,7 +43,7 @@ const buildingBody = z.object({
 });
 const unitBody = z.object({ tenant: line, phone: line, notes: text, rent: amount.refine((n) => n === null || n < 1e8), leaseEndsOn: day.nullable() });
 const repairBody = z.object({
-  id, buildingId: id, unitId: id.nullable(), title: needed, details: text, urgent: z.boolean(), status, worker: line,
+  id, buildingId: id, unitId: id.nullable(), title: needed, details: text, urgent: z.boolean(), type: z.enum(['', 'water', 'heat', 'power', 'appliance', 'door', 'shell', 'other']).optional(), status, worker: line,
   scheduledOn: day.nullable(), reportedOn: day, doneOn: day.nullable(), workDone: text, cost: amount,
 });
 const repairChange = repairBody.omit({ id: true, buildingId: true, unitId: true, reportedOn: true }).partial();
@@ -222,7 +222,7 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     const sent = await body(c, repairBody);
     if (!canSee(me, sent.buildingId)) throw stop(403, 'That building is not one of yours.');
     // A manager reports a problem. Everything else about a repair is the office's to fill in.
-    const r = me.role === 'office' ? sent : { ...sent, status: 'new' as const, worker: '', scheduledOn: null, doneOn: null, workDone: '', cost: null };
+    const r = me.role === 'office' ? sent : { ...sent, type: '' as const, status: 'new' as const, worker: '', scheduledOn: null, doneOn: null, workDone: '', cost: null };
     const doneOn = r.status === 'done' ? r.doneOn ?? r.reportedOn : null;
     await change(c, async (tx) => {
       const { rows } = await tx.query('select reported_by_id, deleted_at from repairs where id = $1', [r.id]);
@@ -233,10 +233,10 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
       }
       await tx.query(
         `insert into repairs (id, building_id, unit_id, title, details, urgent, status, worker, scheduled_on, reported_on, done_on, work_done, cost,
-           reported_by, reported_by_id, approved_by, approved_by_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+           reported_by, reported_by_id, approved_by, approved_by_id, type)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
         [r.id, r.buildingId, r.unitId, r.title, r.details, r.urgent, r.status, r.worker, r.scheduledOn, r.reportedOn, doneOn, r.workDone, r.cost,
-          me.name, me.id, doneOn ? me.name : '', doneOn ? me.id : null],
+          me.name, me.id, doneOn ? me.name : '', doneOn ? me.id : null, r.type ?? ''],
       );
     });
     return sendRepair(c, r.id);
@@ -311,9 +311,9 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
       if (done && !doneOn) throw stop(400, 'Say which day it was done.');
       await tx.query(
         `update repairs set title = $2, details = $3, urgent = $4, status = $5, worker = $6, scheduled_on = $7, done_on = $8, work_done = $9, cost = $10,
-           approved_by = $11, approved_by_id = $12, sent_back = case when $5 = 'done' then '' else sent_back end where id = $1`,
+           approved_by = $11, approved_by_id = $12, type = $13, sent_back = case when $5 = 'done' then '' else sent_back end where id = $1`,
         [repairId, has('title', r.title), has('details', r.details), has('urgent', r.urgent), next, has('worker', r.worker), has('scheduledOn', r.scheduled_on), doneOn,
-          has('workDone', r.work_done), has('cost', r.cost), newlyDone ? me.name : done ? r.approved_by : '', newlyDone ? me.id : done ? r.approved_by_id : null]);
+          has('workDone', r.work_done), has('cost', r.cost), newlyDone ? me.name : done ? r.approved_by : '', newlyDone ? me.id : done ? r.approved_by_id : null, has('type', r.type)]);
     });
     return sendRepair(c, repairId);
   });

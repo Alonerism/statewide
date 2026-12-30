@@ -159,7 +159,7 @@ export async function addRepair(draft: Omit<Repair, 'id' | 'number' | 'notes' | 
   return (await saved) ? id : null;
 }
 
-export type RepairChange = Partial<Pick<Repair, 'title' | 'details' | 'urgent' | 'status' | 'worker' | 'scheduledOn' | 'doneOn' | 'workDone' | 'cost' | 'sentBack'>>;
+export type RepairChange = Partial<Pick<Repair, 'title' | 'details' | 'urgent' | 'type' | 'status' | 'worker' | 'scheduledOn' | 'doneOn' | 'workDone' | 'cost' | 'sentBack'>>;
 
 /** False when the sample had no room for it. */
 export function updateRepair(id: string, c: RepairChange): boolean {
