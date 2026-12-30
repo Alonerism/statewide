@@ -59,7 +59,7 @@ function Requests({ data, repairs, manager }: { data: Data; repairs: Repair[]; m
       {items.map((r) => (
         <li key={r.id}>
           <a href={`#repair-${r.id}`}>
-            <KindIcon title={r.title} hot={r.urgent && r.status !== 'done'} />
+            <KindIcon title={r.title} type={r.type} hot={r.urgent && r.status !== 'done'} />
             <span className="grow"><b>{r.title}</b><small>{data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}</small></span>
             <Progress repair={r} />
           </a>

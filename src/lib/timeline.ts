@@ -45,7 +45,7 @@ export function layLanes(repairs: Repair[], from: Day, now: Day, width: number):
   const span = Math.max(1, daysBetween(from, now));
   const place = (day: Day) => EDGE + (Math.min(span, daysBetween(from, day)) / span) * (width - EDGE * 2);
   return REPAIR_TYPES.flatMap(({ id, label }) => {
-    const all = repairs.filter((r) => typeOf(r.title) === id);
+    const all = repairs.filter((r) => typeOf(r) === id);
     if (!all.length) return [];
     const shown = all.filter((r) => repairDay(r) >= from).sort((a, b) => repairDay(a).localeCompare(repairDay(b)));
     const groups: { first: number; repairs: Repair[] }[] = [];

@@ -28,8 +28,8 @@ export function History({ data, buildingId, unitId }: { data: Data; buildingId: 
   const shown = getHistory(data, buildingId, unitId).filter((i) => passes(i, filter));
   const repairs = shown.flatMap((i) => i.repair ?? []);
   /** A type stays picked only while the chart still has a row for it. */
-  const type = repairs.some((r) => typeOf(r.title) === picked) ? picked : null;
-  const items = type ? shown.filter((i) => i.repair && typeOf(i.title) === type) : shown;
+  const type = repairs.some((r) => typeOf(r) === picked) ? picked : null;
+  const items = type ? shown.filter((i) => i.repair && typeOf(i.repair) === type) : shown;
   const years = [...new Set(items.map((i) => yearOf(i.on)))];
   return (
     <>
@@ -52,7 +52,7 @@ export function History({ data, buildingId, unitId }: { data: Data; buildingId: 
               {list.map((i) => {
                 const body = (
                   <>
-                    <KindIcon title={i.title} kind={i.kind === 'repair' ? undefined : i.kind} hot={i.open && i.repair?.urgent} />
+                    <KindIcon title={i.title} type={i.repair?.type} kind={i.kind === 'repair' ? undefined : i.kind} hot={i.open && i.repair?.urgent} />
                     <span className="grow">
                       <b>{i.title}</b>
                       <small><time dateTime={i.on}>{showDay(i.on, false)}</time>. {unitId === undefined && i.kind !== 'insurance' && `${i.where}. `}{i.detail}</small>

@@ -4,6 +4,7 @@ import { addNote, addPhotos, deleteRepair, sendBack, updateRepair } from '@/data
 import type { Data, Repair } from '@/data/types';
 import { addDays, daysBetween, money, plural, relative, showDay, today } from '@/lib/dates';
 import { unitName, workersOf } from '@/lib/logic';
+import { REPAIR_TYPES, typeOf, type RepairType } from '@/lib/repairTypes';
 import { KindIcon } from '@/ui/kind';
 import { go } from '@/lib/route';
 import { Back, DeleteButton, Field, Form, Status } from '@/ui/bits';
@@ -47,7 +48,7 @@ export function Repairs({ data, view }: { data: Data; view: string }) {
             {list.map((r) => (
               <li key={r.id}>
                 <a href={`#repair-${r.id}`}>
-                  <KindIcon title={r.title} hot={r.urgent} />
+                  <KindIcon title={r.title} type={r.type} hot={r.urgent} />
                   <span className="grow">
                     <b>{r.title}</b>
                     <small>{data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}. {r.worker ? `${r.worker}. ` : ''}Sent {relative(r.reportedOn)}</small>
@@ -137,7 +138,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
     <main className="column">
       <Back href={unit ? `unit-${unit.id}` : `building-${building.id}`}>{unit ? `${building.name}, apt ${unit.label}` : building.name}</Back>
       <div className="title lead">
-        <KindIcon title={r.title} hot={r.urgent && r.status !== 'done'} />
+        <KindIcon title={r.title} type={r.type} hot={r.urgent && r.status !== 'done'} />
         <div className="grow">
           <h1>{r.title}</h1>
           <p className="facts">{building.name}, {where}. Sent by {r.reportedBy} {relative(r.reportedOn)}. Work order {r.number}.</p>
@@ -199,6 +200,11 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
           <label className="check"><input type="checkbox" checked={r.urgent} onChange={(e) => updateRepair(r.id, { urgent: e.target.checked })} /> This is urgent</label>
         </>
       )}
+      <label className="type">Type
+        <select value={typeOf(r)} onChange={(e) => updateRepair(r.id, { type: e.target.value as RepairType })}>
+          {REPAIR_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+        </select>
+      </label>
 
       <h2>Notes</h2>
       <p className="facts">The building manager can read these.</p>
@@ -215,7 +221,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
           <h2>{unit ? 'Fixed before in this apartment' : 'Fixed before in this building'}</h2>
           <ul className="rows">
             {before.slice(0, 5).map((x) => (
-              <li key={x.id}><a href={`#repair-${x.id}`}><KindIcon title={x.title} /><span className="grow"><b>{x.title}</b><small>{showDay(x.doneOn!)}. {x.workDone}</small></span></a></li>
+              <li key={x.id}><a href={`#repair-${x.id}`}><KindIcon title={x.title} type={x.type} /><span className="grow"><b>{x.title}</b><small>{showDay(x.doneOn!)}. {x.workDone}</small></span></a></li>
             ))}
           </ul>
         </>

@@ -62,7 +62,7 @@ function compare(members: Member[], id: string, against: string, measure: Measur
   const me = members.find((m) => m.id === id)!;
   const others = join(members.filter((m) => m.id !== id));
   const other: Group = members.find((m) => m.id === against && m.id !== id) ?? others;
-  const only = (g: Group, type: RepairType): Group => ({ size: g.size, repairs: g.repairs.filter((r) => typeOf(r.title) === type) });
+  const only = (g: Group, type: RepairType): Group => ({ size: g.size, repairs: g.repairs.filter((r) => typeOf(r) === type) });
   const usable = counts(measure);
   return {
     rows: members

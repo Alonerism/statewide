@@ -142,7 +142,7 @@ export function AlertList({ alerts, where }: { alerts: Alert[]; where?: (buildin
       {alerts.map((a) => (
         <li key={a.id}>
           <a href={`#${a.href}`}>
-            <KindIcon title={a.title} kind={alertKind(a.id)} hot={a.level === 'late'} />
+            <KindIcon title={a.title} type={a.type} kind={alertKind(a.id)} hot={a.level === 'late'} />
             <span className="grow">
               <b>{a.title}</b>
               <small>{where && `${where(a.buildingId)}. `}{a.detail}</small>

@@ -5,8 +5,8 @@ export const typeIcons: Record<RepairType, LucideIcon> = {
   water: Droplets, heat: Flame, power: Lightbulb, appliance: Refrigerator, door: DoorOpen, shell: House, other: Wrench,
 };
 
-/** A round picture of what the row is about, guessed from its title. */
-export function KindIcon({ title, kind, hot = false }: { title: string; kind?: 'insurance' | 'date'; hot?: boolean }) {
-  const Icon = kind === 'insurance' ? ShieldCheck : kind === 'date' ? CalendarCheck : typeIcons[typeOf(title)];
+/** A round picture of what the row is about, from the type the office chose or else its title. */
+export function KindIcon({ title, type, kind, hot = false }: { title: string; type?: RepairType | ''; kind?: 'insurance' | 'date'; hot?: boolean }) {
+  const Icon = kind === 'insurance' ? ShieldCheck : kind === 'date' ? CalendarCheck : typeIcons[typeOf({ title, type })];
   return <span className={`kind ${hot ? 'hot' : ''}`} aria-hidden><Icon /></span>;
 }

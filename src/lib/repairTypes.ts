@@ -1,3 +1,5 @@
+import type { Repair, RepairType } from '@/data/types';
+
 /** The kinds of repair the office sees as colors and icons. The order is fixed: neighbors stay easy to tell apart. */
 export const REPAIR_TYPES = [
   { id: 'water', label: 'Water and drains' },
@@ -7,9 +9,9 @@ export const REPAIR_TYPES = [
   { id: 'door', label: 'Doors and windows' },
   { id: 'shell', label: 'Roof, walls and paint' },
   { id: 'other', label: 'Everything else' },
-] as const;
+] as const satisfies { id: RepairType; label: string }[];
 
-export type RepairType = (typeof REPAIR_TYPES)[number]['id'];
+export type { RepairType };
 
 /** First match wins, so the more telling words come first. */
 const words: [RegExp, RepairType][] = [
@@ -22,5 +24,8 @@ const words: [RegExp, RepairType][] = [
   [/\b(paint|wall|floor|carpet|tile|ceiling|plaster|building)/i, 'shell'],
 ];
 
-/** Repairs carry no type yet, so it is read from the title. */
-export const typeOf = (title: string): RepairType => words.find(([re]) => re.test(title))?.[1] ?? 'other';
+/** Read from the words in a title. */
+export const guessType = (title: string): RepairType => words.find(([re]) => re.test(title))?.[1] ?? 'other';
+
+/** What the office chose, or else a guess from the title. */
+export const typeOf = (r: Pick<Repair, 'title' | 'type'>): RepairType => r.type || guessType(r.title);

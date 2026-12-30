@@ -15,6 +15,8 @@ export interface Alert {
   href: string;
   /** Lower comes first. */
   rank: number;
+  /** Only for repairs. */
+  type?: Repair['type'];
 }
 
 export function unitName(data: Data, unitId: string | null): string {
@@ -88,6 +90,7 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
       id: `repair-${r.id}`,
       level: (r.urgent && !planned) || missed || sentBack ? 'late' : 'soon',
       title: r.title,
+      type: r.type,
       detail: `${unitName(data, r.unitId)}, ${detail}`,
       buildingId: r.buildingId,
       href: `repair-${r.id}`,

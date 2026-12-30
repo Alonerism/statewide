@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Data, Repair, Unit } from '@/data/types';
 import { compareBuildings, compareUnits, inWords } from './compare';
 import { addDays } from './dates';
-import { typeOf } from './repairTypes';
+import { guessType, typeOf } from './repairTypes';
 import { firstDay, layLanes, layTicks } from './timeline';
 
 const NOW = '2026-12-30';
@@ -20,8 +20,12 @@ const data = (repairs: Repair[]): Data => ({
 });
 
 describe('repair types', () => {
+  it('trusts the type the office chose over the title', () => {
+    expect(typeOf({ title: 'Leak under sink', type: 'shell' })).toBe('shell');
+    expect(typeOf({ title: 'Leak under sink', type: '' })).toBe('water');
+  });
   it('reads the type from the title', () => {
-    expect(['Leak under sink', 'No heat', 'Outlet sparks', 'Dishwasher leaking', 'Garage gate motor', 'Roof drain cleared', 'Elevator motor replaced', 'Bathroom fan'].map(typeOf))
+    expect(['Leak under sink', 'No heat', 'Outlet sparks', 'Dishwasher leaking', 'Garage gate motor', 'Roof drain cleared', 'Elevator motor replaced', 'Bathroom fan'].map(guessType))
       .toEqual(['water', 'heat', 'power', 'appliance', 'door', 'shell', 'other', 'power']);
   });
 });
