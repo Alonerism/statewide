@@ -171,7 +171,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
           <>
             <h2>Fixed {showDay(r.doneOn!)}</h2>
             {r.workDone && <p>{r.workDone}</p>}
-            <p className="facts">{[r.worker && `By ${r.worker}`, r.cost !== null && money(r.cost), `${plural(Math.max(0, daysBetween(r.reportedOn, r.doneOn!)), 'day')} after it was sent in`].filter(Boolean).join(', ')}</p>
+            <p className="facts">{[r.worker && `By ${r.worker}`, r.cost !== null && money(r.cost), r.approvedBy && `OK by ${r.approvedBy}`, r.doneOn! > r.reportedOn ? `${plural(daysBetween(r.reportedOn, r.doneOn!), 'day')} after it was sent in` : 'the same day'].filter(Boolean).join(', ')}</p>
             <div className="acts">
               <button onClick={() => setOpen('finish')}>{r.cost === null ? 'Add the cost' : 'Edit'}</button>
               <button className="quiet" onClick={() => updateRepair(r.id, { status: 'new', doneOn: null, scheduledOn: null })}>Reopen</button>
@@ -186,14 +186,15 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
       <Photos photos={r.photos} />
       {r.status !== 'done' && (
         <>
-          <PhotoInput photos={[]} onChange={(p) => void addPhotos(r.id, p)} />
+          <PhotoInput photos={[]} onChange={(p) => addPhotos(r.id, p)} />
           <label className="check"><input type="checkbox" checked={r.urgent} onChange={(e) => updateRepair(r.id, { urgent: e.target.checked })} /> This is urgent</label>
         </>
       )}
 
       <h2>Notes</h2>
+      <p className="facts">The building manager can read these.</p>
       {r.notes.length > 0 && (
-        <ul className="rows">{r.notes.map((n) => <li key={n.id}><div><time dateTime={n.on}>{showDay(n.on, false)}</time><span className="grow">{n.text}</span></div></li>)}</ul>
+        <ul className="rows">{r.notes.map((n) => <li key={n.id}><div><time dateTime={n.on}>{showDay(n.on, false)}</time><span className="grow">{n.text}{n.by && <small>{n.by}</small>}</span></div></li>)}</ul>
       )}
       <form className="inline" onSubmit={(e) => { e.preventDefault(); if (!note.trim()) return; addNote(r.id, note.trim()); setNote(''); }}>
         <input id="note" aria-label="New note" placeholder="Write a note" value={note} onChange={(e) => setNote(e.target.value)} />

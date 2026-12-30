@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Data, Policy } from '@/data/types';
 import { addDays } from './dates';
-import { agentGroups, changes, closedPolicies, currentPolicies, earlierDraft, earlierPolicies, endMonths, kindColumns, missingKinds, policyAlerts, policyNotices, readAgent, renewalDraft } from './insurance';
+import { agentGroups, changes, closedPolicies, currentPolicies, earlierDraft, earlierPolicies, kindColumns, missingKinds, policyAlerts, policyNotices, readAgent, renewalDraft } from './insurance';
 
 const NOW = '2026-12-30';
 const policy = (more: Partial<Policy> = {}): Policy => ({
@@ -86,11 +86,5 @@ describe('views', () => {
   });
   it('adds a column only for kinds that are not already shown', () => {
     expect(kindColumns(data(policy({ kind: 'General liability' }), policy({ id: 'f', kind: 'Flood' })))).toEqual(['Property', 'Liability', 'Flood']);
-  });
-  it('puts each end date in its month, across the new year', () => {
-    const d = data(policy({ endsOn: '2027-01-31' }), policy({ id: 'q', endsOn: '2027-12-01' }));
-    const months = endMonths(d, NOW);
-    expect([months[0].first, months[1].policies.length, months[11].first]).toEqual(['2026-12-01', 1, '2027-11-01']);
-    expect(endMonths(d, NOW, 12)[0].policies.map((p) => p.id)).toEqual(['q']);
   });
 });

@@ -53,3 +53,11 @@ export function relative(day: Day, now: Day = today()): string {
 
 export const money = (n: number) =>
   n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
+
+/** The first day of twelve months in a row. Skip moves the start by that many months. */
+export function twelveMonths(now: Day, skip = 0): Day[] {
+  const start = `${now.slice(0, 7)}-01`;
+  return Array.from({ length: 12 }, (_, i) => addMonths(start, skip + i));
+}
+
+export const sameMonth = (a: Day, b: Day) => a.slice(0, 7) === b.slice(0, 7);

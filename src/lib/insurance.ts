@@ -217,13 +217,3 @@ export function agentGroups(data: Data): AgentGroup[] {
       .filter((x) => x.policies.length > 0);
   return [...groups.values()].sort((a, b) => Number(!a.name) - Number(!b.name) || a.name.localeCompare(b.name));
 }
-
-/** Twelve months of policy end dates. Skip moves the start by that many months. */
-export function endMonths(data: Data, now: Day = today(), skip = 0): { first: Day; policies: Policy[] }[] {
-  const start = `${now.slice(0, 7)}-01`;
-  const current = currentPolicies(data);
-  return Array.from({ length: 12 }, (_, i) => {
-    const first = addMonths(start, skip + i);
-    return { first, policies: current.filter((p) => p.endsOn.slice(0, 7) === first.slice(0, 7)) };
-  });
-}
