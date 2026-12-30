@@ -50,11 +50,11 @@ export function sampleData(): Data {
   let number = 1000;
   const past = (buildingId: string, unit: string | null, days: number, title: string, workDone: string, cost: number, worker: string): Repair => ({
     id: `r${++number}`, number, buildingId, unitId: unit && `${buildingId}-${unit}`, title, details: '', urgent: false,
-    status: 'done', worker, scheduledOn: ago(days), reportedOn: ago(days + 3), doneOn: ago(days), workDone, cost, notes: [], photos: [], reportedBy: managerOf(buildingId),
+    status: 'done', worker, scheduledOn: ago(days), reportedOn: ago(days + 3), doneOn: ago(days), workDone, cost, notes: [], photos: [], reportedBy: managerOf(buildingId), approvedBy: 'Office',
   });
   const open = (buildingId: string, unit: string | null, days: number, title: string, details: string, more: Partial<Repair> = {}): Repair => ({
     id: `r${++number}`, number, buildingId, unitId: unit && `${buildingId}-${unit}`, title, details, urgent: false,
-    status: 'new', worker: '', scheduledOn: null, reportedOn: ago(days), doneOn: null, workDone: '', cost: null, notes: [], photos: [], reportedBy: managerOf(buildingId), ...more,
+    status: 'new', worker: '', scheduledOn: null, reportedOn: ago(days), doneOn: null, workDone: '', cost: null, notes: [], photos: [], reportedBy: managerOf(buildingId), approvedBy: '', ...more,
   });
 
   const repairs: Repair[] = [
@@ -79,7 +79,7 @@ export function sampleData(): Data {
     open('b1', '2B', 3, 'Leak under kitchen sink', 'Water on the cabinet floor again.', {
       status: 'scheduled', worker: 'Manny', scheduledOn: addDays(now, 1),
       photos: [photo('f2', leak(true), 3)],
-      notes: [{ id: 'n1', on: ago(2), text: 'Tenant is home after 3 pm.' }],
+      notes: [{ id: 'n1', on: ago(2), text: 'Tenant is home after 3 pm.', by: 'Celia Brandt' }],
     }),
     open('b4', '501', 11, 'Balcony door sticks', 'The tenant has to lift the door to close it.'),
     open('b4', null, 6, 'Stairwell lights flicker', 'Floors 2 and 3.', { status: 'scheduled', worker: 'Volt Electric', scheduledOn: ago(1) }),
@@ -93,7 +93,7 @@ export function sampleData(): Data {
 
   const policy = (id: string, buildingId: string, kind: string, company: string, policyNumber: string, endsIn: number, premium: number, renewedById: string | null = null): Policy => {
     const endsOn = addDays(now, endsIn);
-    return { id, buildingId, kind, company, policyNumber, contact: 'Karen, 555-0188', premium, limit: kind === 'Liability' ? 2_000_000 : premium * 420, deductible: kind === 'Earthquake' ? 50_000 : 5_000, startsOn: addMonths(endsOn, -12), endsOn, renewedById };
+    return { id, buildingId, kind, company, policyNumber, contact: 'Karen, 555-0188', premium, limit: kind === 'Liability' ? 2_000_000 : premium * 420, deductible: kind === 'Earthquake' ? 50_000 : 5_000, startsOn: addMonths(endsOn, -12), endsOn, renewedById, renewalStartedOn: null, closedOn: null, notes: '', files: [] };
   };
   const policies: Policy[] = [
     policy('p1', 'b1', 'Property', 'Harbor Mutual', 'HM-20418', -541, 7650, 'p2'),

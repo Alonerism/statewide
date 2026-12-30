@@ -1,0 +1,210 @@
+import type { Data, User } from './types';
+
+/** The production build talks to the server. `npm run dev` and the preview build use the sample instead. */
+export const LIVE = import.meta.env.MODE === 'production' || import.meta.env.MODE === 'server';
+
+const RETRY_MS = 5_000;
+const TYPING_MS = 500;
+const REFRESH_MS = 60_000;
+
+export interface Session {
+  /** 'loading' until the first answer, 'ready' once `useData` holds this person's data. */
+  status: 'loading' | 'signed-out' | 'ready';
+  me: User | null;
+  /** Everyone who can sign in, and people who no longer can. Empty for managers. */
+  users: User[];
+  /** Changes are on their way to the server. */
+  saving: boolean;
+  /** The server can't be reached. Changes wait here and are sent when it is back. */
+  offline: boolean;
+  /** A change that the server refused, in words to show. It has been undone. */
+  error: string;
+}
+
+/** Records as the server saved them. */
+export type Saved = Partial<Data>;
+
+interface Request {
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  path: string;
+  body?: object;
+}
+
+class Refused extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+  }
+}
+class Unreachable extends Error {}
+
+async function call(method: string, path: string, body?: object): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      headers: { 'x-statewide': '1', ...(body && !(body instanceof Blob) ? { 'content-type': 'application/json' } : {}) },
+      body: body instanceof Blob ? body : body && JSON.stringify(body),
+    });
+  } catch {
+    throw new Unreachable('The server can not be reached. Check your connection.');
+  }
+  if (res.ok) return res;
+  // A proxy answers with these while the app itself is down or restarting.
+  if ([502, 503, 504].includes(res.status)) throw new Unreachable('StateWide is not answering. Try again in a minute.');
+  const { error } = await res.json().catch(() => ({ error: '' }));
+  throw new Refused(error || 'Something went wrong.', res.status);
+}
+
+const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+/** Decoded by hand, because the page's security rules don't allow fetching a data URL. */
+export function toBlob(dataUrl: string): Blob {
+  const [head, content] = dataUrl.split(',', 2);
+  const type = head.slice(5).split(';')[0];
+  const raw = head.endsWith(';base64') ? atob(content) : decodeURIComponent(content);
+  return new Blob([Uint8Array.from(raw, (ch) => ch.charCodeAt(0))], { type });
+}
+
+/**
+ * Keeps the screen and the server in step. The screen changes at once, and changes are sent one at
+ * a time in the order they were made. A bad connection only delays them.
+ */
+export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) => void, changed: () => void) {
+  let session: Session = { status: 'loading', me: null, users: [], saving: false, offline: false, error: '' };
+  const queue: (Request & { sent?: boolean })[] = [];
+  let running = false;
+  let edits = 0;
+  let last = '';
+  /** A refresh was asked for while changes were on their way. */
+  let owed = false;
+
+  const update = (next: Partial<Session>) => {
+    session = { ...session, ...next };
+    changed();
+  };
+
+  async function refresh(): Promise<void> {
+    if (queue.length) {
+      owed = true;
+      return;
+    }
+    owed = false;
+    const before = edits;
+    try {
+      const text = await (await call('GET', '/data')).text();
+      // Something was changed here meanwhile, so this answer is already old.
+      if (edits !== before) return;
+      if (text !== last || session.status !== 'ready') {
+        const { me, users, data } = JSON.parse(text) as { me: User; users: User[]; data: Data };
+        last = text;
+        show(data);
+        update({ status: 'ready', me, users, offline: false });
+      } else if (session.offline) update({ offline: false });
+    } catch (e) {
+      if (e instanceof Refused && e.status === 401) signedOut();
+      else if (e instanceof Unreachable) {
+        update({ offline: true });
+        if (session.status === 'loading') setTimeout(refresh, RETRY_MS);
+      } else update({ error: (e as Error).message });
+    }
+  }
+
+  function signedOut() {
+    last = '';
+    update({ status: 'signed-out', saving: false });
+  }
+
+  async function run() {
+    if (running) return;
+    running = true;
+    const saved: Saved[] = [];
+    let refused = '';
+    while (queue.length) {
+      const next = queue[0];
+      // Gives typing a moment to finish, so it is sent once and not letter by letter.
+      if (next.method === 'PATCH') await wait(TYPING_MS);
+      next.sent = true;
+      try {
+        saved.push(await (await call(next.method, next.path, next.body)).json());
+        queue.shift();
+        if (session.offline) update({ offline: false });
+      } catch (e) {
+        if (e instanceof Unreachable) {
+          update({ offline: true });
+          await wait(RETRY_MS);
+        } else if (e instanceof Refused && e.status === 401) {
+          // Kept, and sent once the same person signs in again.
+          running = false;
+          return signedOut();
+        } else {
+          refused ||= (e as Error).message;
+          queue.shift();
+        }
+      }
+    }
+    running = false;
+    last = '';
+    if (refused) {
+      update({ saving: false, error: refused });
+      await refresh();
+    } else {
+      merge(saved);
+      update({ saving: false });
+      if (owed) await refresh();
+    }
+  }
+
+  async function enter(path: string, body: object) {
+    const before = session.me?.id;
+    await call('POST', path, body);
+    const held = queue.splice(0);
+    await refresh();
+    if (held.length && session.me?.id === before) {
+      queue.push(...held);
+      update({ saving: true });
+      void run();
+    }
+  }
+
+  void refresh();
+  setInterval(() => {
+    if (session.status === 'ready' && document.visibilityState === 'visible') void refresh();
+  }, REFRESH_MS);
+  addEventListener('focus', () => {
+    if (session.status === 'ready') void refresh();
+  });
+  addEventListener('beforeunload', (e) => {
+    if (queue.length) e.preventDefault();
+  });
+
+  return {
+    session: () => session,
+    send(...requests: Request[]) {
+      edits++;
+      for (const r of requests) {
+        const waiting = queue[queue.length - 1];
+        if (r.method === 'PATCH' && waiting?.method === 'PATCH' && waiting.path === r.path && !waiting.sent) waiting.body = { ...waiting.body, ...r.body };
+        else queue.push({ ...r });
+      }
+      update({ saving: true });
+      void run();
+    },
+    dismissError: () => update({ error: '' }),
+    signIn: (email: string, password: string) => enter('/session', { email, password }),
+    choosePassword: (token: string, password: string) => enter('/password', { token, password }),
+    async signOut() {
+      await call('DELETE', '/session');
+      queue.length = 0;
+      session = { ...session, me: null, users: [] };
+      signedOut();
+    },
+    async saveUser(user: User) {
+      const { id, ...body } = user;
+      await call('PUT', `/users/${id}`, body);
+      await refresh();
+    },
+    async createPasswordLink(userId: string): Promise<string> {
+      return (await (await call('POST', `/users/${userId}/link`)).json()).url;
+    },
+  };
+}

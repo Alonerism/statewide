@@ -1,0 +1,457 @@
+import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { compress } from 'hono/compress';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { etag } from 'hono/etag';
+import { HTTPException } from 'hono/http-exception';
+import { secureHeaders } from 'hono/secure-headers';
+import { randomBytes } from 'node:crypto';
+import { z } from 'zod';
+import type { Data, User } from '../src/data/types';
+import { choosePassword, createPasswordLink, Limiter, listUsers, PASSWORD_MIN, signIn, signOut, userFor } from './auth';
+import { readAll, readBuildings, readPolicies, readReminders, readRepairFor, readUnits } from './data';
+import { transaction, type Db, type Tx } from './db';
+import { fileType, type FileStore } from './files';
+
+export interface Settings {
+  db: Db;
+  files: FileStore;
+  /** The address people open, such as https://statewide.example. Decides if cookies need HTTPS. */
+  publicUrl: string;
+  /** The visitor's address, for slowing down password guessing. */
+  addressOf?: (c: Context) => string;
+}
+
+type Env = { Variables: { me: User } };
+
+const MAX_FILE = 10 * 1024 * 1024;
+const MAX_PHOTOS_PER_REPAIR = 60;
+const COOKIE = 'statewide_session';
+
+const id = z.string().regex(/^[A-Za-z0-9-]{1,40}$/);
+const day = z.iso.date();
+const line = z.string().trim().max(200);
+const needed = line.min(1);
+const text = z.string().trim().max(10_000);
+const amount = z.number().min(0).max(9_999_999_999).nullable();
+const status = z.enum(['new', 'scheduled', 'review', 'done']);
+
+const buildingBody = z.object({
+  code: line, name: needed, address: line, notes: text, color: z.number().int().min(0).max(10_000),
+  units: z.array(z.object({ id, label: z.string().trim().min(1).max(30) })).max(2000),
+});
+const unitBody = z.object({ tenant: line, phone: line, notes: text, rent: amount.refine((n) => n === null || n < 1e8), leaseEndsOn: day.nullable() });
+const repairBody = z.object({
+  id, buildingId: id, unitId: id.nullable(), title: needed, details: text, urgent: z.boolean(), status, worker: line,
+  scheduledOn: day.nullable(), reportedOn: day, doneOn: day.nullable(), workDone: text, cost: amount,
+});
+const repairChange = repairBody.omit({ id: true, buildingId: true, unitId: true, reportedOn: true }).partial();
+const policyBody = z.object({
+  buildingId: id, kind: needed, company: needed, policyNumber: line, contact: line, premium: amount, limit: amount, deductible: amount,
+  startsOn: day, endsOn: day, renewedById: id.nullable(), renews: id.optional(),
+  renewalStartedOn: day.nullable(), closedOn: day.nullable(), notes: text, files: z.array(id).max(200),
+}).refine((p) => p.endsOn >= p.startsOn, 'The policy ends before it starts.');
+const reminderBody = z.object({
+  buildingId: id, title: needed, dueOn: day, everyMonths: z.number().int().min(1).max(600).nullable(), doneOn: z.array(day).max(1000), closed: z.boolean(),
+});
+const userBody = z.object({ name: needed, email: z.email('Check the email address.').max(200), role: z.enum(['office', 'manager']), buildingIds: z.array(id).max(1000), active: z.boolean() });
+
+const stop = (code: 400 | 401 | 403 | 404 | 409 | 413 | 429, message: string) => new HTTPException(code, { message });
+
+async function body<T>(c: Context, shape: z.ZodType<T>): Promise<T> {
+  const parsed = shape.safeParse(await c.req.json().catch(() => null));
+  if (parsed.success) return parsed.data;
+  const first = parsed.error.issues[0];
+  throw stop(400, first?.code === 'custom' || first?.code === 'invalid_format' && first.format === 'email' ? first.message : `Something in the form is not right${first?.path.length ? ` (${first.path.join(' ')})` : ''}.`);
+}
+
+function key(c: Context, name = 'id'): string {
+  const parsed = id.safeParse(c.req.param(name));
+  if (!parsed.success) throw stop(404, 'Not found.');
+  return parsed.data;
+}
+
+/** Problems that Postgres catches, in words a person can act on. */
+function explain(e: unknown): HTTPException | null {
+  const { code, constraint } = e as { code?: string; constraint?: string };
+  if (code === '23505') return stop(409, constraint === 'users_email' ? 'Someone already uses that email.' : 'That was already saved by someone else.');
+  if (code === '23503') return stop(409, 'It belongs to something that no longer exists.');
+  if (code === '23514') return stop(400, 'Those details do not fit together.');
+  return null;
+}
+
+export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settings) {
+  const app = new Hono<Env>();
+  const secure = publicUrl.startsWith('https:');
+  const cookie = { httpOnly: true, sameSite: 'Strict', secure, path: '/', maxAge: 30 * 86_400 } as const;
+
+  app.use(secureHeaders({
+    contentSecurityPolicy: {
+      defaultSrc: ["'self'"], imgSrc: ["'self'", 'data:', 'blob:'], styleSrc: ["'self'", "'unsafe-inline'"], fontSrc: ["'self'", 'data:'],
+      objectSrc: ["'none'"], baseUri: ["'none'"], frameAncestors: ["'none'"], formAction: ["'self'"],
+    },
+    referrerPolicy: 'no-referrer',
+    strictTransportSecurity: secure ? 'max-age=31536000' : false,
+  }));
+  app.onError((e, c) => {
+    const known = e instanceof HTTPException ? e : explain(e);
+    if (!known) console.error(`${c.req.method} ${c.req.path}`, e);
+    return c.json({ error: known?.message || 'Something went wrong on the server.' }, known?.status ?? 500);
+  });
+
+  const api = new Hono<Env>();
+  api.use(async (c, next) => {
+    // Browsers don't let other sites send this header, so a page elsewhere can't act as the signed-in person.
+    if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && !c.req.header('x-statewide')) throw stop(403, 'Not allowed from here.');
+    await next();
+    if (!c.res.headers.has('cache-control')) c.header('cache-control', 'no-store');
+  });
+  const limited = (maxSize: number) => bodyLimit({ maxSize, onError: () => { throw stop(413, 'That file is too large. The most is 10 MB.'); } });
+  const forFiles = limited(MAX_FILE);
+  const forForms = limited(1024 * 1024);
+  api.use((c, next) => (/\/(photos|files)\//.test(c.req.path) ? forFiles : forForms)(c, next));
+
+  api.get('/health', async (c) => {
+    await db.query('select 1');
+    return c.json({ ok: true });
+  });
+
+  // Signing in
+
+  const perPerson = new Limiter(10);
+  const perAddress = new Limiter(60);
+
+  api.post('/session', async (c) => {
+    const { email, password } = await body(c, z.object({ email: z.string().max(200), password: z.string().max(500) }));
+    const where = addressOf(c);
+    const who = `${where} ${email.trim().toLowerCase()}`;
+    if (perPerson.blocked(who) || perAddress.blocked(where)) throw stop(429, 'Too many tries. Wait 15 minutes, or ask the office for a new link.');
+    const token = await signIn(db, email, password);
+    if (!token) {
+      perPerson.fail(who);
+      perAddress.fail(where);
+      throw stop(401, 'That email and password do not match.');
+    }
+    perPerson.clear(who);
+    setCookie(c, COOKIE, token, cookie);
+    return c.json({ ok: true });
+  });
+
+  api.post('/password', async (c) => {
+    const { token, password } = await body(c, z.object({ token: z.string().max(100), password: z.string().max(500) }));
+    const where = addressOf(c);
+    if (perAddress.blocked(where)) throw stop(429, 'Too many tries. Wait 15 minutes.');
+    if (password.length < PASSWORD_MIN) throw stop(400, `Use at least ${PASSWORD_MIN} characters.`);
+    const session = await choosePassword(db, token, password);
+    if (!session) {
+      perAddress.fail(where);
+      throw stop(400, 'This link has expired or was already used. Ask the office for a new one.');
+    }
+    setCookie(c, COOKIE, session, cookie);
+    return c.json({ ok: true });
+  });
+
+  api.delete('/session', async (c) => {
+    const token = getCookie(c, COOKIE);
+    if (token) await signOut(db, token);
+    deleteCookie(c, COOKIE, { path: '/', secure });
+    return c.json({ ok: true });
+  });
+
+  // Everything below needs someone signed in.
+
+  api.use(async (c, next) => {
+    const token = getCookie(c, COOKIE);
+    const me = token ? await userFor(db, token) : null;
+    if (!me) throw stop(401, 'Please sign in.');
+    c.set('me', me);
+    await next();
+  });
+
+  api.get('/data', compress(), etag({ weak: true }), async (c) => {
+    const me = c.get('me');
+    const users = me.role === 'office' ? await listUsers(db) : [];
+    c.header('cache-control', 'private, no-cache');
+    return c.json({ me, users, data: await readAll(db, me, users) });
+  });
+
+  const canSee = (me: User, buildingId: string) => me.role === 'office' || me.buildingIds.includes(buildingId);
+
+  /** Locks the repair until the change is saved. Someone else's building looks the same as no repair at all. */
+  async function repairFor(tx: Tx, me: User, repairId: string) {
+    const { rows } = await tx.query('select * from repairs where id = $1 and deleted_at is null for update', [repairId]);
+    if (!rows[0] || !canSee(me, rows[0].building_id)) throw stop(404, 'That repair is no longer there.');
+    if (me.role === 'manager' && rows[0].status === 'done') throw stop(403, 'The office already closed this repair.');
+    return rows[0];
+  }
+
+  const change = <T>(c: Context<Env>, work: (tx: Tx) => Promise<T>) => transaction(db, c.get('me').id, work);
+  const send = (c: Context, saved: Partial<Data> & { users?: User[] }) => c.json(saved);
+  const sendRepair = async (c: Context<Env>, repairId: string) => send(c, { repairs: await readRepairFor(db, c.get('me'), repairId) });
+
+  /** Stores the file sent, then records it. If the record isn't made, the file goes too. */
+  async function keepFile(c: Context<Env>, types: string[], wrongType: string,
+    record: (tx: Tx, file: { key: string; type: string; bytes: number }) => Promise<{ rowCount: number | null }>) {
+    const content = new Uint8Array(await c.req.arrayBuffer());
+    const kind = fileType(content);
+    if (!kind || !types.some((t) => kind.type.startsWith(t))) throw stop(400, wrongType);
+    const name = randomBytes(16).toString('hex');
+    const fileKey = `${name.slice(0, 2)}/${name}.${kind.ext}`;
+    await files.put(fileKey, content);
+    let kept = false;
+    try {
+      kept = (await change(c, (tx) => record(tx, { key: fileKey, type: kind.type, bytes: content.length }))).rowCount === 1;
+    } finally {
+      if (!kept) await files.remove(fileKey);
+    }
+  }
+
+  async function sendFile(c: Context, row: { file_key: string; content_type: string }) {
+    const content = await files.get(row.file_key);
+    if (!content) throw stop(404, 'The file is missing.');
+    return c.body(content, 200, { 'content-type': row.content_type, 'cache-control': 'private, max-age=86400' });
+  }
+
+  // What managers and the office can both do
+
+  api.post('/repairs', async (c) => {
+    const me = c.get('me');
+    const sent = await body(c, repairBody);
+    if (!canSee(me, sent.buildingId)) throw stop(403, 'That building is not one of yours.');
+    // A manager reports a problem. Everything else about a repair is the office's to fill in.
+    const r = me.role === 'office' ? sent : { ...sent, status: 'new' as const, worker: '', scheduledOn: null, doneOn: null, workDone: '', cost: null };
+    const doneOn = r.status === 'done' ? r.doneOn ?? r.reportedOn : null;
+    await change(c, async (tx) => {
+      const { rows } = await tx.query('select reported_by_id, deleted_at from repairs where id = $1', [r.id]);
+      if (rows[0]) {
+        // The same request again, after the first answer got lost on the way.
+        if (rows[0].reported_by_id === me.id && !rows[0].deleted_at) return;
+        throw stop(409, 'That was already saved by someone else.');
+      }
+      await tx.query(
+        `insert into repairs (id, building_id, unit_id, title, details, urgent, status, worker, scheduled_on, reported_on, done_on, work_done, cost,
+           reported_by, reported_by_id, approved_by, approved_by_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+        [r.id, r.buildingId, r.unitId, r.title, r.details, r.urgent, r.status, r.worker, r.scheduledOn, r.reportedOn, doneOn, r.workDone, r.cost,
+          me.name, me.id, doneOn ? me.name : '', doneOn ? me.id : null],
+      );
+    });
+    return sendRepair(c, r.id);
+  });
+
+  api.put('/repairs/:id/notes/:note', async (c) => {
+    const me = c.get('me');
+    const repairId = key(c);
+    const n = await body(c, z.object({ on: day, text: text.min(1) }));
+    await change(c, async (tx) => {
+      await repairFor(tx, me, repairId);
+      await tx.query('insert into notes (id, repair_id, written_on, text, written_by, user_id) values ($1, $2, $3, $4, $5, $6) on conflict (id) do nothing',
+        [key(c, 'note'), repairId, n.on, n.text, me.name, me.id]);
+    });
+    return sendRepair(c, repairId);
+  });
+
+  api.put('/repairs/:id/photos/:photo', async (c) => {
+    const me = c.get('me');
+    const repairId = key(c);
+    const photoId = key(c, 'photo');
+    const on = day.safeParse(c.req.query('on'));
+    if (!on.success) throw stop(400, 'The photo has no date.');
+    await change(c, (tx) => repairFor(tx, me, repairId));
+    await keepFile(c, ['image/'], 'That file is not a JPEG, PNG or WebP photo.', async (tx, file) => {
+      await repairFor(tx, me, repairId);
+      const { rows } = await tx.query('select count(*)::int as n from photos where repair_id = $1', [repairId]);
+      if (rows[0].n >= MAX_PHOTOS_PER_REPAIR) throw stop(400, `A repair can hold ${MAX_PHOTOS_PER_REPAIR} photos.`);
+      return tx.query(
+        `insert into photos (id, repair_id, taken_on, after, file_key, content_type, bytes, user_id) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (id) do nothing`,
+        [photoId, repairId, on.data, c.req.query('after') === '1', file.key, file.type, file.bytes, me.id]);
+    });
+    return sendRepair(c, repairId);
+  });
+
+  api.get('/photos/:id', async (c) => {
+    const { rows } = await db.query(
+      'select p.file_key, p.content_type, r.building_id from photos p join repairs r on r.id = p.repair_id where p.id = $1 and r.deleted_at is null', [key(c)]);
+    if (!rows[0] || !canSee(c.get('me'), rows[0].building_id)) throw stop(404, 'Not found.');
+    return sendFile(c, rows[0]);
+  });
+
+  api.post('/repairs/:id/review', async (c) => {
+    const repairId = key(c);
+    const { workDone } = await body(c, z.object({ workDone: text.min(1) }));
+    await change(c, async (tx) => {
+      const r = await repairFor(tx, c.get('me'), repairId);
+      if (r.status === 'done') throw stop(409, 'This repair is already closed.');
+      await tx.query("update repairs set status = 'review', work_done = $2 where id = $1", [repairId, workDone]);
+    });
+    return sendRepair(c, repairId);
+  });
+
+  // The office only, from here on
+
+  api.use(async (c, next) => {
+    if (c.get('me').role !== 'office') throw stop(403, 'Only the office can do that.');
+    await next();
+  });
+
+  api.patch('/repairs/:id', async (c) => {
+    const me = c.get('me');
+    const repairId = key(c);
+    const sent = await body(c, repairChange);
+    await change(c, async (tx) => {
+      const r = await repairFor(tx, me, repairId);
+      const has = <K extends keyof typeof sent>(k: K, now: unknown) => (sent[k] === undefined ? now : sent[k]);
+      const next = has('status', r.status);
+      const done = next === 'done';
+      const newlyDone = done && r.status !== 'done';
+      const doneOn = done ? has('doneOn', r.done_on) : null;
+      if (done && !doneOn) throw stop(400, 'Say which day it was done.');
+      await tx.query(
+        `update repairs set title = $2, details = $3, urgent = $4, status = $5, worker = $6, scheduled_on = $7, done_on = $8, work_done = $9, cost = $10,
+           approved_by = $11, approved_by_id = $12 where id = $1`,
+        [repairId, has('title', r.title), has('details', r.details), has('urgent', r.urgent), next, has('worker', r.worker), has('scheduledOn', r.scheduled_on), doneOn,
+          has('workDone', r.work_done), has('cost', r.cost), newlyDone ? me.name : done ? r.approved_by : '', newlyDone ? me.id : done ? r.approved_by_id : null]);
+    });
+    return sendRepair(c, repairId);
+  });
+
+  api.delete('/repairs/:id', async (c) => {
+    await change(c, (tx) => tx.query('update repairs set deleted_at = now() where id = $1 and deleted_at is null', [key(c)]));
+    return send(c, {});
+  });
+
+  api.put('/buildings/:id', async (c) => {
+    const buildingId = key(c);
+    const b = await body(c, buildingBody);
+    await change(c, async (tx) => {
+      await tx.query(
+        `insert into buildings (id, code, name, address, notes, color) values ($1, $2, $3, $4, $5, $6)
+         on conflict (id) do update set code = $2, name = $3, address = $4, notes = $5, color = $6`,
+        [buildingId, b.code, b.name, b.address, b.notes, b.color]);
+      const labels = b.units.map((u) => u.label);
+      // An apartment with repairs on record stays, whatever the list says.
+      await tx.query(
+        `update units u set removed_at = now() where building_id = $1 and removed_at is null and label <> all($2)
+           and not exists (select from repairs r where r.unit_id = u.id and r.deleted_at is null)`, [buildingId, labels]);
+      await tx.query('update units set removed_at = null where building_id = $1 and removed_at is not null and label = any($2)', [buildingId, labels]);
+      for (const u of b.units)
+        await tx.query('insert into units (id, building_id, label) values ($1, $2, $3) on conflict (building_id, label) do nothing', [u.id, buildingId, u.label]);
+    });
+    return send(c, { buildings: await readBuildings(db, { ids: [buildingId] }), units: await readUnits(db, { buildings: [buildingId] }) });
+  });
+
+  api.put('/units/:id', async (c) => {
+    const unitId = key(c);
+    const u = await body(c, unitBody);
+    await change(c, async (tx) => {
+      const saved = await tx.query('update units set tenant = $2, phone = $3, notes = $4, rent = $5, lease_ends_on = $6 where id = $1 and removed_at is null',
+        [unitId, u.tenant, u.phone, u.notes, u.rent, u.leaseEndsOn]);
+      if (!saved.rowCount) throw stop(404, 'That apartment is no longer there.');
+    });
+    return send(c, { units: await readUnits(db, { ids: [unitId] }) });
+  });
+
+  api.put('/policies/:id', async (c) => {
+    const policyId = key(c);
+    const p = await body(c, policyBody);
+    await change(c, async (tx) => {
+      const saved = await tx.query(
+        `insert into policies (id, building_id, kind, company, policy_number, contact, premium, coverage_limit, deductible, starts_on, ends_on, renewed_by_id,
+           renewal_started_on, closed_on, notes)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+         on conflict (id) do update set kind = $3, company = $4, policy_number = $5, contact = $6, premium = $7, coverage_limit = $8, deductible = $9,
+           starts_on = $10, ends_on = $11, renewed_by_id = $12, renewal_started_on = $13, closed_on = $14, notes = $15
+           where policies.deleted_at is null and policies.building_id = $2`,
+        [policyId, p.buildingId, p.kind, p.company, p.policyNumber, p.contact, p.premium, p.limit, p.deductible, p.startsOn, p.endsOn, p.renewedById,
+          p.renewalStartedOn, p.closedOn, p.notes]);
+      if (!saved.rowCount) throw stop(404, 'That policy is no longer there.');
+      await tx.query('update policy_files set removed_at = now() where policy_id = $1 and removed_at is null and id <> all($2)', [policyId, p.files]);
+      if (p.renews) {
+        const old = await tx.query(
+          'update policies set renewed_by_id = $2 where id = $1 and building_id = $3 and deleted_at is null and (renewed_by_id is null or renewed_by_id = $2)',
+          [p.renews, policyId, p.buildingId]);
+        if (!old.rowCount) throw stop(409, 'That policy was already renewed.');
+      }
+    });
+    return send(c, { policies: await readPolicies(db, { ids: p.renews ? [policyId, p.renews] : [policyId] }) });
+  });
+
+  api.put('/policies/:id/files/:file', async (c) => {
+    const policyId = key(c);
+    const about = z.object({ on: day, name: needed }).safeParse(c.req.query());
+    if (!about.success) throw stop(400, 'The file has no name or date.');
+    await keepFile(c, ['image/', 'application/pdf'], 'Add a PDF, JPEG, PNG or WebP file.', async (tx, file) => {
+      const { rows } = await tx.query('select 1 from policies where id = $1 and deleted_at is null for update', [policyId]);
+      if (!rows[0]) throw stop(404, 'That policy is no longer there.');
+      return tx.query(
+        `insert into policy_files (id, policy_id, name, added_on, file_key, content_type, bytes, user_id) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (id) do nothing`,
+        [key(c, 'file'), policyId, about.data.name, about.data.on, file.key, file.type, file.bytes, c.get('me').id]);
+    });
+    return send(c, { policies: await readPolicies(db, { ids: [policyId] }) });
+  });
+
+  api.get('/files/:id', async (c) => {
+    const { rows } = await db.query(
+      `select f.file_key, f.content_type from policy_files f join policies p on p.id = f.policy_id
+       where f.id = $1 and f.removed_at is null and p.deleted_at is null`, [key(c)]);
+    if (!rows[0]) throw stop(404, 'Not found.');
+    return sendFile(c, rows[0]);
+  });
+
+  api.delete('/policies/:id', async (c) => {
+    await change(c, async (tx) => {
+      await tx.query('update policies set renewed_by_id = null where renewed_by_id = $1', [key(c)]);
+      await tx.query('update policies set deleted_at = now() where id = $1 and deleted_at is null', [key(c)]);
+    });
+    return send(c, {});
+  });
+
+  api.put('/reminders/:id', async (c) => {
+    const reminderId = key(c);
+    const r = await body(c, reminderBody);
+    await change(c, (tx) => tx.query(
+      `insert into reminders (id, building_id, title, due_on, every_months, done_on, closed) values ($1, $2, $3, $4, $5, $6, $7)
+       on conflict (id) do update set title = $3, due_on = $4, every_months = $5, done_on = $6, closed = $7`,
+      [reminderId, r.buildingId, r.title, r.dueOn, r.everyMonths, r.doneOn, r.closed]));
+    return send(c, { reminders: await readReminders(db, { ids: [reminderId] }) });
+  });
+
+  api.delete('/reminders/:id', async (c) => {
+    await change(c, (tx) => tx.query('delete from reminders where id = $1', [key(c)]));
+    return send(c, {});
+  });
+
+  api.put('/users/:id', async (c) => {
+    const userId = key(c);
+    const u = await body(c, userBody);
+    if (userId === c.get('me').id && (!u.active || u.role !== 'office')) throw stop(400, 'You can not remove your own access. Ask someone else in the office.');
+    await change(c, async (tx) => {
+      await tx.query(
+        `insert into users (id, name, email, role, active) values ($1, $2, $3, $4, $5)
+         on conflict (id) do update set name = $2, email = $3, role = $4, active = $5`, [userId, u.name, u.email, u.role, u.active]);
+      await tx.query('delete from user_buildings where user_id = $1', [userId]);
+      if (u.role === 'manager')
+        await tx.query('insert into user_buildings (user_id, building_id) select $1, unnest($2::text[]) on conflict do nothing', [userId, u.buildingIds]);
+      if (!u.active) {
+        await tx.query('delete from sessions where user_id = $1', [userId]);
+        await tx.query('delete from password_links where user_id = $1', [userId]);
+      }
+    });
+    const users = await listUsers(db, userId);
+    return send(c, { users });
+  });
+
+  /** For a new person, or someone who forgot their password. The office passes the link on. */
+  api.post('/users/:id/link', async (c) => {
+    const [user] = await listUsers(db, key(c));
+    if (!user?.active) throw stop(404, 'That person can not sign in right now.');
+    return c.json({ url: passwordUrl(publicUrl, await createPasswordLink(db, user.id)) });
+  });
+
+  api.notFound((c) => c.json({ error: 'Not found.' }, 404));
+  app.route('/api', api);
+  return app;
+}
+
+/** The secret sits after the #, which browsers never send to a server or write in its logs. */
+export const passwordUrl = (publicUrl: string, token: string) => `${publicUrl.replace(/\/+$/, '')}/#password-${token}`;

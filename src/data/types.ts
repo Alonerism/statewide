@@ -28,6 +28,20 @@ export interface Manager {
   buildingIds: string[];
 }
 
+export type Role = 'office' | 'manager';
+
+/** Someone who can sign in. */
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  /** The buildings a manager looks after. The office sees all of them. */
+  buildingIds: string[];
+  /** False once the person may no longer sign in. */
+  active: boolean;
+}
+
 /** 'review' means the work is finished and the office has not approved it yet. */
 export type RepairStatus = 'new' | 'scheduled' | 'review' | 'done';
 
@@ -43,6 +57,8 @@ export interface Note {
   id: string;
   on: Day;
   text: string;
+  /** The name of who wrote it. */
+  by: string;
 }
 
 export interface Repair {
@@ -62,8 +78,18 @@ export interface Repair {
   workDone: string;
   cost: number | null;
   reportedBy: string;
+  /** Who in the office marked it done. Empty while it is open. */
+  approvedBy: string;
   photos: Photo[];
   notes: Note[];
+}
+
+export interface PolicyFile {
+  id: string;
+  name: string;
+  /** A data URL until it is saved, then an address only the office can open. PDF or image, up to 10 MB. */
+  url: string;
+  on: Day;
 }
 
 export interface Policy {
@@ -81,6 +107,12 @@ export interface Policy {
   endsOn: Day;
   /** Set once a newer policy takes over, so this one stops raising alerts. */
   renewedById: string | null;
+  /** The office asked for the renewal. Warnings say so, and go on. */
+  renewalStartedOn: Day | null;
+  /** Ended on purpose, with no renewal to come. Warnings stop. */
+  closedOn: Day | null;
+  notes: string;
+  files: PolicyFile[];
 }
 
 export interface Reminder {

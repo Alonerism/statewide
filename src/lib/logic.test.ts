@@ -11,7 +11,7 @@ const empty: Data = {
 };
 const policy = (endsOn: string, renewedById: string | null = null): Policy => ({
   id: 'p', buildingId: 'b', kind: 'Property', company: 'Co', policyNumber: '1', contact: '', premium: 1, limit: null, deductible: null,
-  startsOn: addMonths(endsOn, -12), endsOn, renewedById,
+  startsOn: addMonths(endsOn, -12), endsOn, renewedById, renewalStartedOn: null, closedOn: null, notes: '', files: [],
 });
 const unit = (label: string): Unit => ({ id: label, buildingId: 'b', label, tenant: '', phone: '', notes: '', rent: null, leaseEndsOn: null });
 
