@@ -17,9 +17,27 @@ export interface Unit {
   tenant: string;
   phone: string;
   notes: string;
+  rent: number | null;
+  leaseEndsOn: Day | null;
 }
 
-export type RepairStatus = 'new' | 'scheduled' | 'done';
+/** A manager who looks after buildings and sends in requests. */
+export interface Manager {
+  id: string;
+  name: string;
+  buildingIds: string[];
+}
+
+/** 'review' means the work is finished and the office has not approved it yet. */
+export type RepairStatus = 'new' | 'scheduled' | 'review' | 'done';
+
+export interface Photo {
+  id: string;
+  url: string;
+  on: Day;
+  /** Taken after the work, to show that it is finished. */
+  after: boolean;
+}
 
 export interface Note {
   id: string;
@@ -43,6 +61,8 @@ export interface Repair {
   doneOn: Day | null;
   workDone: string;
   cost: number | null;
+  reportedBy: string;
+  photos: Photo[];
   notes: Note[];
 }
 
@@ -54,6 +74,9 @@ export interface Policy {
   policyNumber: string;
   contact: string;
   premium: number | null;
+  /** The most the policy pays out. */
+  limit: number | null;
+  deductible: number | null;
   startsOn: Day;
   endsOn: Day;
   /** Set once a newer policy takes over, so this one stops raising alerts. */
@@ -72,6 +95,7 @@ export interface Reminder {
 }
 
 export interface Data {
+  managers: Manager[];
   buildings: Building[];
   units: Unit[];
   repairs: Repair[];

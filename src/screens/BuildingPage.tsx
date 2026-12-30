@@ -3,7 +3,7 @@ import { Pencil, Plus } from 'lucide-react';
 import { finishReminder } from '@/data/store';
 import type { Building, Data, Policy, Reminder } from '@/data/types';
 import { daysBetween, money, plural, relative, showDay, today, yearOf } from '@/lib/dates';
-import { getAlerts, getHistory, REMINDER_WARNING_DAYS } from '@/lib/logic';
+import { getAlerts, getHistory, previousPolicy, REMINDER_WARNING_DAYS } from '@/lib/logic';
 import { AlertList, Back } from '@/ui/bits';
 import { Facade } from '@/ui/Facade';
 import { BuildingForm, PolicyForm, ReminderForm, RepairForm } from '@/ui/forms';
@@ -19,6 +19,7 @@ type Open =
 export function BuildingPage({ data, building: b, tab }: { data: Data; building: Building; tab: string }) {
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
+  const manager = data.managers.find((m) => m.buildingIds.includes(b.id));
   const alerts = getAlerts(data).filter((a) => a.buildingId === b.id);
   const units = data.units.filter((u) => u.buildingId === b.id);
   const spent = getHistory(data, b.id).filter((i) => i.kind === 'repair' && yearOf(i.on) === yearOf(today())).reduce((s, i) => s + (i.cost ?? 0), 0);
@@ -41,6 +42,7 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
           {b.address}. {plural(units.length, 'apartment')}, {units.filter((u) => !u.tenant).length} vacant. {money(spent)} on repairs in {yearOf(today())}.
           <button className="quiet" onClick={() => setOpen({ what: 'building' })}><Pencil /> Edit</button>
         </p>
+        {manager && <p className="facts">Manager: {manager.name}</p>}
         {b.notes && <p className="note">{b.notes}</p>}
         {alerts.length > 0 && <AlertList alerts={alerts} />}
 
@@ -60,7 +62,7 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
             {policies.length ? (
               <ul className="rows">
                 {policies.map((p) => (
-                  <PolicyRow key={p.id} policy={p} onRenew={() => setOpen({ what: 'policy', renew: p })} onEdit={() => setOpen({ what: 'policy', policy: p })} />
+                  <PolicyRow key={p.id} policy={p} before={previousPolicy(data, p)} onRenew={() => setOpen({ what: 'policy', renew: p })} onEdit={() => setOpen({ what: 'policy', policy: p })} />
                 ))}
               </ul>
             ) : <p className="empty">No policy on file. Add one and StateWide will warn you 60 days before it ends.</p>}

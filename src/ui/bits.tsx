@@ -86,6 +86,7 @@ export function DeleteButton({ what, onDelete }: { what: string; onDelete: () =>
 
 export function Status({ repair: r }: { repair: Repair }) {
   if (r.status === 'done') return <span className="tag done">Done</span>;
+  if (r.status === 'review') return <span className="tag review">Needs OK</span>;
   if (r.urgent) return <span className="tag urgent">Urgent</span>;
   if (r.status === 'scheduled') return <span className="tag open">{r.scheduledOn ? `Visit ${showDay(r.scheduledOn, false)}` : 'Assigned'}</span>;
   return <span className="tag open">New</span>;

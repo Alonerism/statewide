@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pencil, Plus } from 'lucide-react';
 import type { Building, Data, Unit } from '@/data/types';
-import { money, plural } from '@/lib/dates';
+import { money, plural, relative, showDay } from '@/lib/dates';
 import { byLabel, getHistory, unitLight } from '@/lib/logic';
 import { Back } from '@/ui/bits';
 import { RepairForm, UnitForm } from '@/ui/forms';
@@ -27,6 +27,8 @@ export function UnitPage({ data, building, unit }: { data: Data; building: Build
       <dl className="card">
         <div><dt>Tenant</dt><dd>{unit.tenant || 'Vacant'}</dd></div>
         <div><dt>Phone</dt><dd>{unit.phone ? <a href={`tel:${unit.phone}`}>{unit.phone}</a> : 'None'}</dd></div>
+        <div><dt>Rent</dt><dd>{unit.rent === null ? 'Not set' : `${money(unit.rent)} a month`}</dd></div>
+        <div><dt>Lease ends</dt><dd>{unit.leaseEndsOn ? `${showDay(unit.leaseEndsOn)}, ${relative(unit.leaseEndsOn)}` : 'Not set'}</dd></div>
         <div><dt>Repairs</dt><dd>{items.length ? `${plural(items.length, 'repair')}, ${money(spent)}` : 'None yet'}</dd></div>
         <button className="quiet" onClick={() => setOpen('unit')}><Pencil /> Edit</button>
         {unit.notes && <p>{unit.notes}</p>}

@@ -3,6 +3,7 @@ import { addMonths, daysBetween, plural, relative, showDay, today } from './date
 
 export const POLICY_WARNING_DAYS = 60;
 export const REMINDER_WARNING_DAYS = 30;
+export const LEASE_WARNING_DAYS = 60;
 export const STALE_REPAIR_DAYS = 7;
 
 export interface Alert {
@@ -68,8 +69,34 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
     });
   }
 
+  for (const u of data.units) {
+    if (!leaseEnding(u, now)) continue;
+    const left = daysBetween(now, u.leaseEndsOn!);
+    alerts.push({
+      id: `lease-${u.id}`,
+      level: left < 0 ? 'late' : 'soon',
+      title: `Lease ${left < 0 ? 'ended' : 'ending'}: ${u.tenant}`,
+      detail: `Apt ${u.label}, ${relative(u.leaseEndsOn!, now)}`,
+      buildingId: u.buildingId,
+      href: `unit-${u.id}`,
+      rank: left,
+    });
+  }
+
   for (const r of data.repairs) {
     if (r.status === 'done') continue;
+    if (r.status === 'review') {
+      alerts.push({
+        id: `repair-${r.id}`,
+        level: 'soon',
+        title: `OK the finished work: ${r.title}`,
+        detail: unitName(data, r.unitId),
+        buildingId: r.buildingId,
+        href: `repair-${r.id}`,
+        rank: -500,
+      });
+      continue;
+    }
     const age = daysBetween(r.reportedOn, now);
     const missed = r.scheduledOn !== null && r.scheduledOn < now;
     const stale = r.status === 'new' && age >= STALE_REPAIR_DAYS;
@@ -93,6 +120,10 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
 
   return alerts.sort((a, b) => (a.level === b.level ? a.rank - b.rank : a.level === 'late' ? -1 : 1));
 }
+
+/** True from 60 days before the lease ends, for as long as the tenant is still listed. */
+export const leaseEnding = (u: Unit, now: Day = today()) =>
+  u.tenant !== '' && u.leaseEndsOn !== null && daysBetween(now, u.leaseEndsOn) <= LEASE_WARNING_DAYS;
 
 /** Floor for labels such as 2B, 203 or 1204. Null when the label says nothing about a floor. */
 export function floorOf(label: string): number | null {
@@ -217,6 +248,9 @@ export interface Hit {
   detail: string;
   href: string;
 }
+
+/** The policy that this one replaced, if any. */
+export const previousPolicy = (data: Data, p: Policy) => data.policies.find((x) => x.renewedById === p.id);
 
 export function search(data: Data, text: string): Hit[] {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);

@@ -6,14 +6,14 @@ import { floorOf, floors, getAlerts, getHistory, nextDue, renewalDraft, search, 
 
 const NOW = '2026-12-30';
 const empty: Data = {
-  buildings: [{ id: 'b', code: '1', name: 'Test', address: '', notes: '', color: 0 }],
+  managers: [], buildings: [{ id: 'b', code: '1', name: 'Test', address: '', notes: '', color: 0 }],
   units: [], repairs: [], policies: [], reminders: [],
 };
 const policy = (endsOn: string, renewedById: string | null = null): Policy => ({
-  id: 'p', buildingId: 'b', kind: 'Property', company: 'Co', policyNumber: '1', contact: '', premium: 1,
+  id: 'p', buildingId: 'b', kind: 'Property', company: 'Co', policyNumber: '1', contact: '', premium: 1, limit: null, deductible: null,
   startsOn: addMonths(endsOn, -12), endsOn, renewedById,
 });
-const unit = (label: string): Unit => ({ id: label, buildingId: 'b', label, tenant: '', phone: '', notes: '' });
+const unit = (label: string): Unit => ({ id: label, buildingId: 'b', label, tenant: '', phone: '', notes: '', rent: null, leaseEndsOn: null });
 
 describe('dates', () => {
   it('counts days across a daylight saving change', () => {
@@ -45,6 +45,21 @@ describe('alerts', () => {
     expect(alerts[0].title).toBe('No heat');
     const firstSoon = alerts.findIndex((a) => a.level === 'soon');
     expect(alerts.slice(firstSoon).every((a) => a.level === 'soon')).toBe(true);
+  });
+});
+
+describe('leases and approvals', () => {
+  const lease = (leaseEndsOn: string, tenant = 'T') =>
+    getAlerts({ ...empty, policies: [policy('2028-01-01')], units: [{ ...unit('1A'), tenant, leaseEndsOn }] }, NOW).map((a) => a.level);
+  it('warns 60 days before a lease ends, not for vacant apartments', () => {
+    expect(lease(addDays(NOW, 61))).toEqual([]);
+    expect(lease(addDays(NOW, 60))).toEqual(['soon']);
+    expect(lease(addDays(NOW, -1))).toEqual(['late']);
+    expect(lease(addDays(NOW, 5), '')).toEqual([]);
+  });
+  it('asks the office to approve finished work, even when the visit date passed', () => {
+    const own = getAlerts(sampleData(), today()).filter((a) => a.title.includes('Bathroom sink drips'));
+    expect(own.map((a) => a.title)).toEqual(['OK the finished work: Bathroom sink drips']);
   });
 });
 

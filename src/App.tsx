@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
-import { resetSample, useData } from '@/data/store';
+import { resetSample, setViewer, useData, useViewer } from '@/data/store';
 import { search } from '@/lib/logic';
 import { useRoute } from '@/lib/route';
+import { Apartments } from '@/screens/Apartments';
 import { BuildingPage } from '@/screens/BuildingPage';
 import { Home } from '@/screens/Home';
 import { Insurance } from '@/screens/Insurance';
+import { ManagerApp } from '@/screens/ManagerApp';
 import { RepairPage, Repairs } from '@/screens/Repairs';
 import { UnitPage } from '@/screens/UnitPage';
 import type { Data } from '@/data/types';
@@ -14,6 +16,7 @@ function Screen({ data, route }: { data: Data; route: string }) {
   const [page, id = '', ...rest] = route.split('-');
   if (page === 'repairs') return <Repairs data={data} />;
   if (page === 'insurance') return <Insurance data={data} />;
+  if (page === 'apartments') return <Apartments data={data} filter={id} />;
   if (page === 'building') {
     const b = data.buildings.find((x) => x.id === id);
     if (b) return <BuildingPage key={b.id} data={data} building={b} tab={rest[0] ?? ''} />;
@@ -52,24 +55,38 @@ function SearchBox({ data }: { data: Data }) {
 export function App() {
   const data = useData();
   const route = useRoute();
+  const viewer = useViewer();
+  const manager = data.managers.find((m) => m.id === viewer);
   const page = route.split('-')[0];
   useEffect(() => {
     scrollTo(0, 0);
   }, [route]);
   const tab = (id: string, on: string[]) => ({ href: `#${id}`, 'aria-current': on.includes(page) ? ('page' as const) : undefined });
+  const sample = (
+    <div className="sample">
+      <span>Made-up sample. See it as</span>
+      <select aria-label="See it as" value={manager?.id ?? 'office'} onChange={(e) => { setViewer(e.target.value); location.hash = 'home'; }}>
+        <option value="office">The office</option>
+        {data.managers.map((m) => <option key={m.id} value={m.id}>{m.name}, building manager</option>)}
+      </select>
+      <button className="quiet" onClick={resetSample}>Start over</button>
+    </div>
+  );
+  if (manager) return <>{sample}<ManagerApp key={manager.id} data={data} manager={manager} route={route} /></>;
   return (
     <>
+      {sample}
       <header className="bar">
         <a className="logo" href="#home">StateWide</a>
         <nav aria-label="Main">
-          <a {...tab('home', ['home', 'building', 'unit'])}>Buildings</a>
+          <a {...tab('home', ['home', 'building'])}>Buildings</a>
           <a {...tab('repairs', ['repairs', 'repair'])}>Repairs</a>
+          <a {...tab('apartments', ['apartments', 'unit'])}>Apartments</a>
           <a {...tab('insurance', ['insurance'])}>Insurance</a>
         </nav>
         <SearchBox data={data} />
       </header>
       <Screen data={data} route={route} />
-      <p className="sample">Sample buildings and people, all made up. Changes stay in this browser only. <button className="quiet" onClick={resetSample}>Start over</button></p>
     </>
   );
 }

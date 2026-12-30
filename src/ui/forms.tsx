@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { addRepair, deletePolicy, deleteReminder, hasHistory, saveBuilding, savePolicy, saveReminder, saveUnit, updateRepair } from '@/data/store';
-import type { Building, Data, Policy, Reminder, Repair, Unit } from '@/data/types';
+import { addRepair, approveRepair, deletePolicy, deleteReminder, hasHistory, saveBuilding, savePolicy, saveReminder, saveUnit, updateRepair } from '@/data/store';
+import type { Building, Data, Photo, Policy, Reminder, Repair, Unit } from '@/data/types';
 import { addMonths, today } from '@/lib/dates';
+import { PhotoInput } from './Photos';
 import { byLabel, renewalDraft, workersOf } from '@/lib/logic';
 import { go } from '@/lib/route';
 import { DeleteButton, Dialog, Field, Form } from './bits';
@@ -19,13 +20,14 @@ export function RepairForm({ data, buildingId, unitId, onClose }: Close & { data
   const [on, setOn] = useState(today());
   const [worker, setWorker] = useState('');
   const [cost, setCost] = useState('');
+  const [photos, setPhotos] = useState<Photo[]>([]);
   const units = data.units.filter((u) => u.buildingId === building).sort(byLabel);
 
   const save = () => {
     const id = addRepair({
       buildingId: building, unitId: unit || null, title: title.trim(), details: past ? '' : details.trim(),
       urgent: !past && urgent, status: past ? 'done' : 'new', worker: past ? worker.trim() : '', scheduledOn: null,
-      reportedOn: past ? on : today(), doneOn: past ? on : null, workDone: past ? details.trim() : '', cost: past ? num(cost) : null,
+      reportedOn: past ? on : today(), doneOn: past ? on : null, workDone: past ? details.trim() : '', cost: past ? num(cost) : null, reportedBy: 'Office', photos,
     });
     onClose();
     if (!past) go(`repair-${id}`);
@@ -46,6 +48,7 @@ export function RepairForm({ data, buildingId, unitId, onClose }: Close & { data
         </div>
         <Field label={past ? 'What was it?' : 'What is wrong?'} required value={title} onChange={setTitle} autoFocus />
         <Field label={past ? 'What was done' : 'Details'} rows={3} value={details} onChange={setDetails} />
+        <PhotoInput photos={photos} onChange={setPhotos} />
         {past ? (
           <div className="three">
             <Field label="Date done" type="date" required value={on} onChange={setOn} />
@@ -77,6 +80,18 @@ export function FinishForm({ data, repair, onClose }: Close & { data: Data; repa
           <Field label="Done by" value={worker} onChange={setWorker} suggestions={workersOf(data)} />
           <Field label="Cost" type="number" value={cost} onChange={setCost} />
         </div>
+      </Form>
+    </Dialog>
+  );
+}
+
+export function ApproveForm({ repair, onClose }: Close & { repair: Repair }) {
+  const [cost, setCost] = useState('');
+  return (
+    <Dialog title="OK this repair" onClose={onClose}>
+      <Form submit="OK, close it" onSubmit={() => { approveRepair(repair.id, num(cost)); onClose(); }}>
+        <p>This closes the repair and moves it to the history.</p>
+        <Field label="Cost" type="number" value={cost} onChange={setCost} autoFocus />
       </Form>
     </Dialog>
   );
@@ -124,15 +139,19 @@ export function UnitForm({ unit, onClose }: Close & { unit: Unit }) {
   const [tenant, setTenant] = useState(unit.tenant);
   const [phone, setPhone] = useState(unit.phone);
   const [notes, setNotes] = useState(unit.notes);
+  const [rent, setRent] = useState(unit.rent?.toString() ?? '');
+  const [lease, setLease] = useState(unit.leaseEndsOn ?? '');
   return (
     <Dialog title={`Apartment ${unit.label}`} onClose={onClose}>
       <Form submit="Save changes" onSubmit={() => {
-        saveUnit({ ...unit, tenant: tenant.trim(), phone: phone.trim(), notes: notes.trim() });
+        saveUnit({ ...unit, tenant: tenant.trim(), phone: phone.trim(), notes: notes.trim(), rent: num(rent), leaseEndsOn: lease || null });
         onClose();
       }}>
         <div className="two">
           <Field label="Tenant" value={tenant} onChange={setTenant} hint="Leave empty if vacant." autoFocus />
           <Field label="Phone" type="tel" value={phone} onChange={setPhone} />
+          <Field label="Monthly rent" type="number" value={rent} onChange={setRent} />
+          <Field label="Lease ends" type="date" value={lease} onChange={setLease} />
         </div>
         <Field label="Notes" rows={3} value={notes} onChange={setNotes} />
       </Form>
@@ -150,6 +169,8 @@ export function PolicyForm({ buildingId, policy, renew, onClose }: Close & { bui
   const [policyNumber, setPolicyNumber] = useState(start?.policyNumber ?? '');
   const [contact, setContact] = useState(start?.contact ?? '');
   const [premium, setPremium] = useState(start?.premium?.toString() ?? '');
+  const [limit, setLimit] = useState(start?.limit?.toString() ?? '');
+  const [deductible, setDeductible] = useState(start?.deductible?.toString() ?? '');
   const [startsOn, setStartsOn] = useState(start?.startsOn ?? today());
   const [endsOn, setEndsOn] = useState(start?.endsOn ?? addMonths(today(), 12));
   return (
@@ -159,7 +180,7 @@ export function PolicyForm({ buildingId, policy, renew, onClose }: Close & { bui
         onSubmit={() => {
           savePolicy({
             id: policy?.id, buildingId, kind: kind.trim(), company: company.trim(), policyNumber: policyNumber.trim(), contact: contact.trim(),
-            premium: num(premium), startsOn, endsOn, renewedById: policy?.renewedById ?? null,
+            premium: num(premium), limit: num(limit), deductible: num(deductible), startsOn, endsOn, renewedById: policy?.renewedById ?? null,
           }, renew?.id);
           onClose();
         }}>
@@ -173,6 +194,10 @@ export function PolicyForm({ buildingId, policy, renew, onClose }: Close & { bui
           <Field label="Starts" type="date" required value={startsOn} onChange={setStartsOn} />
           <Field label="Ends" type="date" required min={startsOn} value={endsOn} onChange={setEndsOn} />
           <Field label="Yearly cost" type="number" value={premium} onChange={setPremium} />
+        </div>
+        <div className="two">
+          <Field label="Pays up to" type="number" value={limit} onChange={setLimit} />
+          <Field label="Deductible" type="number" value={deductible} onChange={setDeductible} />
         </div>
       </Form>
     </Dialog>

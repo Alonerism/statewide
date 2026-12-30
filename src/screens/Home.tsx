@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { Data } from '@/data/types';
 import { plural } from '@/lib/dates';
-import { getAlerts } from '@/lib/logic';
+import { getAlerts, leaseEnding } from '@/lib/logic';
 import { AlertList } from '@/ui/bits';
 import { Facade } from '@/ui/Facade';
 import { BuildingForm } from '@/ui/forms';
@@ -12,8 +12,17 @@ export function Home({ data }: { data: Data }) {
   const [all, setAll] = useState(false);
   const alerts = getAlerts(data);
   const shown = all ? alerts : alerts.slice(0, 6);
+  const figures: [number, string, string][] = [
+    [data.repairs.filter((r) => r.status !== 'done' && r.status !== 'review').length, 'Open repairs', 'repairs'],
+    [data.repairs.filter((r) => r.status === 'review').length, 'Finished, need your OK', 'repairs'],
+    [data.units.filter((u) => !u.tenant).length, 'Vacant apartments', 'apartments-vacant'],
+    [data.units.filter((u) => leaseEnding(u)).length, 'Leases ending soon', 'apartments-ending'],
+  ];
   return (
     <main className="home">
+      <nav className="figures" aria-label="At a glance">
+        {figures.map(([n, label, href]) => <a key={label} href={`#${href}`}><b>{n}</b>{label}</a>)}
+      </nav>
       <section>
         <div className="title">
           <h1>Buildings</h1>

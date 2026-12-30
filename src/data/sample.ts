@@ -1,5 +1,13 @@
 import { addDays, addMonths, today } from '@/lib/dates';
-import type { Building, Data, Policy, Reminder, Repair, Unit } from './types';
+import type { Building, Data, Manager, Photo, Policy, Reminder, Repair, Unit } from './types';
+
+const svg = (body: string) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">${body}</svg>`)}`;
+
+/** Drawings stand in for photos, so the sample never looks like a real apartment. */
+const leak = (wet: boolean) =>
+  svg(`<path fill="#c9b79c" d="M0 0h400v300H0z"/><path fill="#a8926f" d="M0 240h400v60H0z"/><path fill="#e9edee" d="M90 0h220l-26 62H116z"/><path fill="none" stroke="#8c979c" stroke-width="26" d="M200 56v74q0 42 40 42t40-42v-14h120"/><path fill="#5f6a6f" d="M180 84h40v20h-40z"/>${wet ? '<path fill="#3f8fc4" d="M238 192q-16 26 0 32 16-6 0-32z"/><ellipse cx="238" cy="258" rx="92" ry="17" fill="#3f8fc4"/>' : ''}`);
+const heater = svg('<path fill="#dfe3da" d="M0 0h400v300H0z"/><path fill="#a87f55" d="M0 246h400v54H0z"/><rect x="80" y="70" width="240" height="176" rx="8" fill="#f8f8f4"/><path stroke="#8d958f" stroke-width="9" d="M106 104h188M106 128h188M106 152h188M106 176h188M106 200h188"/><circle cx="292" cy="226" r="9" fill="#39413c"/>');
 
 /** Made-up buildings, people and policies. Dates follow today, so the alerts always look real. */
 export function sampleData(): Data {
@@ -12,6 +20,13 @@ export function sampleData(): Data {
     { id: 'b3', code: '672', name: 'Juniper House', address: '88 Juniper Rd', notes: '', color: 2 },
     { id: 'b4', code: '673', name: 'Pico Terrace', address: '305 Terrace Pl', notes: 'Elevator company has a 24 hour line on the cab panel.', color: 3 },
   ];
+
+  const managers: Manager[] = [
+    { id: 'm1', name: 'Ramon Vega', buildingIds: ['b2', 'b3'] },
+    { id: 'm2', name: 'Celia Brandt', buildingIds: ['b1', 'b4'] },
+  ];
+  const managerOf = (buildingId: string) => managers.find((m) => m.buildingIds.includes(buildingId))!.name;
+  const photo = (id: string, url: string, days: number, after = false): Photo => ({ id, url, on: ago(days), after });
 
   const names = ['Dana Whitfield', 'Luis Ortega', 'Priya Nair', 'Tom Becker', 'Mina Cho', 'Andre Lewis', 'Sofia Reyes', 'Hal Jensen', 'Ruth Adler', 'Omar Haddad', 'Grace Kim', 'Ben Foster', 'Ines Duarte', 'Carl Nyberg', 'Yara Saleh', 'Paul Medina', 'Joy Okafor', 'Nick Romano', 'Lena Vogel', 'Sam Porter'];
   const layout: Record<string, string[]> = {
@@ -27,19 +42,19 @@ export function sampleData(): Data {
       const id = `${buildingId}-${label}`;
       const i = n++;
       return vacant.has(id)
-        ? { id, buildingId, label, tenant: '', phone: '', notes: 'Vacant, ready to show.' }
-        : { id, buildingId, label, tenant: names[i % names.length], phone: `555-01${String(i + 10).padStart(2, '0')}`, notes: '' };
+        ? { id, buildingId, label, tenant: '', phone: '', notes: 'Ready to show.', rent: 1850 + (i % 5) * 120, leaseEndsOn: null }
+        : { id, buildingId, label, tenant: names[i % names.length], phone: `555-01${String(i + 10).padStart(2, '0')}`, notes: '', rent: 1700 + (i % 7) * 95, leaseEndsOn: addDays(now, i % 13 === 5 ? 38 : 90 + ((i * 47) % 270)) };
     }),
   );
 
   let number = 1000;
   const past = (buildingId: string, unit: string | null, days: number, title: string, workDone: string, cost: number, worker: string): Repair => ({
     id: `r${++number}`, number, buildingId, unitId: unit && `${buildingId}-${unit}`, title, details: '', urgent: false,
-    status: 'done', worker, scheduledOn: ago(days), reportedOn: ago(days + 3), doneOn: ago(days), workDone, cost, notes: [],
+    status: 'done', worker, scheduledOn: ago(days), reportedOn: ago(days + 3), doneOn: ago(days), workDone, cost, notes: [], photos: [], reportedBy: managerOf(buildingId),
   });
   const open = (buildingId: string, unit: string | null, days: number, title: string, details: string, more: Partial<Repair> = {}): Repair => ({
     id: `r${++number}`, number, buildingId, unitId: unit && `${buildingId}-${unit}`, title, details, urgent: false,
-    status: 'new', worker: '', scheduledOn: null, reportedOn: ago(days), doneOn: null, workDone: '', cost: null, notes: [], ...more,
+    status: 'new', worker: '', scheduledOn: null, reportedOn: ago(days), doneOn: null, workDone: '', cost: null, notes: [], photos: [], reportedBy: managerOf(buildingId), ...more,
   });
 
   const repairs: Repair[] = [
@@ -60,20 +75,25 @@ export function sampleData(): Data {
     past('b2', '102', 64, 'Dishwasher leaking', 'New door gasket.', 145, 'Manny'),
     past('b4', '203', 31, 'Outlet sparks in bedroom', 'Replaced the outlet and checked the circuit.', 220, 'Volt Electric'),
     past('b2', null, 16, 'Lobby lights out', 'Swapped six fixtures to LED.', 540, 'Volt Electric'),
-    open('b2', '402', 1, 'No heat', 'Heater does not turn on. A baby lives in the apartment.', { urgent: true }),
+    open('b2', '402', 1, 'No heat', 'Heater does not turn on. A baby lives in the apartment.', { urgent: true, photos: [photo('f1', heater, 1)] }),
     open('b1', '2B', 3, 'Leak under kitchen sink', 'Water on the cabinet floor again.', {
       status: 'scheduled', worker: 'Manny', scheduledOn: addDays(now, 1),
+      photos: [photo('f2', leak(true), 3)],
       notes: [{ id: 'n1', on: ago(2), text: 'Tenant is home after 3 pm.' }],
     }),
     open('b4', '501', 11, 'Balcony door sticks', 'The tenant has to lift the door to close it.'),
     open('b4', null, 6, 'Stairwell lights flicker', 'Floors 2 and 3.', { status: 'scheduled', worker: 'Volt Electric', scheduledOn: ago(1) }),
     open('b2', '101', 2, 'Replace blinds', 'Two broken slats in the living room.'),
+    open('b3', '2B', 8, 'Bathroom sink drips', 'Slow drip from the pipe under the sink.', {
+      status: 'review', worker: 'Manny', scheduledOn: ago(1), workDone: 'Replaced the trap. Ran the water for ten minutes, no drip.',
+      photos: [photo('f3', leak(true), 8), photo('f4', leak(false), 1, true)],
+    }),
     open('b3', '1B', 4, 'Stove burner will not light', 'Front left burner.', { status: 'scheduled', worker: 'Manny', scheduledOn: addDays(now, 3) }),
   ];
 
   const policy = (id: string, buildingId: string, kind: string, company: string, policyNumber: string, endsIn: number, premium: number, renewedById: string | null = null): Policy => {
     const endsOn = addDays(now, endsIn);
-    return { id, buildingId, kind, company, policyNumber, contact: 'Karen, 555-0188', premium, startsOn: addMonths(endsOn, -12), endsOn, renewedById };
+    return { id, buildingId, kind, company, policyNumber, contact: 'Karen, 555-0188', premium, limit: kind === 'Liability' ? 2_000_000 : premium * 420, deductible: kind === 'Earthquake' ? 50_000 : 5_000, startsOn: addMonths(endsOn, -12), endsOn, renewedById };
   };
   const policies: Policy[] = [
     policy('p1', 'b1', 'Property', 'Harbor Mutual', 'HM-20418', -541, 7650, 'p2'),
@@ -96,5 +116,5 @@ export function sampleData(): Data {
     reminder('d4', 'b3', 'Gutter cleaning', 28, 6, [ago(154)]),
   ];
 
-  return { buildings, units, repairs, policies, reminders };
+  return { managers, buildings, units, repairs, policies, reminders };
 }

@@ -2,13 +2,13 @@ import { useSyncExternalStore } from 'react';
 import { nextDue } from '@/lib/logic';
 import { today } from '@/lib/dates';
 import { sampleData } from './sample';
-import type { Building, Data, Policy, Reminder, Repair, Unit } from './types';
+import type { Building, Data, Photo, Policy, Reminder, Repair, Unit } from './types';
 
 /**
  * Holds the data in this browser for now. Screens only use the functions below,
  * so a shared database can replace this file without touching them.
  */
-const KEY = 'statewide-sample-v1';
+const KEY = 'statewide-sample-v2';
 
 function load(): Data {
   try {
@@ -62,7 +62,7 @@ export function saveBuilding(draft: Draft<Building>, labels: string[]): string {
   const existing = data.units.filter((u) => u.buildingId === id);
   const added: Unit[] = wanted
     .filter((l) => !existing.some((u) => u.label === l))
-    .map((label) => ({ id: newId(), buildingId: id, label, tenant: '', phone: '', notes: '' }));
+    .map((label) => ({ id: newId(), buildingId: id, label, tenant: '', phone: '', notes: '', rent: null, leaseEndsOn: null }));
   const removed = new Set(existing.filter((u) => !wanted.includes(u.label) && !hasHistory(u.id)).map((u) => u.id));
   set({
     ...data,
@@ -94,6 +94,30 @@ export function addNote(id: string, text: string) {
   if (r) updateRepair(id, { notes: [...r.notes, { id: newId(), on: today(), text }] });
 }
 
+export function addPhotos(id: string, photos: Photo[]) {
+  const r = data.repairs.find((x) => x.id === id);
+  if (r) updateRepair(id, { photos: [...r.photos, ...photos] });
+}
+
+/** The work is finished. The repair stays open until the office approves it. */
+export function sendForReview(id: string, workDone: string, photos: Photo[]) {
+  const r = data.repairs.find((x) => x.id === id);
+  if (r) updateRepair(id, { status: 'review', workDone, photos: [...r.photos, ...photos] });
+}
+
+export function approveRepair(id: string, cost: number | null) {
+  updateRepair(id, { status: 'done', doneOn: today(), cost });
+}
+
+export function sendBack(id: string, reason: string) {
+  const r = data.repairs.find((x) => x.id === id);
+  if (!r) return;
+  updateRepair(id, {
+    status: r.worker || r.scheduledOn ? 'scheduled' : 'new',
+    notes: [...r.notes, { id: newId(), on: today(), text: `Sent back by the office: ${reason}` }],
+  });
+}
+
 export function deleteRepair(id: string) {
   set({ ...data, repairs: data.repairs.filter((r) => r.id !== id) });
 }
@@ -123,4 +147,34 @@ export function finishReminder(r: Reminder) {
 
 export function deleteReminder(id: string) {
   set({ ...data, reminders: data.reminders.filter((r) => r.id !== id) });
+}
+
+/** Which side of the sample is on screen. With real accounts, the sign-in decides this. */
+export type Viewer = 'office' | string;
+const VIEWER_KEY = 'statewide-sample-viewer';
+let viewer: Viewer = 'office';
+try {
+  viewer = localStorage.getItem(VIEWER_KEY) ?? 'office';
+} catch {
+  // Start as the office.
+}
+
+export function setViewer(next: Viewer) {
+  viewer = next;
+  try {
+    localStorage.setItem(VIEWER_KEY, next);
+  } catch {
+    // Only lasts until the page closes.
+  }
+  listeners.forEach((l) => l());
+}
+
+export function useViewer(): Viewer {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => viewer,
+  );
 }

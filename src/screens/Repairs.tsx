@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Check, Copy, Plus } from 'lucide-react';
-import { addNote, deleteRepair, updateRepair } from '@/data/store';
+import { addNote, addPhotos, deleteRepair, sendBack, updateRepair } from '@/data/store';
 import type { Data, Repair } from '@/data/types';
 import { daysBetween, money, plural, relative, showDay } from '@/lib/dates';
 import { unitName, workersOf } from '@/lib/logic';
 import { go } from '@/lib/route';
 import { Back, DeleteButton, Field, Form, Status } from '@/ui/bits';
-import { FinishForm, RepairForm } from '@/ui/forms';
+import { PhotoInput, Photos } from '@/ui/Photos';
+import { ApproveForm, FinishForm, RepairForm } from '@/ui/forms';
 
 export function Repairs({ data }: { data: Data }) {
   const [adding, setAdding] = useState(false);
@@ -15,7 +16,8 @@ export function Repairs({ data }: { data: Data }) {
   const open = data.repairs.filter((r) => r.status !== 'done' && (!building || r.buildingId === building) && (!worker || r.worker === worker));
   const oldest = (a: Repair, b: Repair) => a.reportedOn.localeCompare(b.reportedOn);
   const groups: [string, Repair[]][] = [
-    ['Urgent', open.filter((r) => r.urgent).sort(oldest)],
+    ['Finished, needs your OK', open.filter((r) => r.status === 'review').sort(oldest)],
+    ['Urgent', open.filter((r) => r.urgent && r.status !== 'review').sort(oldest)],
     ['Nobody assigned', open.filter((r) => !r.urgent && r.status === 'new').sort(oldest)],
     ['Assigned', open.filter((r) => !r.urgent && r.status === 'scheduled').sort((a, b) => (a.scheduledOn ?? '9').localeCompare(b.scheduledOn ?? '9'))],
   ];
@@ -67,6 +69,8 @@ function CopyForWorker({ text }: { text: string }) {
 
 export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) {
   const [finishing, setFinishing] = useState(false);
+  const [approving, setApproving] = useState(false);
+  const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const building = data.buildings.find((b) => b.id === r.buildingId)!;
   const unit = data.units.find((u) => u.id === r.unitId);
@@ -92,10 +96,28 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
         <h1>{r.title}</h1>
         {r.status === 'done'
           ? <button onClick={() => updateRepair(r.id, { status: r.worker || r.scheduledOn ? 'scheduled' : 'new', doneOn: null })}>Reopen</button>
-          : <button className="primary" onClick={() => setFinishing(true)}><Check /> Mark as done</button>}
+          : r.status !== 'review' && <button className="primary" onClick={() => setFinishing(true)}><Check /> Mark as done</button>}
       </div>
-      <p className="facts"><Status repair={r} /> Work order {r.number}. {where}. Reported {showDay(r.reportedOn)}, {relative(r.reportedOn)}.</p>
-      {r.details && <p>{r.details}</p>}
+      <p className="facts"><Status repair={r} /> Work order {r.number}. {where}. Sent by {r.reportedBy} {relative(r.reportedOn)}, {showDay(r.reportedOn)}.</p>
+      {r.details && <p className="report">{r.details}</p>}
+      <Photos photos={r.photos} />
+
+      {r.status === 'review' && (
+        <div className="card review">
+          <h2>Finished. Is it OK?</h2>
+          <p>{r.workDone}</p>
+          {reason === null ? (
+            <div className="acts">
+              <button className="primary" onClick={() => setApproving(true)}><Check /> OK, close it</button>
+              <button onClick={() => setReason('')}>Send back</button>
+            </div>
+          ) : (
+            <Form submit="Send back" onSubmit={() => { sendBack(r.id, reason.trim()); setReason(null); }} aside={<button type="button" className="quiet" onClick={() => setReason(null)}>Cancel</button>}>
+              <Field label="What still needs work?" required value={reason} onChange={setReason} autoFocus />
+            </Form>
+          )}
+        </div>
+      )}
 
       {r.status === 'done' ? (
         <dl className="card">
@@ -104,7 +126,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
           <div><dt>Cost</dt><dd>{r.cost === null ? 'Not recorded' : money(r.cost)}</dd></div>
           {r.workDone && <p>{r.workDone}</p>}
         </dl>
-      ) : (
+      ) : r.status !== 'review' && (
         <div className="card">
           <div className="two">
             <Field label="Worker" value={r.worker} onChange={(worker) => assign({ worker })} suggestions={workersOf(data)} />
@@ -115,6 +137,8 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
           <CopyForWorker key={message} text={message} />
         </div>
       )}
+
+      {r.status !== 'done' && <PhotoInput photos={[]} onChange={(p) => addPhotos(r.id, p)} />}
 
       <h2>Notes</h2>
       {r.notes.length > 0 && (
@@ -135,6 +159,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
         </>
       )}
       <p className="end"><DeleteButton what="repair" onDelete={() => { go(unit ? `unit-${unit.id}` : `building-${building.id}`); deleteRepair(r.id); }} /></p>
+      {approving && <ApproveForm repair={r} onClose={() => setApproving(false)} />}
       {finishing && <FinishForm data={data} repair={r} onClose={() => setFinishing(false)} />}
     </main>
   );
