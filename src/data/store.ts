@@ -8,7 +8,7 @@ import type { Building, Data, Photo, Policy, Reminder, Repair, Unit } from './ty
  * Holds the data in this browser for now. Screens only use the functions below,
  * so a shared database can replace this file without touching them.
  */
-const KEY = 'statewide-sample-v2';
+const KEY = 'statewide-sample-v3';
 
 function load(): Data {
   try {

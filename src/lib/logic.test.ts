@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { sampleData } from '@/data/sample';
 import type { Data, Policy, Reminder, Unit } from '@/data/types';
 import { addDays, addMonths, daysBetween, today } from './dates';
-import { floorOf, floors, getAlerts, getHistory, nextDue, renewalDraft, search, unitLight } from './logic';
+import { renewalDraft } from './insurance';
+import { floorOf, floors, getAlerts, getHistory, nextDue, search, unitLight } from './logic';
 
 const NOW = '2026-12-30';
 const empty: Data = {
@@ -11,7 +12,7 @@ const empty: Data = {
 };
 const policy = (endsOn: string, renewedById: string | null = null): Policy => ({
   id: 'p', buildingId: 'b', kind: 'Property', company: 'Co', policyNumber: '1', contact: '', premium: 1, limit: null, deductible: null,
-  startsOn: addMonths(endsOn, -12), endsOn, renewedById,
+  startsOn: addMonths(endsOn, -12), endsOn, renewedById, renewalStartedOn: null, closedOn: null, notes: '', files: [],
 });
 const unit = (label: string): Unit => ({ id: label, buildingId: 'b', label, tenant: '', phone: '', notes: '', rent: null, leaseEndsOn: null });
 
@@ -35,7 +36,8 @@ describe('alerts', () => {
     expect(levels(policy(addDays(NOW, -1)))).toEqual(['late']);
   });
   it('is quiet once the policy was renewed', () => {
-    expect(levels(policy(addDays(NOW, -1), 'next'))).toEqual([]);
+    const next = { ...policy(addDays(NOW, 364)), id: 'next' };
+    expect(getAlerts({ ...empty, policies: [policy(addDays(NOW, -1), 'next'), next] }, NOW)).toEqual([]);
   });
   it('flags a building with no insurance', () => {
     expect(getAlerts(empty, NOW).map((a) => a.title)).toEqual(['No insurance on file']);

@@ -9,6 +9,8 @@ const leak = (wet: boolean) =>
   svg(`<path fill="#c9b79c" d="M0 0h400v300H0z"/><path fill="#a8926f" d="M0 240h400v60H0z"/><path fill="#e9edee" d="M90 0h220l-26 62H116z"/><path fill="none" stroke="#8c979c" stroke-width="26" d="M200 56v74q0 42 40 42t40-42v-14h120"/><path fill="#5f6a6f" d="M180 84h40v20h-40z"/>${wet ? '<path fill="#3f8fc4" d="M238 192q-16 26 0 32 16-6 0-32z"/><ellipse cx="238" cy="258" rx="92" ry="17" fill="#3f8fc4"/>' : ''}`);
 const heater = svg('<path fill="#dfe3da" d="M0 0h400v300H0z"/><path fill="#a87f55" d="M0 246h400v54H0z"/><rect x="80" y="70" width="240" height="176" rx="8" fill="#f8f8f4"/><path stroke="#8d958f" stroke-width="9" d="M106 104h188M106 128h188M106 152h188M106 176h188M106 200h188"/><circle cx="292" cy="226" r="9" fill="#39413c"/>');
 
+const paper = svg('<path fill="#fff" d="M0 0h400v300H0z"/><path stroke="#b8c2cc" stroke-width="8" d="M40 100h320M40 130h320M40 160h320M40 190h220"/><text x="40" y="62" font-family="sans-serif" font-size="26" fill="#334">Sample policy, not real</text>');
+
 /** Made-up buildings, people and policies. Dates follow today, so the alerts always look real. */
 export function sampleData(): Data {
   const now = today();
@@ -91,19 +93,20 @@ export function sampleData(): Data {
     open('b3', '1B', 4, 'Stove burner will not light', 'Front left burner.', { status: 'scheduled', worker: 'Manny', scheduledOn: addDays(now, 3) }),
   ];
 
-  const policy = (id: string, buildingId: string, kind: string, company: string, policyNumber: string, endsIn: number, premium: number, renewedById: string | null = null): Policy => {
+  const policy = (id: string, buildingId: string, kind: string, company: string, policyNumber: string, endsIn: number, premium: number, more: Partial<Policy> = {}): Policy => {
     const endsOn = addDays(now, endsIn);
-    return { id, buildingId, kind, company, policyNumber, contact: 'Karen, 555-0188', premium, limit: kind === 'Liability' ? 2_000_000 : premium * 420, deductible: kind === 'Earthquake' ? 50_000 : 5_000, startsOn: addMonths(endsOn, -12), endsOn, renewedById };
+    return { id, buildingId, kind, company, policyNumber, contact: 'Karen, 555-0188', premium, limit: kind === 'Liability' ? 2_000_000 : premium * 420, deductible: kind === 'Earthquake' ? 50_000 : 5_000, startsOn: addMonths(endsOn, -12), endsOn, renewedById: null, renewalStartedOn: null, closedOn: null, notes: '', files: [], ...more };
   };
   const policies: Policy[] = [
-    policy('p1', 'b1', 'Property', 'Harbor Mutual', 'HM-20418', -541, 7650, 'p2'),
-    policy('p2', 'b1', 'Property', 'Harbor Mutual', 'HM-22907', -176, 8120, 'p3'),
-    policy('p3', 'b1', 'Property', 'Harbor Mutual', 'HM-25533', 189, 8940),
-    policy('p4', 'b1', 'Liability', 'Keystone Casualty', 'KC-7741', 23, 3150),
+    policy('p1', 'b1', 'Property', 'Harbor Mutual', 'HM-20418', -541, 7650, { renewedById: 'p2' }),
+    policy('p2', 'b1', 'Property', 'Harbor Mutual', 'HM-22907', -176, 8120, { renewedById: 'p3', limit: 3_000_000 }),
+    policy('p3', 'b1', 'Property', 'Harbor Mutual', 'HM-25533', 189, 8940, { files: [{ id: 'pf1', name: 'Sample policy page.svg', url: paper, on: ago(176) }] }),
+    policy('p4', 'b1', 'Liability', 'Keystone Casualty', 'KC-7741', 23, 3150, { renewalStartedOn: ago(5), notes: 'Agent is asking two companies for prices.' }),
     policy('p5', 'b2', 'Property', 'Harbor Mutual', 'HM-25871', 142, 15300),
     policy('p6', 'b2', 'Earthquake', 'Tremor Specialty', 'TS-0093', -4, 6800),
     policy('p7', 'b4', 'Property', 'Pacific Crest', 'PC-55120', 301, 13750),
     policy('p8', 'b4', 'Liability', 'Keystone Casualty', 'KC-8102', 51, 4400),
+    policy('p9', 'b4', 'Flood', 'Tremor Specialty', 'TS-0051', -210, 2900, { closedOn: ago(230), notes: 'The lender stopped asking for it.' }),
   ];
 
   const reminder = (id: string, buildingId: string, title: string, dueIn: number, everyMonths: number | null, doneOn: string[] = []): Reminder => ({

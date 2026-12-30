@@ -66,6 +66,14 @@ export interface Repair {
   notes: Note[];
 }
 
+/** A PDF or picture of the policy papers. */
+export interface PolicyFile {
+  id: string;
+  name: string;
+  url: string;
+  on: Day;
+}
+
 export interface Policy {
   id: string;
   buildingId: string;
@@ -81,6 +89,12 @@ export interface Policy {
   endsOn: Day;
   /** Set once a newer policy takes over, so this one stops raising alerts. */
   renewedById: string | null;
+  /** Set when the office asked for the renewal. Warnings say so, and keep coming. */
+  renewalStartedOn: Day | null;
+  /** Set when the policy is no longer needed, which stops its warnings. */
+  closedOn: Day | null;
+  notes: string;
+  files: PolicyFile[];
 }
 
 export interface Reminder {

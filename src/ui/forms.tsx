@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { addRepair, approveRepair, deletePolicy, deleteReminder, hasHistory, saveBuilding, savePolicy, saveReminder, saveUnit, updateRepair } from '@/data/store';
-import type { Building, Data, Photo, Policy, Reminder, Repair, Unit } from '@/data/types';
-import { addMonths, today } from '@/lib/dates';
+import { addRepair, approveRepair, deleteReminder, hasHistory, saveBuilding, saveReminder, saveUnit, updateRepair } from '@/data/store';
+import type { Building, Data, Photo, Reminder, Repair, Unit } from '@/data/types';
+import { today } from '@/lib/dates';
 import { PhotoInput } from './Photos';
-import { byLabel, renewalDraft, workersOf } from '@/lib/logic';
+import { byLabel, workersOf } from '@/lib/logic';
 import { go } from '@/lib/route';
 import { DeleteButton, Dialog, Field, Form } from './bits';
 
@@ -154,51 +154,6 @@ export function UnitForm({ unit, onClose }: Close & { unit: Unit }) {
           <Field label="Lease ends" type="date" value={lease} onChange={setLease} />
         </div>
         <Field label="Notes" rows={3} value={notes} onChange={setNotes} />
-      </Form>
-    </Dialog>
-  );
-}
-
-const kinds = ['Property', 'Liability', 'Earthquake', 'Flood', 'Umbrella', 'Workers compensation'];
-
-/** Adds, edits or renews a policy. Renewing keeps the old one in the history. */
-export function PolicyForm({ buildingId, policy, renew, onClose }: Close & { buildingId: string; policy?: Policy; renew?: Policy }) {
-  const start = policy ?? (renew ? renewalDraft(renew) : null);
-  const [kind, setKind] = useState(start?.kind ?? 'Property');
-  const [company, setCompany] = useState(start?.company ?? '');
-  const [policyNumber, setPolicyNumber] = useState(start?.policyNumber ?? '');
-  const [contact, setContact] = useState(start?.contact ?? '');
-  const [premium, setPremium] = useState(start?.premium?.toString() ?? '');
-  const [limit, setLimit] = useState(start?.limit?.toString() ?? '');
-  const [deductible, setDeductible] = useState(start?.deductible?.toString() ?? '');
-  const [startsOn, setStartsOn] = useState(start?.startsOn ?? today());
-  const [endsOn, setEndsOn] = useState(start?.endsOn ?? addMonths(today(), 12));
-  return (
-    <Dialog title={renew ? `Renew ${renew.kind.toLowerCase()} insurance` : policy ? 'Edit policy' : 'Add a policy'} onClose={onClose}>
-      <Form submit={renew ? 'Save renewal' : policy ? 'Save changes' : 'Add policy'}
-        aside={policy && <DeleteButton what="policy" onDelete={() => { deletePolicy(policy.id); onClose(); }} />}
-        onSubmit={() => {
-          savePolicy({
-            id: policy?.id, buildingId, kind: kind.trim(), company: company.trim(), policyNumber: policyNumber.trim(), contact: contact.trim(),
-            premium: num(premium), limit: num(limit), deductible: num(deductible), startsOn, endsOn, renewedById: policy?.renewedById ?? null,
-          }, renew?.id);
-          onClose();
-        }}>
-        <div className="two">
-          <Field label="Type" required value={kind} onChange={setKind} suggestions={kinds} />
-          <Field label="Insurance company" required value={company} onChange={setCompany} autoFocus={!start} />
-          <Field label="Policy number" value={policyNumber} onChange={setPolicyNumber} />
-          <Field label="Agent" value={contact} onChange={setContact} hint="Name and phone." />
-        </div>
-        <div className="three">
-          <Field label="Starts" type="date" required value={startsOn} onChange={setStartsOn} />
-          <Field label="Ends" type="date" required min={startsOn} value={endsOn} onChange={setEndsOn} />
-          <Field label="Yearly cost" type="number" value={premium} onChange={setPremium} />
-        </div>
-        <div className="two">
-          <Field label="Pays up to" type="number" value={limit} onChange={setLimit} />
-          <Field label="Deductible" type="number" value={deductible} onChange={setDeductible} />
-        </div>
       </Form>
     </Dialog>
   );

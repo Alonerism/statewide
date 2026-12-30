@@ -1,7 +1,7 @@
-import type { Building, Data, Day, Policy, Reminder, Repair, Unit } from '@/data/types';
+import type { Building, Data, Day, Reminder, Repair, Unit } from '@/data/types';
+import { policyAlerts } from './insurance';
 import { addMonths, daysBetween, plural, relative, showDay, today } from './dates';
 
-export const POLICY_WARNING_DAYS = 60;
 export const REMINDER_WARNING_DAYS = 30;
 export const LEASE_WARNING_DAYS = 60;
 export const STALE_REPAIR_DAYS = 7;
@@ -24,35 +24,7 @@ export function unitName(data: Data, unitId: string | null): string {
 
 /** Everything the office should act on, most pressing first. */
 export function getAlerts(data: Data, now: Day = today()): Alert[] {
-  const alerts: Alert[] = [];
-
-  for (const p of data.policies) {
-    if (p.renewedById) continue;
-    const left = daysBetween(now, p.endsOn);
-    if (left > POLICY_WARNING_DAYS) continue;
-    alerts.push({
-      id: `policy-${p.id}`,
-      level: left < 0 ? 'late' : 'soon',
-      title: left < 0 ? `${p.kind} insurance has expired` : `Renew ${p.kind.toLowerCase()} insurance`,
-      detail: `${p.company}, ${left < 0 ? 'ended' : 'ends'} ${relative(p.endsOn, now)}`,
-      buildingId: p.buildingId,
-      href: `building-${p.buildingId}-insurance`,
-      rank: left,
-    });
-  }
-
-  for (const b of data.buildings) {
-    if (data.policies.some((p) => p.buildingId === b.id)) continue;
-    alerts.push({
-      id: `uninsured-${b.id}`,
-      level: 'soon',
-      title: 'No insurance on file',
-      detail: 'Add the policy to get renewal alerts',
-      buildingId: b.id,
-      href: `building-${b.id}-insurance`,
-      rank: 20,
-    });
-  }
+  const alerts: Alert[] = policyAlerts(data, now);
 
   for (const r of data.reminders) {
     if (r.closed) continue;
@@ -232,25 +204,12 @@ export function nextDue(r: Reminder, now: Day = today()): Day | null {
   return addMonths(r.dueOn, r.everyMonths * n);
 }
 
-/** A new policy that picks up where the old one ends, for the same length of time. */
-export function renewalDraft(p: Policy): Omit<Policy, 'id'> {
-  return {
-    ...p,
-    startsOn: p.endsOn,
-    endsOn: addMonths(p.endsOn, Math.max(1, Math.round(daysBetween(p.startsOn, p.endsOn) / 30.44))),
-    renewedById: null,
-  };
-}
-
 export interface Hit {
   id: string;
   title: string;
   detail: string;
   href: string;
 }
-
-/** The policy that this one replaced, if any. */
-export const previousPolicy = (data: Data, p: Policy) => data.policies.find((x) => x.renewedById === p.id);
 
 export function search(data: Data, text: string): Hit[] {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);

@@ -1,19 +1,18 @@
 import { useState } from 'react';
 import { Pencil, Plus } from 'lucide-react';
 import { finishReminder } from '@/data/store';
-import type { Building, Data, Policy, Reminder } from '@/data/types';
+import type { Building, Data, Reminder } from '@/data/types';
 import { daysBetween, money, plural, relative, showDay, today, yearOf } from '@/lib/dates';
-import { getAlerts, getHistory, previousPolicy, REMINDER_WARNING_DAYS } from '@/lib/logic';
+import { getAlerts, getHistory, REMINDER_WARNING_DAYS } from '@/lib/logic';
 import { AlertList, Back } from '@/ui/bits';
+import { BuildingInsurance } from '@/ui/BuildingInsurance';
 import { Facade, Sky } from '@/ui/Facade';
-import { BuildingForm, PolicyForm, ReminderForm } from '@/ui/forms';
+import { BuildingForm, ReminderForm } from '@/ui/forms';
 import { KindIcon } from '@/ui/kind';
 import { History } from '@/ui/History';
-import { PolicyRow } from '@/ui/PolicyRow';
 
 type Open =
   | { what: 'building' }
-  | { what: 'policy'; policy?: Policy; renew?: Policy }
   | { what: 'reminder'; reminder?: Reminder }
   | null;
 
@@ -24,7 +23,6 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
   const alerts = getAlerts(data).filter((a) => a.buildingId === b.id);
   const units = data.units.filter((u) => u.buildingId === b.id);
   const spent = getHistory(data, b.id).filter((i) => i.kind === 'repair' && yearOf(i.on) === yearOf(today())).reduce((s, i) => s + (i.cost ?? 0), 0);
-  const policies = data.policies.filter((p) => p.buildingId === b.id && !p.renewedById).sort((x, y) => x.endsOn.localeCompare(y.endsOn));
   const reminders = data.reminders.filter((r) => r.buildingId === b.id && !r.closed).sort((x, y) => x.dueOn.localeCompare(y.dueOn));
 
   return (
@@ -61,17 +59,7 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
           </>
         ) : (
           <>
-            <div className="title">
-              <h2>Insurance</h2>
-              <button onClick={() => setOpen({ what: 'policy' })}><Plus /> Add policy</button>
-            </div>
-            {policies.length ? (
-              <ul className="rows">
-                {policies.map((p) => (
-                  <PolicyRow key={p.id} policy={p} before={previousPolicy(data, p)} onRenew={() => setOpen({ what: 'policy', renew: p })} onEdit={() => setOpen({ what: 'policy', policy: p })} />
-                ))}
-              </ul>
-            ) : <p className="empty">No policy on file. Add one and StateWide will warn you 60 days before it ends.</p>}
+            <BuildingInsurance data={data} building={b} />
 
             <div className="title">
               <h2>Dates to remember</h2>
@@ -105,7 +93,6 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
       </div>
 
       {open?.what === 'building' && <BuildingForm data={data} building={b} onClose={close} />}
-      {open?.what === 'policy' && <PolicyForm buildingId={b.id} policy={open.policy} renew={open.renew} onClose={close} />}
       {open?.what === 'reminder' && <ReminderForm buildingId={b.id} reminder={open.reminder} onClose={close} />}
     </main>
   );

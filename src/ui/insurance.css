@@ -1,0 +1,27 @@
+/* Only what the shared styles lack. Colours come from the shared variables. */
+.rows > li > .policy-panel { display: block; min-height: 0; padding: 0; }
+.rows > li > .policy-panel[hidden] { display: none; }
+.more svg { transition: transform 0.15s; }
+.more[aria-expanded='true'] svg { transform: rotate(180deg); }
+.policy-details { display: grid; gap: 16px; padding: 4px 8px 22px 64px; }
+.policy-details dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
+.policy-details p { max-width: 65ch; }
+.policy-details .check { font-weight: 600; }
+.policy-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.policy-details table .quiet { min-height: 40px; }
+.docs { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; padding: 0; }
+.docs li { display: flex; align-items: center; }
+.doc { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; color: var(--blue-dark); overflow-wrap: anywhere; }
+.changes { margin-top: 0; }
+.changes ul { padding-left: 20px; margin-top: 4px; }
+.closed-policies { margin-top: 8px; }
+.closed-policies summary { min-height: 44px; padding-block: 10px; color: var(--soft); font-weight: 600; cursor: pointer; }
+@media (max-width: 640px) {
+  .rows > li > .policy { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; gap: 2px 14px; }
+  .policy .kind { grid-row: 1 / span 2; align-self: start; margin-top: 4px; }
+  .policy .more { grid-column: 3; grid-row: 1; justify-self: end; }
+  .policy .when { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; text-align: left; }
+  .rows .policy .acts { grid-column: 3; grid-row: 2; flex-basis: auto; padding: 0; }
+  .policy-details { padding-left: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .more svg { transition: none; } }
