@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createApp } from './app';
 import { connect, migrate } from './db';
 import { folderStore } from './files';
+import { expireImports } from './imports';
 import { settings } from './settings';
 
 const s = settings();
@@ -29,6 +30,11 @@ app.use(serveStatic({ root: site }));
 app.get('/', serveStatic({ root: site, path: 'index.html' }));
 
 const server = serve({ fetch: app.fetch, port: s.port, hostname: s.host }, () => console.log(`StateWide is running at ${s.publicUrl} (port ${s.port})`));
+
+// Also when nobody opens the list, so tenant details never stay longer than promised.
+const tidy = () => void expireImports(db).catch((e) => console.error('Could not wipe old files:', e.message));
+tidy();
+setInterval(tidy, 6 * 3_600_000).unref();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.once(signal, () => {

@@ -50,8 +50,25 @@ The server checks this on every request, in `app.ts` and `data.ts`. The screens 
 - **Deleting:** repairs, policies and apartments are hidden, not erased.
 - **Files:** Postgres holds only a file's name and details. The file is in `FILES_DIR`, and only opens through the app for
   people who may see it. `files.ts` has the few calls that another kind of storage would need to offer.
-- **Yardi:** buildings and apartments have a `yardi_code`, so that a later import can be run again without making copies.
+- **Yardi codes:** `yardi_code` on buildings and apartments keeps the match, even after the office renames one.
 - **One process:** failed sign-ins are counted in memory. Running several copies at once would need that moved to Postgres.
+
+## Files from Yardi
+
+The office adds a rent roll or unit list as `.xlsx` or `.csv`. The first time a kind of report comes in, someone checks which
+column holds what. After that, files with the same headings go straight to a list of new, changed and missing apartments. Only
+the changes that the office ticks are saved. Nothing is deleted, and repairs, photos, notes and insurance are never touched.
+
+A file holds tenant details, so its content is wiped once the office decides, or after 30 days. Until then it is in the
+database, and so in the database backups.
+
+An office computer can send files by itself with a key from the office's screen. The key can't read anything. Sending the same
+file again does nothing.
+
+```sh
+curl --fail -X POST "$PUBLIC_URL/api/incoming?name=rentroll.csv" -H 'x-statewide: 1' \
+  -H "Authorization: Bearer $KEY" --data-binary @rentroll.csv
+```
 
 ## Back up and restore
 

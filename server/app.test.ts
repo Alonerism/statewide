@@ -5,7 +5,7 @@ import path from 'node:path';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sampleData } from '../src/data/sample';
-import type { Data, Policy, Repair, User } from '../src/data/types';
+import type { Data, ImportReview, Policy, Repair, User } from '../src/data/types';
 import { createApp } from './app';
 import { createPasswordLink } from './auth';
 import { connect, migrate, type Db } from './db';
@@ -301,6 +301,76 @@ describe.skipIf(!base)('server', () => {
       expect(await nora.status('GET', '/data')).toBe(401);
       expect(await nora.status('POST', '/session', { email: 'nora@example.com', password: 'long enough now' })).toBe(401);
       expect(await office.status('PUT', '/users/o1', { ...person, email: 'olive@example.com', role: 'office', active: false })).toBe(400);
+    });
+  });
+  describe('files from Yardi', () => {
+    const file = (rows: string) => new TextEncoder().encode(`Prop Code,Name,Unit,Resident,Rent\n${rows}`);
+    const add = async (rows: string) => ((await (await office.ask('POST', '/imports?name=roll.csv', file(rows))).json()) as { id: string }).id;
+    const open = async (id: string) => (await (await office.ask('GET', `/imports/${id}`)).json()) as ImportReview;
+    const unit = async (id: string) => (await office.data()).data.units.find((u) => u.id === id);
+    let id = '';
+
+    it('asks for the columns the first time only', async () => {
+      id = await add('673,Pico,101,Somebody New,2000\n673,Pico,999,Extra,1\n700,Brand New,1,A,900\n');
+      const first = await open(id);
+      expect(first).toMatchObject({ confirmed: false, changes: [], columns: { property: 0, unit: 2, tenant: 3, rent: 4 } });
+      expect(await office.status('POST', `/imports/${id}/approve`, { changes: [] })).toBe(400);
+      expect(await office.status('PUT', `/imports/${id}/columns`, { headingRow: 0, columns: {}, property: '' })).toBe(400);
+      const res = await office.ask('PUT', `/imports/${id}/columns`, { headingRow: 0, columns: { ...first.columns, building: 1 }, property: '' });
+      const now = (await res.json()) as ImportReview;
+      expect(now.confirmed).toBe(true);
+      expect(now.changes.filter((c) => c.kind !== 'missing').map((c) => [c.kind, c.buildingName, c.label])).toEqual([['changed', 'Pico Terrace', '101'], ['unit', 'Pico Terrace', '999'], ['building', 'Brand New', '']]);
+      expect(now.changes.filter((c) => c.kind === 'missing')).toHaveLength(14);
+    });
+    it('saves only what was ticked, touches nothing else, and wipes the file', async () => {
+      const before = (await office.data()).data;
+      const { changes } = await open(id);
+      const pick = changes.filter((c) => c.kind === 'changed' || c.kind === 'building').map((c) => c.id);
+      expect(await office.status('POST', `/imports/${id}/approve`, { changes: [changes.find((c) => c.kind === 'missing')!.id] })).toBe(409);
+      expect(await (await office.ask('POST', `/imports/${id}/approve`, { changes: pick })).json()).toEqual({ saved: 2 });
+      const { data } = await office.data();
+      expect(await unit('b4-101')).toMatchObject({ tenant: 'Somebody New', rent: 2000, phone: '' });
+      expect(data.units.some((u) => u.label === '999')).toBe(false);
+      expect(data.buildings.find((b) => b.name === 'Brand New')?.code).toBe('700');
+      expect([data.repairs, data.policies, data.reminders]).toEqual([before.repairs, before.policies, before.reminders]);
+      expect(data.units.length).toBe(before.units.length + 1);
+      expect((await db.query('select content from imports where id = $1', [id])).rows).toEqual([{ content: null }]);
+      expect(await office.status('GET', `/imports/${id}`)).toBe(409);
+    });
+    it('does not save over something the office changed in the meantime', async () => {
+      const next = await add('673,Pico,102,Another,2100\n');
+      const seen = (await open(next)).changes.filter((c) => c.kind === 'changed').map((c) => c.id);
+      await office.ask('PUT', '/units/b4-102', { tenant: 'Typed by hand', phone: '', notes: '', rent: 1, leaseEndsOn: null });
+      expect(await office.status('POST', `/imports/${next}/approve`, { changes: seen })).toBe(409);
+      expect((await unit('b4-102'))?.tenant).toBe('Typed by hand');
+      expect(await office.status('DELETE', `/imports/${next}`)).toBe(200);
+      expect((await db.query('select content from imports where id = $1', [next])).rows).toEqual([{ content: null }]);
+    });
+    it('gives an office computer a key that sends files and opens nothing', async () => {
+      const { secret } = (await (await office.ask('POST', '/send-keys', { name: 'Front desk' })).json()) as { secret: string };
+      const post = (key: string, content: Uint8Array) => nobody.ask('POST', '/incoming?name=night.csv', content, { 'x-statewide': '1', authorization: `Bearer ${key}` });
+      const roll = file('673,Pico,103,Night Tenant,2200\n');
+      expect(await (await post(secret, roll)).json()).toEqual({ ok: true, new: true });
+      expect(await (await post(secret, roll)).json()).toEqual({ ok: true, new: false });
+      expect((await post('wrong', roll)).status).toBe(401);
+      expect((await post(secret, PDF)).status).toBe(400);
+      for (const url of ['/data', '/imports', '/send-keys'])
+        expect((await nobody.ask('GET', url, undefined, { authorization: `Bearer ${secret}` })).status).toBe(401);
+      const list = (await (await office.ask('GET', '/imports')).json()) as { id: string; sentBy: string; status: string }[];
+      expect(list[0]).toMatchObject({ sentBy: 'Front desk', status: 'waiting' });
+      expect((await unit('b4-103'))?.tenant).not.toBe('Night Tenant');
+      const [k] = (await (await office.ask('GET', '/send-keys')).json()) as { id: string }[];
+      expect(JSON.stringify(k)).not.toContain(secret);
+      expect(await office.status('DELETE', `/send-keys/${k.id}`)).toBe(200);
+      expect((await post(secret, file('673,Pico,103,X,1\n'))).status).toBe(401);
+      await db.query("update imports set received_at = now() - interval '31 days' where status = 'waiting'");
+      await office.ask('GET', '/imports');
+      expect((await db.query("select 1 from imports where content is not null")).rowCount).toBe(0);
+    });
+    it('is closed to managers', async () => {
+      expect(await ramon.status('GET', '/imports')).toBe(403);
+      expect(await ramon.status('POST', '/imports?name=x.csv', file('1,1,1,1,1'))).toBe(403);
+      expect(await ramon.status('POST', '/send-keys', { name: 'x' })).toBe(403);
     });
   });
 });

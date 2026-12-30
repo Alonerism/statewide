@@ -3,7 +3,7 @@ import { nextDue } from '@/lib/logic';
 import { today } from '@/lib/dates';
 import { sampleData } from './sample';
 import { LIVE, startSync, toBlob, type Saved, type Session } from './sync';
-import type { Building, Data, Day, Note, Photo, Policy, Reminder, Repair, Unit, User } from './types';
+import type { Building, Data, Day, ImportColumns, Note, Photo, Policy, Reminder, Repair, Unit, User } from './types';
 
 /**
  * Everything the screens read and change. Changes show at once. In the production build they are also
@@ -282,6 +282,22 @@ export async function saveUser(draft: Draft<User>): Promise<string> {
 }
 /** Office only. A link for choosing a password, to pass on by text or email. It works once, for 7 days. */
 export const createPasswordLink = async (userId: string) => live().createPasswordLink(userId);
+
+// Files from Yardi. Office only, and not in the sample. These also throw an Error whose message can be shown as it is.
+export const listImports = async () => live().imports.list();
+/** Takes an .xlsx or .csv file and gives the id to open it with. */
+export const addImport = async (file: File) => live().imports.add(file);
+export const openImport = async (id: string) => live().imports.open(id);
+/** Remembered for every later file with the same headings. `property` is only for a file without a property column. */
+export const setImportColumns = async (id: string, choice: { headingRow: number; columns: ImportColumns; property: string }) => live().imports.setColumns(id, choice);
+/** Saves the changes with these ids and wipes the file. Gives the number saved. */
+export const approveImport = async (id: string, changes: string[]) => live().imports.approve(id, changes);
+/** Saves nothing and wipes the file. */
+export const dismissImport = async (id: string) => live().imports.dismiss(id);
+export const listSendKeys = async () => live().imports.keys();
+/** Gives the secret for the office computer. It can't be shown again. */
+export const addSendKey = async (name: string) => live().imports.addKey(name);
+export const revokeSendKey = async (id: string) => live().imports.revokeKey(id);
 
 /** 'office' or a manager's id. In the sample a menu picks it. Otherwise the sign-in decides. */
 export type Viewer = 'office' | string;

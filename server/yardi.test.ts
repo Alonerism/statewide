@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import writeWorkbook from 'write-excel-file/node';
+import { compare, guess, readTable, readUnits, type KnownBuilding } from './yardi';
+
+const csv = (text: string) => new TextEncoder().encode(text);
+const read = async (text: string, property = '') => {
+  const table = await readTable(csv(text));
+  const { headingRow, columns } = guess(table);
+  return readUnits(table, headingRow, columns, property);
+};
+
+// Made up. Nobody has seen a real file from this Yardi yet.
+const ROLL = `Rent Roll,,,,,\r
+As of 12/31/2026,,,,,\r
+Property,Property Name,Unit,Resident,Actual Rent,Lease Expiration\r
+670,Alder Court,1A,"Whitfield, Dana","$1,700.00",6/30/2027\r
+,,1B,VACANT,,\r
+,,2B,"Cho ""Mina""",1890,02/31/2027\r
+Total 670,,3 units,,3590,\r
+\r
+Property,Property Name,Unit,Resident,Actual Rent,Lease Expiration\r
+690,New Place,01,Ann Lee,1500,1/1/28\r
+690,New Place,01,Bo Lee,,\r
+Grand Total,,,,5090,\r
+`;
+
+describe('reading a Yardi file', () => {
+  it('finds the headings under a title and passes over totals, blanks and repeated headings', async () => {
+    const { buildings, warnings } = await read(ROLL);
+    expect(buildings).toEqual([
+      { code: '670', name: 'Alder Court', address: '', units: [
+        { code: '1A', tenant: 'Whitfield, Dana', rent: 1700, leaseEndsOn: '2027-06-30' }, { code: '1B', tenant: '' }, { code: '2B', tenant: 'Cho "Mina"', rent: 1890 },
+      ] },
+      { code: '690', name: 'New Place', address: '', units: [{ code: '01', tenant: 'Ann Lee', rent: 1500, leaseEndsOn: '2028-01-01' }] },
+    ]);
+    expect(warnings).toEqual(['670, apartment 2B: could not read the date “02/31/2027”.', '690, apartment 01 is there more than once. Used Ann Lee, not Bo Lee.']);
+  });
+  it('reads Excel numbers and dates the same way', async () => {
+    const cell = (value: string | number | Date) => value instanceof Date ? { value, type: Date, format: 'mm/dd/yyyy' } : { value };
+    const file = await writeWorkbook([
+      ['Prop Code', 'Unit', 'Tenant', 'Rent', 'Lease To'].map(cell), [670, 101, 'Dana', 1700.5, new Date(Date.UTC(2027, 5, 30))].map(cell),
+    ] as never).toBuffer();
+    const table = await readTable(new Uint8Array(file));
+    const { headingRow, columns } = guess(table);
+    expect(readUnits(table, headingRow, columns, '').buildings[0].units).toEqual([{ code: '101', tenant: 'Dana', rent: 1700.5, leaseEndsOn: '2027-06-30' }]);
+  });
+  it('takes one code for a whole file, tabs, and older Windows letters', async () => {
+    expect((await read('Unit\tTenant\n1A\tDana', '670')).buildings[0]).toMatchObject({ code: '670', units: [{ code: '1A', tenant: 'Dana' }] });
+    expect((await readTable(Uint8Array.from([...csv('Unit,Tenant\n1A,Jos'), 0xe9])))[1][1]).toBe('José');
+  });
+  it('says what to do with a file it can not read', async () => {
+    await expect(readTable(Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0]))).rejects.toThrow('save it as .xlsx');
+    await expect(readTable(csv('<html><table></table></html>'))).rejects.toThrow('not an Excel or CSV');
+    await expect(readTable(csv('PK\x03\x04 broken'))).rejects.toThrow('can not be opened');
+    await expect(readTable(csv(''))).rejects.toThrow('no rows');
+  });
+});
+
+describe('comparing', () => {
+  const unit = (label: string, more = {}) => ({ id: `u${label}`, label, yardi_code: null, tenant: 'Old', phone: '555', rent: 1000, lease_ends_on: '2027-01-01', ...more });
+  const known = (units: KnownBuilding['units'], more = {}): KnownBuilding[] => [{ id: 'b', code: '0670', yardi_code: null, name: 'Alder', address: 'x', units, ...more }];
+  const file = (...units: object[]) => [{ code: '670', name: '', address: '', units: units as never }];
+  it('matches by code, whatever the zeros and signs, and remembers the match', () => {
+    const r = compare(file({ code: '101', tenant: 'Old' }), known([unit('#0101')]));
+    expect([r.changes, r.same]).toEqual([[], 1]);
+    expect(r.links).toEqual([{ table: 'buildings', id: 'b', code: '670' }, { table: 'units', id: 'u#0101', code: '101' }]);
+  });
+  it('keeps matching after the office renames an apartment', () => {
+    expect(compare(file({ code: '101' }), known([unit('Penthouse', { yardi_code: '101' })])).same).toBe(1);
+  });
+  it('drops the old phone and lease when someone new moves in, but reads other blanks as not told', () => {
+    const fields = (u: object) => compare(file({ code: '1', ...u }), known([unit('1')])).changes[0]?.shown.fields.map((f) => [f.field, f.to]);
+    expect(fields({ tenant: 'New' })).toEqual([['tenant', 'New'], ['phone', ''], ['leaseEndsOn', '']]);
+    expect(fields({ tenant: '' })).toEqual([['tenant', ''], ['phone', ''], ['leaseEndsOn', '']]);
+    expect(fields({ rent: 1100 })).toEqual([['rent', '1100']]);
+    expect(fields({})).toBeUndefined();
+  });
+  it('lists what the file has not got, with nothing to approve', () => {
+    const r = compare(file({ code: '1' }), known([unit('1'), unit('2')]));
+    expect(r.changes.map((c) => [c.shown.kind, c.shown.label, c.step])).toEqual([['missing', '2', null]]);
+  });
+});
