@@ -199,7 +199,6 @@ function Request({ data, repair: r, sent }: { data: Data; repair: Repair; sent: 
   const [note, setNote] = useKept(keys[2], '');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const { saving } = useSession();
   const [finishing, setFinishing] = useState(workDone !== '' || photos.length > 0);
   const open = r.status === 'new' || r.status === 'scheduled';
   return (
@@ -212,7 +211,6 @@ function Request({ data, repair: r, sent }: { data: Data; repair: Repair; sent: 
       {r.details && <p className="report">{r.details}</p>}
       <Photos photos={r.photos} />
       {r.worker && r.status !== 'done' && <p className="report">Worker: {r.worker}</p>}
-      {r.status === 'review' && saving && <p className="note" role="status">Sending to the office. Keep this page open until it is done.</p>}
       {!open && r.workDone && <div className="card"><b>What was done</b><p>{r.workDone}</p></div>}
 
       {open && !finishing && <button className="big" onClick={() => setFinishing(true)}><Check /> The work is finished</button>}
@@ -247,7 +245,7 @@ function Request({ data, repair: r, sent }: { data: Data; repair: Repair; sent: 
           <Form submit="Add note" onSubmit={() => { if (note.trim()) addNote(r.id, note.trim()); setNote(''); }}>
             <Field label="Tell the office something new" required value={note} onChange={setNote} />
           </Form>
-          <PhotoInput photos={[]} onChange={(p) => void addPhotos(r.id, p).then((ok) => ok && toast('Photos sent to the office'))} />
+          <PhotoInput photos={[]} onChange={async (p) => { if (await addPhotos(r.id, p)) toast('Photos sent to the office'); }} />
         </>
       )}
     </main>

@@ -171,7 +171,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
           <>
             <h2>Fixed {showDay(r.doneOn!)}</h2>
             {r.workDone && <p>{r.workDone}</p>}
-            <p className="facts">{[r.worker && `By ${r.worker}`, r.cost !== null && money(r.cost), r.approvedBy && `OK by ${r.approvedBy}`, `${plural(Math.max(0, daysBetween(r.reportedOn, r.doneOn!)), 'day')} after it was sent in`].filter(Boolean).join(', ')}</p>
+            <p className="facts">{[r.worker && `By ${r.worker}`, r.cost !== null && money(r.cost), r.approvedBy && `OK by ${r.approvedBy}`, r.doneOn! > r.reportedOn ? `${plural(daysBetween(r.reportedOn, r.doneOn!), 'day')} after it was sent in` : 'the same day'].filter(Boolean).join(', ')}</p>
             <div className="acts">
               <button onClick={() => setOpen('finish')}>{r.cost === null ? 'Add the cost' : 'Edit'}</button>
               <button className="quiet" onClick={() => updateRepair(r.id, { status: 'new', doneOn: null, scheduledOn: null })}>Reopen</button>
@@ -186,7 +186,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
       <Photos photos={r.photos} />
       {r.status !== 'done' && (
         <>
-          <PhotoInput photos={[]} onChange={(p) => void addPhotos(r.id, p)} />
+          <PhotoInput photos={[]} onChange={(p) => addPhotos(r.id, p)} />
           <label className="check"><input type="checkbox" checked={r.urgent} onChange={(e) => updateRepair(r.id, { urgent: e.target.checked })} /> This is urgent</label>
         </>
       )}

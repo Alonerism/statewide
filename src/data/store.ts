@@ -2,15 +2,20 @@ import { useSyncExternalStore } from 'react';
 import { nextDue } from '@/lib/logic';
 import { today } from '@/lib/dates';
 import { sampleData } from './sample';
-import type { Building, Data, Day, Photo, Policy, Reminder, Repair, Unit } from './types';
+import { LIVE, startSync, toBlob, type Saved, type Session } from './sync';
+import type { Building, Data, Day, Note, Photo, Policy, Reminder, Repair, Unit, User } from './types';
 
 /**
- * Holds the data in this browser for now. Screens only use the functions below,
- * so a shared database can replace this file without touching them.
+ * Everything the screens read and change. Changes show at once. In the production build they are also
+ * saved on the server (see sync.ts). Otherwise this holds made-up data in the browser.
  */
-const KEY = 'statewide-sample-v4';
+export { LIVE, type Session } from './sync';
+
+const KEY = 'statewide-sample-v5';
+const nothing: Data = { managers: [], buildings: [], units: [], repairs: [], policies: [], reminders: [] };
 
 function load(): Data {
+  if (LIVE) return nothing;
   try {
     const saved = localStorage.getItem(KEY);
     if (saved) return JSON.parse(saved) as Data;
@@ -22,9 +27,14 @@ function load(): Data {
 
 let data = load();
 const listeners = new Set<() => void>();
+const tell = () => listeners.forEach((l) => l());
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
 
-/** False only in browsers that block storage. Changes then last until the page closes. */
-const canStore = (() => {
+/** False only in browsers that block storage. The sample's changes then last until the page closes. */
+const canStore = !LIVE && (() => {
   try {
     localStorage.setItem(`${KEY}-test`, '1');
     localStorage.removeItem(`${KEY}-test`);
@@ -36,7 +46,7 @@ const canStore = (() => {
 
 let saveProblem = '';
 
-/** Changes nothing on screen when saving fails, so the screen never shows more than what is stored. */
+/** In the sample, changes nothing on screen when saving fails, so the screen never shows more than what is stored. */
 function set(next: Data): boolean {
   try {
     if (canStore) localStorage.setItem(KEY, JSON.stringify(next));
@@ -45,31 +55,39 @@ function set(next: Data): boolean {
   } catch {
     saveProblem = 'Not saved. The sample ran out of space in this browser. Press Start over at the top to clear it.';
   }
-  listeners.forEach((l) => l());
+  tell();
   return saveProblem === '';
 }
 
-export function useSaveProblem(): string {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => saveProblem,
-  );
+const upsertAll = <T extends { id: string }>(list: T[], items: T[] = []) => items.reduce(upsert, list);
+
+/** Puts in the records as the server saved them, such as a repair with its real number. */
+function merge(saved: Saved[]) {
+  for (const s of saved) {
+    const whole = new Set(s.buildings?.map((b) => b.id));
+    data = {
+      ...data,
+      buildings: upsertAll(data.buildings, s.buildings),
+      units: upsertAll(data.units.filter((u) => !whole.has(u.buildingId)), s.units),
+      repairs: upsertAll(data.repairs, s.repairs),
+      policies: upsertAll(data.policies, s.policies),
+      reminders: upsertAll(data.reminders, s.reminders),
+    };
+  }
+  tell();
 }
 
-export function useData(): Data {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => data,
-  );
-}
+const sync = LIVE ? startSync(set, merge, tell) : null;
+const send: NonNullable<typeof sync>['send'] = (...requests) => sync?.send(...requests);
+const deliver: NonNullable<typeof sync>['deliver'] = async (request) => (sync ? sync.deliver(request) : true);
 
-const newId = () => Math.random().toString(36).slice(2, 10);
+/** Shown when the browser has no room for the sample. With the server, `useSession().error` covers it. */
+export const useSaveProblem = (): string => useSyncExternalStore(subscribe, () => saveProblem);
+
+export const useData = (): Data => useSyncExternalStore(subscribe, () => data);
+
+// Hyphens would confuse the addresses in lib/route.ts, so ids have none.
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 type Draft<T> = Omit<T, 'id'> & { id?: string };
 
@@ -78,12 +96,15 @@ function upsert<T extends { id: string }>(list: T[], item: T): T[] {
 }
 
 export function resetSample() {
-  set(sampleData());
+  if (!LIVE) set(sampleData());
 }
+
+// Buildings and apartments
 
 /** Saves a building and matches its apartments to the given labels. Apartments that stay keep their history. */
 export function saveBuilding(draft: Draft<Building>, labels: string[]): string {
-  const id = draft.id ?? newId();
+  const building = { ...draft, id: draft.id ?? newId() };
+  const { id, ...body } = building;
   const wanted = [...new Set(labels)];
   const existing = data.units.filter((u) => u.buildingId === id);
   const added: Unit[] = wanted
@@ -92,9 +113,11 @@ export function saveBuilding(draft: Draft<Building>, labels: string[]): string {
   const removed = new Set(existing.filter((u) => !wanted.includes(u.label) && !hasHistory(u.id)).map((u) => u.id));
   set({
     ...data,
-    buildings: upsert(data.buildings, { ...draft, id }),
+    buildings: upsert(data.buildings, building),
     units: [...data.units.filter((u) => !removed.has(u.id)), ...added],
   });
+  const units = [...existing.filter((u) => wanted.includes(u.label)), ...added].map((u) => ({ id: u.id, label: u.label }));
+  send({ method: 'PUT', path: `/buildings/${id}`, body: { ...body, units } });
   return id;
 }
 
@@ -102,61 +125,113 @@ export const hasHistory = (unitId: string) => data.repairs.some((r) => r.unitId 
 
 export function saveUnit(unit: Unit) {
   set({ ...data, units: upsert(data.units, unit) });
+  send({ method: 'PUT', path: `/units/${unit.id}`, body: unit });
 }
 
-/** Gives the new id once the repair is stored, or null when it was not. */
-export async function addRepair(draft: Omit<Repair, 'id' | 'number' | 'notes' | 'sentBack'>): Promise<string | null> {
+// Repairs
+
+const byMe = () => sync?.session().me?.name ?? data.managers.find((m) => m.id === viewer)?.name ?? 'Office';
+
+function change(id: string, next: (r: Repair) => Partial<Repair>): boolean {
+  return set({ ...data, repairs: data.repairs.map((r) => (r.id === id ? { ...r, ...next(r) } : r)) });
+}
+
+/** Fresh ids, so two phones can't pick the same one. */
+const own = (photos: Photo[]) => photos.map((p) => ({ ...p, id: newId() }));
+
+const upload = (repairId: string, photos: Photo[]) =>
+  LIVE
+    ? photos.map((p) => ({ method: 'PUT' as const, path: `/repairs/${repairId}/photos/${p.id}?on=${p.on}&after=${p.after ? 1 : 0}`, body: toBlob(p.url) }))
+    : [];
+
+/**
+ * Gives the new repair's id once it is really saved, or null when it was not. Until then the caller must keep what was
+ * typed. With the server, nothing shows as sent before the server has it.
+ */
+export async function addRepair(draft: Omit<Repair, 'id' | 'number' | 'notes' | 'approvedBy' | 'sentBack'>): Promise<string | null> {
   const id = newId();
   const number = Math.max(1000, ...data.repairs.map((r) => r.number)) + 1;
-  return set({ ...data, repairs: [...data.repairs, { ...draft, id, number, notes: [], sentBack: '' }] }) ? id : null;
+  const photos = own(draft.photos);
+  if (!LIVE && !set({ ...data, repairs: [...data.repairs, { ...draft, photos, id, number, notes: [], sentBack: '', approvedBy: draft.status === 'done' ? byMe() : '' }] })) return null;
+  const saved = deliver({ method: 'POST', path: '/repairs', body: { ...draft, photos: undefined, id } });
+  // A refused photo shows as an error. It does not undo the report, or people would send that twice.
+  await Promise.all(upload(id, photos).map(deliver));
+  return (await saved) ? id : null;
 }
 
-export function updateRepair(id: string, change: Partial<Repair>): boolean {
-  return set({ ...data, repairs: data.repairs.map((r) => (r.id === id ? { ...r, ...change } : r)) });
+export type RepairChange = Partial<Pick<Repair, 'title' | 'details' | 'urgent' | 'status' | 'worker' | 'scheduledOn' | 'doneOn' | 'workDone' | 'cost' | 'sentBack'>>;
+
+/** False when the sample had no room for it. */
+export function updateRepair(id: string, c: RepairChange): boolean {
+  const shown = change(id, (r) => ({ ...c, ...((c.status ?? r.status) === 'done' ? { approvedBy: r.approvedBy || byMe(), sentBack: '' } : { approvedBy: '' }) }));
+  send({ method: 'PATCH', path: `/repairs/${id}`, body: c });
+  return shown;
 }
 
 export function addNote(id: string, text: string) {
-  const r = data.repairs.find((x) => x.id === id);
-  if (r) updateRepair(id, { notes: [...r.notes, { id: newId(), on: today(), text }] });
+  const note: Note = { id: newId(), on: today(), text, by: byMe() };
+  change(id, (r) => ({ notes: [...r.notes, note] }));
+  send({ method: 'PUT', path: `/repairs/${id}/notes/${note.id}`, body: { on: note.on, text } });
 }
 
-/** True once the photos are stored. */
-export async function addPhotos(id: string, photos: Photo[]): Promise<boolean> {
-  const r = data.repairs.find((x) => x.id === id);
-  return r !== undefined && updateRepair(id, { photos: [...r.photos, ...photos] });
+/** True once every photo is really saved. */
+export async function addPhotos(id: string, added: Photo[]): Promise<boolean> {
+  const photos = own(added);
+  if (!LIVE && !change(id, (r) => ({ photos: [...r.photos, ...photos] }))) return false;
+  return (await Promise.all(upload(id, photos).map(deliver))).every(Boolean);
 }
 
-/** The work is finished. The repair stays open until the office approves it. True once it is stored. */
-export async function sendForReview(id: string, workDone: string, photos: Photo[]): Promise<boolean> {
-  const r = data.repairs.find((x) => x.id === id);
-  return r !== undefined && updateRepair(id, { status: 'review', workDone, sentBack: '', photos: [...r.photos, ...photos] });
+/** The work is finished. The repair stays open until the office approves it. True once this is really saved. */
+export async function sendForReview(id: string, workDone: string, added: Photo[]): Promise<boolean> {
+  const photos = own(added);
+  if (!LIVE && !change(id, (r) => ({ status: 'review', workDone, sentBack: '', photos: [...r.photos, ...photos] }))) return false;
+  // The photos go first, so the office never checks a repair whose pictures are still on their way.
+  const uploads = upload(id, photos).map(deliver);
+  const sent = deliver({ method: 'POST', path: `/repairs/${id}/review`, body: { workDone } });
+  await Promise.all(uploads);
+  return sent;
 }
 
 export function approveRepair(id: string, cost: number | null) {
-  updateRepair(id, { status: 'done', doneOn: today(), cost, sentBack: '' });
+  updateRepair(id, { status: 'done', doneOn: today(), cost });
 }
 
-/** Rejects finished work. It needs a new visit, so the old date goes. */
+/** Back to the manager with the reason. The visit has to be planned again. */
 export function sendBack(id: string, reason: string) {
-  const r = data.repairs.find((x) => x.id === id);
-  if (!r) return;
-  updateRepair(id, {
-    status: 'new',
-    scheduledOn: null,
-    sentBack: reason,
-    notes: [...r.notes, { id: newId(), on: today(), text: `Sent back by the office: ${reason}` }],
-  });
+  const note: Note = { id: newId(), on: today(), text: `Sent back by the office: ${reason}`, by: byMe() };
+  change(id, (r) => ({ status: 'new', scheduledOn: null, sentBack: reason, notes: [...r.notes, note] }));
+  send({ method: 'PUT', path: `/repairs/${id}/notes/${note.id}`, body: { on: note.on, text: note.text } }, { method: 'POST', path: `/repairs/${id}/send-back`, body: { reason } });
 }
 
 export function deleteRepair(id: string) {
   set({ ...data, repairs: data.repairs.filter((r) => r.id !== id) });
+  send({ method: 'DELETE', path: `/repairs/${id}` });
 }
 
+// Insurance and dates
+
+type PolicyExtras = 'renewalStartedOn' | 'closedOn' | 'notes' | 'files';
+/** The extras can be left out. They then stay as they were. */
+export type PolicyDraft = Omit<Draft<Policy>, PolicyExtras> & Partial<Pick<Policy, PolicyExtras>>;
+
 /** Pass renews when this policy replaces an older one, which then moves to the history. */
-export function savePolicy(draft: Draft<Policy>, renews?: string) {
+export function savePolicy(draft: PolicyDraft, renews?: string) {
   const id = draft.id ?? newId();
-  const policies = upsert(data.policies, { ...draft, id });
+  const before = data.policies.find((p) => p.id === id);
+  const policy: Policy = { renewalStartedOn: null, closedOn: null, notes: '', files: [], ...before, ...draft, id };
+  // A file still in the browser is new. A new policy never takes over the files of the one it renews.
+  const isNew = (url: string) => url.startsWith('data:');
+  policy.files = policy.files
+    .filter((f) => isNew(f.url) || before?.files.some((x) => x.id === f.id))
+    .map((f) => (isNew(f.url) && !before?.files.some((x) => x.id === f.id) ? { ...f, id: newId() } : f));
+  const policies = upsert(data.policies, policy);
   set({ ...data, policies: renews ? policies.map((p) => (p.id === renews ? { ...p, renewedById: id } : p)) : policies });
+  if (!LIVE) return;
+  const added = policy.files.filter((f) => isNew(f.url) && !before?.files.some((x) => x.id === f.id));
+  send(
+    { method: 'PUT', path: `/policies/${id}`, body: { ...policy, files: policy.files.map((f) => f.id), renews } },
+    ...added.map((f) => ({ method: 'PUT' as const, path: `/policies/${id}/files/${f.id}?${new URLSearchParams({ on: f.on, name: f.name })}`, body: toBlob(f.url) })),
+  );
 }
 
 export function deletePolicy(id: string) {
@@ -164,10 +239,13 @@ export function deletePolicy(id: string) {
     ...data,
     policies: data.policies.filter((p) => p.id !== id).map((p) => (p.renewedById === id ? { ...p, renewedById: null } : p)),
   });
+  send({ method: 'DELETE', path: `/policies/${id}` });
 }
 
 export function saveReminder(draft: Draft<Reminder>) {
-  set({ ...data, reminders: upsert(data.reminders, { ...draft, id: draft.id ?? newId() }) });
+  const reminder = { ...draft, id: draft.id ?? newId() };
+  set({ ...data, reminders: upsert(data.reminders, reminder) });
+  send({ method: 'PUT', path: `/reminders/${reminder.id}`, body: reminder });
 }
 
 export function finishReminder(r: Reminder, on: Day) {
@@ -177,16 +255,44 @@ export function finishReminder(r: Reminder, on: Day) {
 
 export function deleteReminder(id: string) {
   set({ ...data, reminders: data.reminders.filter((r) => r.id !== id) });
+  send({ method: 'DELETE', path: `/reminders/${id}` });
 }
 
-/** Which side of the sample is on screen. With real accounts, the sign-in decides this. */
+// Who is signed in
+
+const sampleSession: Session = { status: 'ready', me: null, users: [], saving: false, offline: false, error: '' };
+export const useSession = (): Session => useSyncExternalStore(subscribe, () => sync?.session() ?? sampleSession);
+export const dismissError = () => sync?.dismissError();
+
+function live() {
+  if (!sync) throw new Error('The sample has no accounts.');
+  return sync;
+}
+
+// These wait for the server. When it refuses, they throw an Error whose message can be shown as it is.
+export const signIn = async (email: string, password: string) => live().signIn(email, password);
+export const signOut = async () => live().signOut();
+/** For the link in the address `#password-<token>`. Signs the person in as well. */
+export const choosePassword = async (token: string, password: string) => live().choosePassword(token, password);
+/** Office only. Adds a person when there is no id. Returns the id. */
+export async function saveUser(draft: Draft<User>): Promise<string> {
+  const user = { ...draft, id: draft.id ?? newId() };
+  await live().saveUser(user);
+  return user.id;
+}
+/** Office only. A link for choosing a password, to pass on by text or email. It works once, for 7 days. */
+export const createPasswordLink = async (userId: string) => live().createPasswordLink(userId);
+
+/** 'office' or a manager's id. In the sample a menu picks it. Otherwise the sign-in decides. */
 export type Viewer = 'office' | string;
 const VIEWER_KEY = 'statewide-sample-viewer';
 let viewer: Viewer = 'office';
-try {
-  viewer = localStorage.getItem(VIEWER_KEY) ?? 'office';
-} catch {
-  // Start as the office.
+if (!LIVE) {
+  try {
+    viewer = localStorage.getItem(VIEWER_KEY) ?? 'office';
+  } catch {
+    // Start as the office.
+  }
 }
 
 export function setViewer(next: Viewer) {
@@ -196,15 +302,12 @@ export function setViewer(next: Viewer) {
   } catch {
     // Only lasts until the page closes.
   }
-  listeners.forEach((l) => l());
+  tell();
 }
 
-export function useViewer(): Viewer {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => viewer,
-  );
-}
+const currentViewer = (): Viewer => {
+  const me = sync?.session().me;
+  if (LIVE) return me?.role === 'manager' ? me.id : 'office';
+  return viewer;
+};
+export const useViewer = (): Viewer => useSyncExternalStore(subscribe, currentViewer);

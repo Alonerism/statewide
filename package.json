@@ -5,25 +5,36 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -p tsconfig.app.json && vite build",
+    "dev:server": "npm run build:server && node --env-file-if-exists=.env dist-server/main.mjs",
+    "dev:live": "vite --mode server",
+    "build": "npm run typecheck && vite build && npm run build:server",
+    "build:server": "node server/build.mjs",
     "build:preview": "tsc -p tsconfig.app.json && vite build --mode singlefile",
-    "typecheck": "tsc -p tsconfig.app.json",
+    "start": "node --env-file-if-exists=.env dist-server/main.mjs",
+    "admin": "node --env-file-if-exists=.env dist-server/admin.mjs",
+    "typecheck": "tsc -p tsconfig.app.json && tsc -p tsconfig.server.json",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run"
   },
   "dependencies": {
+    "@hono/node-server": "^2.2.0",
+    "hono": "^5.0.7",
     "lucide-react": "^0.462.0",
+    "pg": "^8.23.1",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "@fontsource-variable/figtree": "^6.0.1",
     "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
     "@types/react": "^18.3.33",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react-swc": "^3.11.0",
+    "esbuild": "^0.21.5",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.26",
@@ -33,5 +44,8 @@
     "vite": "^5.4.21",
     "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^3.2.7"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

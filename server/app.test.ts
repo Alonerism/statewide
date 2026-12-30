@@ -1,0 +1,306 @@
+import { randomBytes } from 'node:crypto';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sampleData } from '../src/data/sample';
+import type { Data, Policy, Repair, User } from '../src/data/types';
+import { createApp } from './app';
+import { createPasswordLink } from './auth';
+import { connect, migrate, type Db } from './db';
+import { folderStore } from './files';
+import { loadSample } from './sample';
+
+// Needs a Postgres where this address may create databases. Each run makes its own and drops it.
+const base = process.env.TEST_DATABASE_URL;
+const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+const PDF = new TextEncoder().encode('%PDF-1.7 made up');
+
+describe.skipIf(!base)('server', () => {
+  const name = `statewide_test_${randomBytes(6).toString('hex')}`;
+  let admin: pg.Client;
+  let db: Db;
+  let folder: string;
+  let app: ReturnType<typeof createApp>;
+  let office: Person;
+  /** Looks after b2 and b3. */
+  let ramon: Person;
+  let nobody: Person;
+
+  class Person {
+    cookie = '';
+    async ask(method: string, url: string, body?: unknown, headers: Record<string, string> = { 'x-statewide': '1' }) {
+      const raw = body instanceof Uint8Array;
+      const res = await app.request(`/api${url}`, {
+        method,
+        headers: { cookie: this.cookie, ...(body && !raw ? { 'content-type': 'application/json' } : {}), ...headers },
+        body: raw ? new Blob([new Uint8Array(body)]) : body ? JSON.stringify(body) : undefined,
+      });
+      const set = res.headers.get('set-cookie');
+      if (set) this.cookie = set.split(';')[0];
+      return res;
+    }
+    async data() {
+      return (await (await this.ask('GET', '/data')).json()) as { me: User; users: User[]; data: Data };
+    }
+    async status(method: string, url: string, body?: unknown) {
+      return (await this.ask(method, url, body)).status;
+    }
+    async repair(id: string) {
+      return (await this.data()).data.repairs.find((r) => r.id === id);
+    }
+  }
+
+  const enter = async (userId: string, password = 'correct horse battery') => {
+    const p = new Person();
+    expect(await p.status('POST', '/password', { token: await createPasswordLink(db, userId), password })).toBe(200);
+    return p;
+  };
+  const request = (id: string, more: Partial<Repair> = {}) => ({
+    id, buildingId: 'b2', unitId: 'b2-402', title: 'Broken window', details: 'Cracked', urgent: false, status: 'new', worker: '',
+    scheduledOn: null, reportedOn: '2026-12-30', doneOn: null, workDone: '', cost: null, ...more,
+  });
+
+  beforeAll(async () => {
+    admin = new pg.Client({ connectionString: base });
+    await admin.connect();
+    await admin.query(`create database ${name}`);
+    const url = new URL(base!);
+    url.pathname = `/${name}`;
+    db = connect(url.href);
+    expect(await migrate(db)).not.toEqual([]);
+    expect(await migrate(db)).toEqual([]);
+    await loadSample(db, sampleData());
+    await db.query("insert into users (id, name, email, role) values ('o1', 'Olive Office', 'olive@example.com', 'office')");
+    folder = await mkdtemp(path.join(tmpdir(), 'statewide-'));
+    app = createApp({ db, files: await folderStore(folder), publicUrl: 'http://localhost', addressOf: (c) => c.req.header('x-test-address') ?? 'a' });
+    office = await enter('o1');
+    ramon = await enter('m1');
+    nobody = new Person();
+  });
+  afterAll(async () => {
+    await db?.end();
+    await admin.query(`drop database if exists ${name}`);
+    await admin.end();
+    if (folder) await rm(folder, { recursive: true });
+  });
+
+  it('gives the office the same data that went in', async () => {
+    const { data, me, users } = await office.data();
+    const sample = sampleData();
+    const sorted = <T extends { id: string }>(l: T[]) => [...l].sort((a, b) => a.id.localeCompare(b.id));
+    expect(sorted(data.units)).toEqual(sorted(sample.units));
+    expect(sorted(data.policies)).toEqual(sorted(sample.policies).map((p) => ({ ...p, files: [] })));
+    expect(sorted(data.reminders)).toEqual(sorted(sample.reminders));
+    expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ ...r, photos: [] })));
+    expect(me.role).toBe('office');
+    expect(users).toHaveLength(3);
+    expect(JSON.stringify(users)).not.toContain('scrypt');
+  });
+
+  describe('signing in', () => {
+    it('shows nothing to someone who is not signed in', async () => {
+      for (const url of ['/data', '/photos/x', '/files/x']) expect(await nobody.status('GET', url)).toBe(401);
+      expect(await nobody.status('POST', '/repairs', request('x1'))).toBe(401);
+      expect(await nobody.status('GET', '/health')).toBe(200);
+    });
+    it('takes the right password and only that one', async () => {
+      const p = new Person();
+      const wrong = await p.ask('POST', '/session', { email: 'olive@example.com', password: 'wrong' });
+      const unknown = await p.ask('POST', '/session', { email: 'who@example.com', password: 'wrong' });
+      expect([wrong.status, unknown.status]).toEqual([401, 401]);
+      expect(await wrong.text()).toBe(await unknown.text());
+      const ok = await p.ask('POST', '/session', { email: ' OLIVE@example.com', password: 'correct horse battery' });
+      expect(ok.status).toBe(200);
+      expect(ok.headers.get('set-cookie')).toMatch(/HttpOnly.*SameSite=Strict/);
+      expect(await p.status('GET', '/data')).toBe(200);
+      const old = p.cookie;
+      expect(await p.status('DELETE', '/session')).toBe(200);
+      p.cookie = old;
+      expect(await p.status('GET', '/data')).toBe(401);
+    });
+    it('stops guessing after ten tries, for that visitor only', async () => {
+      const guess = (address: string, password: string) =>
+        nobody.ask('POST', '/session', { email: 'olive@example.com', password }, { 'x-statewide': '1', 'x-test-address': address });
+      for (let i = 0; i < 10; i++) expect((await guess('b', 'nope')).status).toBe(401);
+      expect((await guess('b', 'correct horse battery')).status).toBe(429);
+      const p = await guess('c', 'correct horse battery');
+      expect(p.status).toBe(200);
+      nobody.cookie = '';
+    });
+    it('lets a password link work once, and not when it is old or the password is short', async () => {
+      const p = new Person();
+      const token = await createPasswordLink(db, 'm2');
+      expect(await p.status('POST', '/password', { token, password: 'short' })).toBe(400);
+      expect(await p.status('POST', '/password', { token, password: 'long enough now' })).toBe(200);
+      expect(await p.status('POST', '/password', { token, password: 'long enough now' })).toBe(400);
+      const old = await createPasswordLink(db, 'm2');
+      await db.query("update password_links set expires_at = now() - interval '1 minute'");
+      expect(await p.status('POST', '/password', { token: old, password: 'long enough now' })).toBe(400);
+    });
+    it('refuses changes sent from another website', async () => {
+      expect((await office.ask('DELETE', '/repairs/r1001', undefined, {})).status).toBe(403);
+      expect(await office.repair('r1001')).toBeDefined();
+    });
+  });
+
+  describe('a manager', () => {
+    it('sees only their buildings, without tenants, money, insurance or office notes', async () => {
+      const { data, users, me } = await ramon.data();
+      expect(me.name).toBe('Ramon Vega');
+      expect(users).toEqual([]);
+      expect(data.managers.map((m) => m.id)).toEqual(['m1']);
+      expect(data.buildings.map((b) => b.id).sort()).toEqual(['b2', 'b3']);
+      expect([...data.units, ...data.repairs].every((x) => ['b2', 'b3'].includes(x.buildingId))).toBe(true);
+      expect(data.units.every((u) => !u.tenant && !u.phone && !u.notes && u.rent === null && u.leaseEndsOn === null)).toBe(true);
+      expect(data.repairs.every((r) => r.cost === null)).toBe(true);
+      expect(data.buildings.every((b) => !b.notes)).toBe(true);
+      expect([data.policies, data.reminders]).toEqual([[], []]);
+    });
+    it('sends a request, which can not carry anything only the office decides', async () => {
+      const sent = await ramon.ask('POST', '/repairs', request('q1', { status: 'done', doneOn: '2026-12-30', worker: 'Me', cost: 900, workDone: 'x' }));
+      const [r] = ((await sent.json()) as Data).repairs;
+      expect(r).toMatchObject({ status: 'new', worker: '', cost: null, doneOn: null, workDone: '', reportedBy: 'Ramon Vega', approvedBy: '' });
+      expect(r.number).toBeGreaterThan(1023);
+      expect((await office.repair('q1'))?.title).toBe('Broken window');
+    });
+    it('can send the same request twice without making two', async () => {
+      const count = async () => (await office.data()).data.repairs.length;
+      const before = await count();
+      expect(await ramon.status('POST', '/repairs', request('q1'))).toBe(200);
+      expect(await count()).toBe(before);
+    });
+    it('can not reach other buildings', async () => {
+      expect(await ramon.status('POST', '/repairs', request('q2', { buildingId: 'b1', unitId: null }))).toBe(403);
+      expect(await ramon.status('POST', '/repairs', request('q3', { unitId: 'b1-2B' }))).toBe(409);
+      expect(await ramon.status('PUT', '/repairs/r1019/notes/z1', { on: '2026-12-30', text: 'hi' })).toBe(404);
+      expect(await ramon.status('POST', '/repairs/r1019/review', { workDone: 'hi' })).toBe(404);
+      expect(await ramon.status('PUT', '/repairs/r1019/photos/z1?on=2026-12-30&after=0', JPEG)).toBe(404);
+      expect((await office.repair('r1019'))?.buildingId).toBe('b1');
+    });
+    it('can not do what only the office does', async () => {
+      const tries: [string, string, unknown?][] = [
+        ['PATCH', '/repairs/q1', { status: 'done', doneOn: '2026-12-30' }], ['DELETE', '/repairs/q1'],
+        ['PUT', '/buildings/b2', {}], ['PUT', '/units/b2-402', {}], ['PUT', '/policies/p5', {}], ['DELETE', '/policies/p5'],
+        ['PUT', '/reminders/d3', {}], ['DELETE', '/reminders/d3'], ['PUT', '/users/m1', {}], ['POST', '/users/o1/link'], ['GET', '/files/x'],
+      ];
+      for (const [method, url, body] of tries) expect([url, await ramon.status(method, url, body)]).toEqual([url, 403]);
+    });
+  });
+
+  describe('a repair from request to approval', () => {
+    it('goes through review, back, and to done by the office', async () => {
+      expect(await ramon.status('PUT', '/repairs/q1/notes/n10', { on: '2026-12-30', text: 'Glass is taped' })).toBe(200);
+      expect(await office.status('PATCH', '/repairs/q1', { worker: 'Manny', status: 'scheduled', scheduledOn: '2026-12-31' })).toBe(200);
+      expect(await ramon.status('POST', '/repairs/q1/review', { workDone: 'New glass' })).toBe(200);
+      expect(await office.repair('q1')).toMatchObject({ status: 'review', worker: 'Manny', workDone: 'New glass', notes: [{ text: 'Glass is taped', by: 'Ramon Vega' }] });
+      expect(await ramon.status('POST', '/repairs/q1/send-back', { reason: 'x' })).toBe(403);
+      expect(await office.status('POST', '/repairs/q1/send-back', { reason: 'It still rattles' })).toBe(200);
+      expect(await ramon.repair('q1')).toMatchObject({ status: 'new', scheduledOn: null, sentBack: 'It still rattles' });
+      expect(await ramon.status('POST', '/repairs/q1/review', { workDone: 'New glass, sealed' })).toBe(200);
+      expect(await office.repair('q1')).toMatchObject({ status: 'review', sentBack: '' });
+      expect(await office.status('PATCH', '/repairs/q1', { status: 'done' })).toBe(400);
+      expect(await office.status('PATCH', '/repairs/q1', { status: 'done', doneOn: '2026-12-31', cost: 210.5 })).toBe(200);
+      expect(await office.repair('q1')).toMatchObject({ status: 'done', doneOn: '2026-12-31', cost: 210.5, approvedBy: 'Olive Office' });
+    });
+    it('is closed to the manager once done, and open again if the office reopens it', async () => {
+      expect(await ramon.status('PUT', '/repairs/q1/notes/n11', { on: '2026-12-30', text: 'late' })).toBe(403);
+      expect(await office.status('PATCH', '/repairs/q1', { status: 'new', doneOn: null })).toBe(200);
+      expect(await office.repair('q1')).toMatchObject({ status: 'new', doneOn: null, approvedBy: '' });
+      expect(await ramon.status('PUT', '/repairs/q1/notes/n11', { on: '2026-12-30', text: 'again' })).toBe(200);
+    });
+    it('keeps who changed what, and hides a deleted repair without erasing it', async () => {
+      expect(await office.status('DELETE', '/repairs/q1')).toBe(200);
+      expect(await office.repair('q1')).toBeUndefined();
+      const { rows } = await db.query("select user_id, action, after ->> 'status' as status from changes where record = 'repairs' and record_id = 'q1' order by id");
+      expect(rows[0]).toEqual({ user_id: 'm1', action: 'insert', status: 'new' });
+      expect(rows.some((r) => r.user_id === 'o1' && r.status === 'done')).toBe(true);
+      expect((await db.query("select 1 from repairs where id = 'q1'")).rowCount).toBe(1);
+    });
+  });
+
+  describe('photos', () => {
+    const stored = async () => (await readdir(folder, { recursive: true, withFileTypes: true })).filter((f) => f.isFile()).length;
+    it('come back only to people who may see that building', async () => {
+      await ramon.ask('POST', '/repairs', request('q5'));
+      const saved = await ramon.ask('PUT', '/repairs/q5/photos/f1?on=2026-12-30&after=1', JPEG);
+      const [r] = ((await saved.json()) as Data).repairs;
+      expect(r.photos).toEqual([{ id: 'f1', url: '/api/photos/f1', on: '2026-12-30', after: true }]);
+      const got = await office.ask('GET', '/photos/f1');
+      expect(got.headers.get('content-type')).toBe('image/jpeg');
+      expect(got.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(new Uint8Array(await got.arrayBuffer())).toEqual(JPEG);
+      const celia = await enter('m2');
+      expect(await celia.status('GET', '/photos/f1')).toBe(404);
+      expect(await nobody.status('GET', '/photos/f1')).toBe(401);
+    });
+    it('are stored once when sent twice, and other kinds of files are refused', async () => {
+      const before = await stored();
+      expect(await ramon.status('PUT', '/repairs/q5/photos/f1?on=2026-12-30&after=1', JPEG)).toBe(200);
+      expect(await ramon.status('PUT', '/repairs/q5/photos/f2?on=2026-12-30&after=1', new TextEncoder().encode('<svg onload="x"/>'))).toBe(400);
+      expect(await ramon.status('PUT', '/repairs/q5/photos/f3?on=2026-12-30&after=1', PDF)).toBe(400);
+      expect(await ramon.status('PUT', '/repairs/q5/photos/f4?on=2026-12-30&after=1', new Uint8Array(11 * 1024 * 1024).fill(0xff))).toBe(413);
+      expect(await stored()).toBe(before);
+    });
+  });
+
+  describe('insurance', () => {
+    const policy = (more: Partial<Omit<Policy, 'files'>> & { renews?: string; files?: string[] } = {}) => ({
+      buildingId: 'b1', kind: 'Liability', company: 'Keystone', policyNumber: '1', contact: '', premium: 10.25, limit: 2_000_000, deductible: null,
+      startsOn: '2027-01-22', endsOn: '2028-01-22', renewedById: null, renewalStartedOn: null, closedOn: null, notes: '', files: [], ...more,
+    });
+    const find = async (id: string) => (await office.data()).data.policies.find((p) => p.id === id);
+    it('renews a policy once, and keeps the old one', async () => {
+      expect(await office.status('PUT', '/policies/new1', policy({ renews: 'p4' }))).toBe(200);
+      expect((await find('p4'))?.renewedById).toBe('new1');
+      expect(await office.status('PUT', '/policies/new2', policy({ renews: 'p4' }))).toBe(409);
+      expect(await find('new2')).toBeUndefined();
+      expect(await office.status('PUT', '/policies/new3', policy({ endsOn: '2020-01-01' }))).toBe(400);
+    });
+    it('holds papers that only the office can open', async () => {
+      expect(await office.status('PUT', '/policies/new1/files/d1?on=2026-12-30&name=Policy%202027.pdf', PDF)).toBe(200);
+      expect((await find('new1'))?.files).toEqual([{ id: 'd1', name: 'Policy 2027.pdf', url: '/api/files/d1', on: '2026-12-30' }]);
+      expect((await office.ask('GET', '/files/d1')).headers.get('content-type')).toBe('application/pdf');
+      expect(await ramon.status('GET', '/files/d1')).toBe(403);
+      expect(await office.status('PUT', '/policies/new1', policy({ files: [] }))).toBe(200);
+      expect(await office.status('GET', '/files/d1')).toBe(404);
+    });
+    it('wakes the old policy up again when its renewal is deleted', async () => {
+      expect(await office.status('DELETE', '/policies/new1')).toBe(200);
+      expect((await find('p4'))?.renewedById).toBeNull();
+    });
+  });
+
+  describe('buildings and people', () => {
+    it('matches apartments to the list, but keeps one with repairs', async () => {
+      const units = (labels: string[]) => ({ code: '9', name: 'Juniper', address: 'x', notes: '', color: 1, units: labels.map((label) => ({ id: `new-${label}`, label })) });
+      const labels = async () => (await office.data()).data.units.filter((u) => u.buildingId === 'b3').map((u) => u.label);
+      expect(await office.status('PUT', '/buildings/b3', units(['1A', '3C']))).toBe(200);
+      expect(await labels()).toEqual(['1A', '1B', '2A', '2B', '3C']);
+      expect(await office.status('PUT', '/buildings/b3', units(['1A', '1B', '2A', '2B']))).toBe(200);
+      expect(await labels()).toEqual(['1A', '1B', '2A', '2B']);
+    });
+    it('remembers the last tenant', async () => {
+      const unit = { tenant: 'New Person', phone: '', notes: '', rent: 1999.5, leaseEndsOn: '2027-12-31' };
+      const before = (await office.data()).data.units.find((u) => u.id === 'b2-101')!.tenant;
+      expect(await office.status('PUT', '/units/b2-101', unit)).toBe(200);
+      const { rows } = await db.query("select before ->> 'tenant' as was, after ->> 'tenant' as now from changes where record_id = 'b2-101' and action = 'update'");
+      expect(rows).toEqual([{ was: before, now: 'New Person' }]);
+    });
+    it('lets the office add a manager, and shut one out at once', async () => {
+      const person = { name: 'Nora New', email: 'nora@example.com', role: 'manager', buildingIds: ['b1'], active: true };
+      expect(await office.status('PUT', '/users/u9', person)).toBe(200);
+      expect(await office.status('PUT', '/users/u10', { ...person, email: 'NORA@example.com' })).toBe(409);
+      const { url } = (await (await office.ask('POST', '/users/u9/link')).json()) as { url: string };
+      expect(url).toMatch(/^http:\/\/localhost\/#password-[0-9a-f]{64}$/);
+      const nora = new Person();
+      expect(await nora.status('POST', '/password', { token: url.split('-').pop(), password: 'long enough now' })).toBe(200);
+      expect((await nora.data()).data.buildings.map((b) => b.id)).toEqual(['b1']);
+      expect(await office.status('PUT', '/users/u9', { ...person, active: false })).toBe(200);
+      expect(await nora.status('GET', '/data')).toBe(401);
+      expect(await nora.status('POST', '/session', { email: 'nora@example.com', password: 'long enough now' })).toBe(401);
+      expect(await office.status('PUT', '/users/o1', { ...person, email: 'olive@example.com', role: 'office', active: false })).toBe(400);
+    });
+  });
+});
