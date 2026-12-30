@@ -5,6 +5,7 @@ import { daysBetween, money, plural, relative, showDay, today, yearOf } from '@/
 import { getAlerts, getHistory, REMINDER_WARNING_DAYS } from '@/lib/logic';
 import { AlertList, Back } from '@/ui/bits';
 import { BuildingInsurance } from '@/ui/BuildingInsurance';
+import { Compare } from '@/ui/Compare';
 import { Facade, Sky } from '@/ui/Facade';
 import { BuildingForm, ReminderDoneForm, ReminderForm, RepairForm } from '@/ui/forms';
 import { KindIcon } from '@/ui/kind';
@@ -45,14 +46,15 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
       <p className="legend">Pick a window to open that apartment. <span><i className="open" /> open repair</span> <span><i className="urgent" /> urgent</span></p>
       <div className="column">
         {b.notes && <p className="note">{b.notes}</p>}
-        {tab !== 'insurance' && alerts.length > 0 && <><h2>What needs you</h2><AlertList alerts={alerts} /></>}
+        {tab === '' && alerts.length > 0 && <><h2>What needs you</h2><AlertList alerts={alerts} /></>}
 
         <nav className="tabs" aria-label={b.name}>
-          <a href={`#building-${b.id}`} aria-current={tab !== 'insurance' ? 'page' : undefined}>History</a>
+          <a href={`#building-${b.id}`} aria-current={tab === '' ? 'page' : undefined}>History</a>
           <a href={`#building-${b.id}-insurance`} aria-current={tab === 'insurance' ? 'page' : undefined}>Insurance and dates</a>
+          <a href={`#building-${b.id}-compare`} aria-current={tab === 'compare' ? 'page' : undefined}>Compare</a>
         </nav>
 
-        {tab !== 'insurance' ? (
+        {tab === 'compare' ? <Compare data={data} building={b} /> : tab !== 'insurance' ? (
           <>
             <div className="title">
               <p>{money(spent)} spent on repairs in {yearOf(today())}</p>

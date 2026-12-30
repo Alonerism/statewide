@@ -119,7 +119,7 @@ describe('typing apartments', () => {
 describe('history', () => {
   it('shows one apartment only its own repairs', () => {
     const h = getHistory(sampleData(), 'b1', 'b1-2B');
-    expect(h).toHaveLength(3);
+    expect(h).toHaveLength(8);
     expect(h.every((i) => i.unitId === 'b1-2B')).toBe(true);
   });
   it('includes insurance and whole-building work, newest first', () => {

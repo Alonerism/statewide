@@ -1,4 +1,5 @@
 import { addDays, addMonths, today } from '@/lib/dates';
+import { olderRepairs } from './sampleHistory';
 import type { Building, Data, Manager, Photo, Policy, Reminder, Repair, Unit } from './types';
 
 const svg = (body: string) =>
@@ -99,6 +100,9 @@ export function sampleData(): Data {
     }),
     open('b3', '1B', 4, 'Stove burner will not light', 'Front left burner.', { status: 'scheduled', worker: 'Manny', scheduledOn: addDays(now, 3) }),
   ];
+
+  // Older work, so the charts have a few years to show.
+  repairs.push(...olderRepairs.map((r, i) => ({ ...past(...r), reportedOn: ago(r[2] + 1 + ((i * 7) % 12)) })));
 
   const policy = (id: string, buildingId: string, kind: string, company: string, policyNumber: string, endsIn: number, premium: number, more: Partial<Policy> = {}): Policy => {
     const endsOn = addDays(now, endsIn);

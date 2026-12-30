@@ -30,9 +30,9 @@ function Screen({ data, route }: { data: Data; route: string }) {
     if (b) return <BuildingPage key={b.id} data={data} building={b} tab={rest[0] ?? ''} />;
   }
   if (page === 'unit') {
-    const u = data.units.find((x) => x.id === route.slice(5));
+    const u = data.units.find((x) => x.id === route.slice(5).replace(/-compare$/, ''));
     const b = data.buildings.find((x) => x.id === u?.buildingId);
-    if (u && b) return <UnitPage key={u.id} data={data} building={b} unit={u} />;
+    if (u && b) return <UnitPage key={u.id} data={data} building={b} unit={u} compare={route.endsWith('-compare')} />;
   }
   if (page === 'repair') {
     const r = data.repairs.find((x) => x.id === id);
@@ -81,7 +81,7 @@ function Office({ route }: { route: string }) {
   const [adding, setAdding] = useState(false);
   /** New repairs start from the building or apartment on screen. */
   const [, shown = ''] = route.split(/-(.*)/);
-  const unit = page === 'unit' ? data.units.find((u) => u.id === shown) : undefined;
+  const unit = page === 'unit' ? data.units.find((u) => u.id === shown.replace(/-compare$/, '')) : undefined;
   const buildingId = unit?.buildingId ?? (page === 'building' ? shown.split('-')[0] : undefined);
   const waiting = data.repairs.filter((r) => r.status === 'review').length;
   useEffect(() => {
