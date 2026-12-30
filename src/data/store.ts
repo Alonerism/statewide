@@ -2,13 +2,13 @@ import { useSyncExternalStore } from 'react';
 import { nextDue } from '@/lib/logic';
 import { today } from '@/lib/dates';
 import { sampleData } from './sample';
-import type { Building, Data, Photo, Policy, Reminder, Repair, Unit } from './types';
+import type { Building, Data, Day, Photo, Policy, Reminder, Repair, Unit } from './types';
 
 /**
  * Holds the data in this browser for now. Screens only use the functions below,
  * so a shared database can replace this file without touching them.
  */
-const KEY = 'statewide-sample-v3';
+const KEY = 'statewide-sample-v4';
 
 function load(): Data {
   try {
@@ -23,14 +23,40 @@ function load(): Data {
 let data = load();
 const listeners = new Set<() => void>();
 
-function set(next: Data) {
-  data = next;
+/** False only in browsers that block storage. Changes then last until the page closes. */
+const canStore = (() => {
   try {
-    localStorage.setItem(KEY, JSON.stringify(data));
+    localStorage.setItem(`${KEY}-test`, '1');
+    localStorage.removeItem(`${KEY}-test`);
+    return true;
   } catch {
-    // Changes still work until the page closes.
+    return false;
+  }
+})();
+
+let saveProblem = '';
+
+/** Changes nothing on screen when saving fails, so the screen never shows more than what is stored. */
+function set(next: Data): boolean {
+  try {
+    if (canStore) localStorage.setItem(KEY, JSON.stringify(next));
+    data = next;
+    saveProblem = '';
+  } catch {
+    saveProblem = 'Not saved. The sample ran out of space in this browser. Press Start over at the top to clear it.';
   }
   listeners.forEach((l) => l());
+  return saveProblem === '';
+}
+
+export function useSaveProblem(): string {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => saveProblem,
+  );
 }
 
 export function useData(): Data {
@@ -78,15 +104,15 @@ export function saveUnit(unit: Unit) {
   set({ ...data, units: upsert(data.units, unit) });
 }
 
-export function addRepair(draft: Omit<Repair, 'id' | 'number' | 'notes'>): string {
+/** Gives the new id once the repair is stored, or null when it was not. */
+export async function addRepair(draft: Omit<Repair, 'id' | 'number' | 'notes' | 'sentBack'>): Promise<string | null> {
   const id = newId();
   const number = Math.max(1000, ...data.repairs.map((r) => r.number)) + 1;
-  set({ ...data, repairs: [...data.repairs, { ...draft, id, number, notes: [] }] });
-  return id;
+  return set({ ...data, repairs: [...data.repairs, { ...draft, id, number, notes: [], sentBack: '' }] }) ? id : null;
 }
 
-export function updateRepair(id: string, change: Partial<Repair>) {
-  set({ ...data, repairs: data.repairs.map((r) => (r.id === id ? { ...r, ...change } : r)) });
+export function updateRepair(id: string, change: Partial<Repair>): boolean {
+  return set({ ...data, repairs: data.repairs.map((r) => (r.id === id ? { ...r, ...change } : r)) });
 }
 
 export function addNote(id: string, text: string) {
@@ -94,26 +120,30 @@ export function addNote(id: string, text: string) {
   if (r) updateRepair(id, { notes: [...r.notes, { id: newId(), on: today(), text }] });
 }
 
-export function addPhotos(id: string, photos: Photo[]) {
+/** True once the photos are stored. */
+export async function addPhotos(id: string, photos: Photo[]): Promise<boolean> {
   const r = data.repairs.find((x) => x.id === id);
-  if (r) updateRepair(id, { photos: [...r.photos, ...photos] });
+  return r !== undefined && updateRepair(id, { photos: [...r.photos, ...photos] });
 }
 
-/** The work is finished. The repair stays open until the office approves it. */
-export function sendForReview(id: string, workDone: string, photos: Photo[]) {
+/** The work is finished. The repair stays open until the office approves it. True once it is stored. */
+export async function sendForReview(id: string, workDone: string, photos: Photo[]): Promise<boolean> {
   const r = data.repairs.find((x) => x.id === id);
-  if (r) updateRepair(id, { status: 'review', workDone, photos: [...r.photos, ...photos] });
+  return r !== undefined && updateRepair(id, { status: 'review', workDone, sentBack: '', photos: [...r.photos, ...photos] });
 }
 
 export function approveRepair(id: string, cost: number | null) {
-  updateRepair(id, { status: 'done', doneOn: today(), cost });
+  updateRepair(id, { status: 'done', doneOn: today(), cost, sentBack: '' });
 }
 
+/** Rejects finished work. It needs a new visit, so the old date goes. */
 export function sendBack(id: string, reason: string) {
   const r = data.repairs.find((x) => x.id === id);
   if (!r) return;
   updateRepair(id, {
-    status: r.worker || r.scheduledOn ? 'scheduled' : 'new',
+    status: 'new',
+    scheduledOn: null,
+    sentBack: reason,
     notes: [...r.notes, { id: newId(), on: today(), text: `Sent back by the office: ${reason}` }],
   });
 }
@@ -140,9 +170,9 @@ export function saveReminder(draft: Draft<Reminder>) {
   set({ ...data, reminders: upsert(data.reminders, { ...draft, id: draft.id ?? newId() }) });
 }
 
-export function finishReminder(r: Reminder) {
-  const next = nextDue(r);
-  saveReminder({ ...r, doneOn: [...r.doneOn, today()], dueOn: next ?? r.dueOn, closed: next === null });
+export function finishReminder(r: Reminder, on: Day) {
+  const next = nextDue(r, on);
+  saveReminder({ ...r, doneOn: [...r.doneOn, on].sort(), dueOn: next ?? r.dueOn, closed: next === null });
 }
 
 export function deleteReminder(id: string) {

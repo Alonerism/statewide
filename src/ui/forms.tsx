@@ -1,41 +1,45 @@
 import { useState } from 'react';
-import { addRepair, approveRepair, deleteReminder, hasHistory, saveBuilding, saveReminder, saveUnit, updateRepair } from '@/data/store';
+import { addRepair, approveRepair, deleteReminder, finishReminder, hasHistory, saveBuilding, saveReminder, saveUnit, updateRepair } from '@/data/store';
 import type { Building, Data, Photo, Reminder, Repair, Unit } from '@/data/types';
-import { today } from '@/lib/dates';
+import { plural, showDay, today, yearOf } from '@/lib/dates';
 import { PhotoInput } from './Photos';
-import { byLabel, workersOf } from '@/lib/logic';
+import { byLabel, nextDue, parseUnits, workersOf } from '@/lib/logic';
 import { go } from '@/lib/route';
+import { toast } from './toast';
 import { DeleteButton, Dialog, Field, Form } from './bits';
 
 type Close = { onClose: () => void };
 const num = (s: string) => (s.trim() === '' ? null : Number(s));
 
-export function RepairForm({ data, buildingId, unitId, onClose }: Close & { data: Data; buildingId?: string; unitId?: string }) {
+export function RepairForm({ data, buildingId, unitId, history = false, onClose }: Close & { data: Data; buildingId?: string; unitId?: string; history?: boolean }) {
   const [building, setBuilding] = useState(buildingId ?? '');
   const [unit, setUnit] = useState(unitId ?? '');
   const [title, setTitle] = useState('');
   const [details, setDetails] = useState('');
   const [urgent, setUrgent] = useState(false);
-  const [past, setPast] = useState(false);
+  const [past, setPast] = useState(history);
   const [on, setOn] = useState(today());
   const [worker, setWorker] = useState('');
   const [cost, setCost] = useState('');
   const [photos, setPhotos] = useState<Photo[]>([]);
   const units = data.units.filter((u) => u.buildingId === building).sort(byLabel);
 
-  const save = () => {
-    const id = addRepair({
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    const id = await addRepair({
       buildingId: building, unitId: unit || null, title: title.trim(), details: past ? '' : details.trim(),
       urgent: !past && urgent, status: past ? 'done' : 'new', worker: past ? worker.trim() : '', scheduledOn: null,
       reportedOn: past ? on : today(), doneOn: past ? on : null, workDone: past ? details.trim() : '', cost: past ? num(cost) : null, reportedBy: 'Office', photos,
     });
+    if (!id) return;
     onClose();
-    if (!past) go(`repair-${id}`);
+    if (past) toast(`Added to ${data.buildings.find((b) => b.id === building)?.name}, ${yearOf(on)}`);
+    else go(`repair-${id}`);
   };
 
   return (
     <Dialog title={past ? 'Add a past repair' : 'New repair'} onClose={onClose}>
-      <Form onSubmit={save} submit={past ? 'Add to history' : 'Save repair'}>
+      <Form onSubmit={save} submit={past ? 'Add to history' : 'Save repair'} busy={busy ? 'Adding photos…' : ''}>
         <div className="chips" role="group" aria-label="When">
           <button type="button" aria-pressed={!past} onClick={() => setPast(false)}>Needs fixing</button>
           <button type="button" aria-pressed={past} onClick={() => setPast(true)}>Already done</button>
@@ -46,12 +50,12 @@ export function RepairForm({ data, buildingId, unitId, onClose }: Close & { data
           <Field label="Where" value={unit} onChange={setUnit}
             options={[{ value: '', label: 'Whole building' }, ...units.map((u) => ({ value: u.id, label: `Apt ${u.label}` }))]} />
         </div>
-        <Field label={past ? 'What was it?' : 'What is wrong?'} required value={title} onChange={setTitle} autoFocus />
+        <Field label={past ? 'What was it?' : 'What is wrong?'} required maxLength={80} value={title} onChange={setTitle} autoFocus />
         <Field label={past ? 'What was done' : 'Details'} rows={3} value={details} onChange={setDetails} />
-        <PhotoInput photos={photos} onChange={setPhotos} />
+        <PhotoInput photos={photos} onChange={setPhotos} onBusy={setBusy} />
         {past ? (
           <div className="three">
-            <Field label="Date done" type="date" required value={on} onChange={setOn} />
+            <Field label="Date done" type="date" required max={today()} value={on} onChange={setOn} />
             <Field label="Done by" value={worker} onChange={setWorker} suggestions={workersOf(data)} />
             <Field label="Cost" type="number" value={cost} onChange={setCost} />
           </div>
@@ -63,20 +67,22 @@ export function RepairForm({ data, buildingId, unitId, onClose }: Close & { data
   );
 }
 
+/** Closes a repair, or corrects one that is closed already. */
 export function FinishForm({ data, repair, onClose }: Close & { data: Data; repair: Repair }) {
-  const [workDone, setWorkDone] = useState('');
+  const closed = repair.status === 'done';
+  const [workDone, setWorkDone] = useState(repair.workDone);
   const [worker, setWorker] = useState(repair.worker);
-  const [cost, setCost] = useState('');
-  const [on, setOn] = useState(today());
+  const [cost, setCost] = useState(repair.cost?.toString() ?? '');
+  const [on, setOn] = useState(repair.doneOn ?? today());
   return (
-    <Dialog title="It is fixed" onClose={onClose}>
-      <Form submit="Close the repair" onSubmit={() => {
-        updateRepair(repair.id, { status: 'done', workDone: workDone.trim(), worker: worker.trim(), cost: num(cost), doneOn: on });
-        onClose();
+    <Dialog title={closed ? 'Edit this repair' : 'It is fixed'} onClose={onClose}>
+      <Form submit={closed ? 'Save changes' : 'Close the repair'} onSubmit={() => {
+        const ok = updateRepair(repair.id, { status: 'done', workDone: workDone.trim(), worker: worker.trim(), cost: num(cost), doneOn: on, sentBack: '' });
+        if (ok) { onClose(); toast(closed ? 'Saved' : 'Closed and added to the history'); }
       }}>
         <Field label="What was done?" rows={3} required value={workDone} onChange={setWorkDone} autoFocus />
         <div className="three">
-          <Field label="Date done" type="date" required value={on} onChange={setOn} />
+          <Field label="Date done" type="date" required max={today()} value={on} onChange={setOn} />
           <Field label="Done by" value={worker} onChange={setWorker} suggestions={workersOf(data)} />
           <Field label="Cost" type="number" value={cost} onChange={setCost} />
         </div>
@@ -89,9 +95,9 @@ export function ApproveForm({ repair, onClose }: Close & { repair: Repair }) {
   const [cost, setCost] = useState('');
   return (
     <Dialog title="OK this repair" onClose={onClose}>
-      <Form submit="OK, close it" onSubmit={() => { approveRepair(repair.id, num(cost)); onClose(); }}>
+      <Form submit="OK, close it" onSubmit={() => { approveRepair(repair.id, num(cost)); onClose(); toast('Closed and added to the history'); }}>
         <p>This closes the repair and moves it to the history.</p>
-        <Field label="Cost" type="number" value={cost} onChange={setCost} autoFocus />
+        <Field label="Cost" type="number" hint="No bill yet? Leave it empty and add it later." value={cost} onChange={setCost} autoFocus />
       </Form>
     </Dialog>
   );
@@ -104,12 +110,12 @@ export function BuildingForm({ data, building, onClose }: Close & { data: Data; 
   const [address, setAddress] = useState(building?.address ?? '');
   const [notes, setNotes] = useState(building?.notes ?? '');
   const [text, setText] = useState(mine.map((u) => u.label).join(', '));
-  const labels = [...new Set(text.split(/[\s,;]+/).filter(Boolean))];
+  const labels = parseUnits(text);
   const gone = mine.filter((u) => !labels.includes(u.label));
   const kept = gone.filter((u) => hasHistory(u.id));
   const lost = gone.filter((u) => !hasHistory(u.id));
   const hint = [
-    `${labels.length} apartments.`,
+    labels.length ? `${plural(labels.length, 'apartment')}: ${labels.length > 24 ? `${labels.slice(0, 12).join(', ')} … ${labels.slice(-3).join(', ')}` : labels.join(', ')}.` : 'Type them like 1A, 1B, 2A. A range such as 101-108 works too.',
     lost.length ? `Will be removed: ${lost.map((u) => u.label).join(', ')}.` : '',
     kept.length ? `${kept.map((u) => u.label).join(', ')} will stay, because repairs are recorded there.` : '',
   ].join(' ');
@@ -128,7 +134,7 @@ export function BuildingForm({ data, building, onClose }: Close & { data: Data; 
           <Field label="Building number" value={code} onChange={setCode} />
         </div>
         <Field label="Address" required value={address} onChange={setAddress} />
-        <Field label="Apartments" required rows={3} value={text} onChange={setText} hint={`Separate with commas or spaces, such as 1A, 1B, 2A. ${hint}`} />
+        <Field label="Apartments" required rows={3} value={text} onChange={setText} hint={hint} />
         <Field label="Good to know" rows={2} value={notes} onChange={setNotes} hint="Shutoffs, keys, codes for the office." />
       </Form>
     </Dialog>
@@ -182,6 +188,20 @@ export function ReminderForm({ buildingId, reminder, onClose }: Close & { buildi
             { value: '6', label: 'Every 6 months' }, { value: '12', label: 'Every year' }, { value: '24', label: 'Every 2 years' }, { value: '60', label: 'Every 5 years' },
           ]} />
         </div>
+      </Form>
+    </Dialog>
+  );
+}
+
+/** Asks for the date, so a double click cannot skip a year. */
+export function ReminderDoneForm({ reminder, onClose }: Close & { reminder: Reminder }) {
+  const [on, setOn] = useState(today());
+  const next = on ? nextDue(reminder, on) : null;
+  return (
+    <Dialog title={`${reminder.title}: done`} onClose={onClose}>
+      <Form submit="Mark as done" onSubmit={() => { finishReminder(reminder, on); onClose(); toast(next ? `Done. Next one is due ${showDay(next)}` : 'Done'); }}>
+        <Field label="Done on" type="date" required max={today()} value={on} onChange={setOn} />
+        <p>{next ? `The next one is due ${showDay(next)}.` : 'This was a one-time date, so it moves to the history.'}</p>
       </Form>
     </Dialog>
   );

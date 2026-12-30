@@ -52,11 +52,11 @@ export function sampleData(): Data {
   let number = 1000;
   const past = (buildingId: string, unit: string | null, days: number, title: string, workDone: string, cost: number, worker: string): Repair => ({
     id: `r${++number}`, number, buildingId, unitId: unit && `${buildingId}-${unit}`, title, details: '', urgent: false,
-    status: 'done', worker, scheduledOn: ago(days), reportedOn: ago(days + 3), doneOn: ago(days), workDone, cost, notes: [], photos: [], reportedBy: managerOf(buildingId),
+    status: 'done', worker, scheduledOn: ago(days), reportedOn: ago(days + 3), doneOn: ago(days), workDone, cost, notes: [], photos: [], reportedBy: managerOf(buildingId), sentBack: '',
   });
   const open = (buildingId: string, unit: string | null, days: number, title: string, details: string, more: Partial<Repair> = {}): Repair => ({
     id: `r${++number}`, number, buildingId, unitId: unit && `${buildingId}-${unit}`, title, details, urgent: false,
-    status: 'new', worker: '', scheduledOn: null, reportedOn: ago(days), doneOn: null, workDone: '', cost: null, notes: [], photos: [], reportedBy: managerOf(buildingId), ...more,
+    status: 'new', worker: '', scheduledOn: null, reportedOn: ago(days), doneOn: null, workDone: '', cost: null, notes: [], photos: [], reportedBy: managerOf(buildingId), sentBack: '', ...more,
   });
 
   const repairs: Repair[] = [

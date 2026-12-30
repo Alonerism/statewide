@@ -83,20 +83,25 @@ export function Steps({ repair }: { repair: Repair }) {
 
 function Assign({ data, repair: r, onSaved }: { data: Data; repair: Repair; onSaved: () => void }) {
   const [worker, setWorker] = useState(r.worker);
-  const [on, setOn] = useState(r.scheduledOn ?? '');
+  const [on, setOn] = useState(r.scheduledOn ?? (r.urgent ? today() : ''));
   const days: [string, string][] = [['Today', today()], ['Tomorrow', addDays(today(), 1)]];
   return (
     <Form submit="Assign" onSubmit={() => {
-      updateRepair(r.id, { worker: worker.trim(), scheduledOn: on || null, status: 'scheduled' });
-      onSaved();
+      if (updateRepair(r.id, { worker: worker.trim(), scheduledOn: on || null, status: 'scheduled' })) onSaved();
     }}>
-      <Field label="Who will fix it?" required value={worker} onChange={setWorker} suggestions={workersOf(data)} />
-      <div className="chips" role="group" aria-label="Workers you used before">
-        {workersOf(data).slice(0, 5).map((w) => <button key={w} type="button" aria-pressed={worker === w} onClick={() => setWorker(w)}>{w}</button>)}
-      </div>
-      <Field label="When is the visit?" type="date" value={on} onChange={setOn} />
-      <div className="chips" role="group" aria-label="Quick dates">
-        {days.map(([label, day]) => <button key={day} type="button" aria-pressed={on === day} onClick={() => setOn(day)}>{label}</button>)}
+      <div className="two">
+        <div className="choice">
+          <Field label="Who will fix it?" required value={worker} onChange={setWorker} suggestions={workersOf(data)} />
+          <div className="chips" role="group" aria-label="Workers you use most">
+            {workersOf(data).slice(0, 3).map((w) => <button key={w} type="button" aria-pressed={worker === w} onClick={() => setWorker(w)}>{w}</button>)}
+          </div>
+        </div>
+        <div className="choice">
+          <Field label="When?" type="date" value={on} onChange={setOn} />
+          <div className="chips" role="group" aria-label="Quick dates">
+            {days.map(([label, day]) => <button key={day} type="button" aria-pressed={on === day} onClick={() => setOn(day)}>{label}</button>)}
+          </div>
+        </div>
       </div>
     </Form>
   );
@@ -132,7 +137,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
       <Steps repair={r} />
 
       <section className="card next">
-        {r.status === 'new' && <><h2>Next: send someone</h2><Assign data={data} repair={r} onSaved={() => setOpen(null)} /></>}
+        {r.status === 'new' && <><h2>{r.sentBack ? 'Sent back: set a new visit' : 'Next: send someone'}</h2>{r.sentBack && <p>{r.sentBack}</p>}<Assign data={data} repair={r} onSaved={() => setOpen(null)} /></>}
         {r.status === 'scheduled' && (open === 'assign' ? (
           <><h2>Change the visit</h2><Assign data={data} repair={r} onSaved={() => setOpen(null)} /></>
         ) : (
@@ -167,7 +172,10 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
             <h2>Fixed {showDay(r.doneOn!)}</h2>
             {r.workDone && <p>{r.workDone}</p>}
             <p className="facts">{[r.worker && `By ${r.worker}`, r.cost !== null && money(r.cost), `${plural(Math.max(0, daysBetween(r.reportedOn, r.doneOn!)), 'day')} after it was sent in`].filter(Boolean).join(', ')}</p>
-            <button onClick={() => updateRepair(r.id, { status: r.worker || r.scheduledOn ? 'scheduled' : 'new', doneOn: null })}>Reopen</button>
+            <div className="acts">
+              <button onClick={() => setOpen('finish')}>{r.cost === null ? 'Add the cost' : 'Edit'}</button>
+              <button className="quiet" onClick={() => updateRepair(r.id, { status: 'new', doneOn: null, scheduledOn: null })}>Reopen</button>
+            </div>
           </>
         )}
       </section>
@@ -178,7 +186,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
       <Photos photos={r.photos} />
       {r.status !== 'done' && (
         <>
-          <PhotoInput photos={[]} onChange={(p) => addPhotos(r.id, p)} />
+          <PhotoInput photos={[]} onChange={(p) => void addPhotos(r.id, p)} />
           <label className="check"><input type="checkbox" checked={r.urgent} onChange={(e) => updateRepair(r.id, { urgent: e.target.checked })} /> This is urgent</label>
         </>
       )}
@@ -187,7 +195,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
       {r.notes.length > 0 && (
         <ul className="rows">{r.notes.map((n) => <li key={n.id}><div><time dateTime={n.on}>{showDay(n.on, false)}</time><span className="grow">{n.text}</span></div></li>)}</ul>
       )}
-      <form className="inline" onSubmit={(e) => { e.preventDefault(); if (note.trim()) addNote(r.id, note.trim()); setNote(''); }}>
+      <form className="inline" onSubmit={(e) => { e.preventDefault(); if (!note.trim()) return; addNote(r.id, note.trim()); setNote(''); }}>
         <input id="note" aria-label="New note" placeholder="Write a note" value={note} onChange={(e) => setNote(e.target.value)} />
         <button>Add note</button>
       </form>

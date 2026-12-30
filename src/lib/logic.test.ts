@@ -3,7 +3,7 @@ import { sampleData } from '@/data/sample';
 import type { Data, Policy, Reminder, Unit } from '@/data/types';
 import { addDays, addMonths, daysBetween, today } from './dates';
 import { renewalDraft } from './insurance';
-import { floorOf, floors, getAlerts, getHistory, nextDue, search, unitLight } from './logic';
+import { floorOf, floors, getAlerts, getHistory, nextDue, parseUnits, search, unitLight } from './logic';
 
 const NOW = '2026-12-30';
 const empty: Data = {
@@ -65,6 +65,21 @@ describe('leases and approvals', () => {
   });
 });
 
+describe('repairs on the list', () => {
+  const list = (change: object) => {
+    const d = sampleData();
+    return getAlerts({ ...d, repairs: [{ ...d.repairs[0], status: 'new', doneOn: null, scheduledOn: null, reportedOn: today(), ...change }] }, today()).filter((a) => a.id.startsWith('repair-'));
+  };
+  it('calms down once an urgent repair has a visit', () => {
+    expect(list({ urgent: true })[0].level).toBe('late');
+    expect(list({ urgent: true, status: 'scheduled', scheduledOn: today() })[0].level).toBe('soon');
+  });
+  it('brings back rejected work, even when it is new and not urgent', () => {
+    expect(list({})).toEqual([]);
+    expect(list({ sentBack: 'Still drips' })[0].detail).toContain('needs a new visit');
+  });
+});
+
 describe('building front', () => {
   it('reads the floor from common labels', () => {
     expect(['2B', '203', '1204', 'Rear', '7'].map(floorOf)).toEqual([2, 2, 12, null, null]);
@@ -76,11 +91,23 @@ describe('building front', () => {
     expect(floors(['Rear', '1', '2', 'Front', '3'].map(unit)).flat()).toHaveLength(5);
     expect(floors([])).toEqual([]);
   });
+  it('gives odd labels their own row and keeps the floors', () => {
+    expect(floors(['PH1', '101', '102', '201'].map(unit)).map((r) => r.map((u) => u.label))).toEqual([['PH1'], ['201'], ['101', '102']]);
+  });
   it('lights a window by its open repairs only', () => {
     const d = sampleData();
     expect(unitLight(d, 'b2-402')).toBe('urgent');
     expect(unitLight(d, 'b1-2B')).toBe('open');
     expect(unitLight(d, 'b1-1A')).toBe('off');
+  });
+});
+
+describe('typing apartments', () => {
+  it('reads ranges, words and mixed case', () => {
+    expect(parseUnits('1-4')).toEqual(['1', '2', '3', '4']);
+    expect(parseUnits('101 - 103, 1A-1C')).toEqual(['101', '102', '103', '1A', '1B', '1C']);
+    expect(parseUnits('1a 1A 2B Apt 3 #4, unit 5')).toEqual(['1A', '2B', '3', '4', '5']);
+    expect(parseUnits('Rear, PH1')).toEqual(['Rear', 'PH1']);
   });
 });
 
@@ -114,6 +141,7 @@ describe('search', () => {
     const d = sampleData();
     expect(search(d, 'marlow 402')[0].href).toBe('unit-b2-402');
     expect(search(d, 'dana').some((h) => h.href.startsWith('unit-'))).toBe(true);
+    expect(search(d, '5550110')[0].detail).toContain('555-0110');
     expect(search(d, '  ')).toEqual([]);
   });
 });

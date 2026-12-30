@@ -72,18 +72,23 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
     const age = daysBetween(r.reportedOn, now);
     const missed = r.scheduledOn !== null && r.scheduledOn < now;
     const stale = r.status === 'new' && age >= STALE_REPAIR_DAYS;
-    if (!r.urgent && !missed && !stale) continue;
+    const sentBack = r.status === 'new' && r.sentBack !== '';
+    if (!r.urgent && !missed && !stale && !sentBack) continue;
+    const planned = r.scheduledOn !== null && !missed;
+    const detail = missed
+      ? `visit was ${showDay(r.scheduledOn!, false)}, not closed`
+      : r.scheduledOn
+        ? `urgent, visit ${relative(r.scheduledOn, now)}`
+        : r.status === 'scheduled'
+          ? `urgent, ${r.worker} has no visit date`
+          : sentBack
+            ? 'sent back, needs a new visit'
+            : `${r.urgent ? 'urgent, ' : ''}nobody assigned${age > 0 ? ` for ${plural(age, 'day')}` : ''}`;
     alerts.push({
       id: `repair-${r.id}`,
-      level: r.urgent || missed ? 'late' : 'soon',
+      level: (r.urgent && !planned) || missed || sentBack ? 'late' : 'soon',
       title: r.title,
-      detail: `${unitName(data, r.unitId)}, ${
-        missed
-          ? `visit was ${showDay(r.scheduledOn!, false)}, not closed`
-          : r.scheduledOn
-            ? `urgent, visit ${relative(r.scheduledOn, now)}`
-            : `${r.urgent ? 'urgent, ' : ''}nobody assigned${age > 0 ? ` for ${plural(age, 'day')}` : ''}`
-      }`,
+      detail: `${unitName(data, r.unitId)}, ${detail}`,
       buildingId: r.buildingId,
       href: `repair-${r.id}`,
       rank: r.urgent ? -1000 - age : -age,
@@ -111,18 +116,46 @@ export const byLabel = (a: Unit, b: Unit) =>
 /** Rows of units from the top floor down, as they'd look on the front of the building. */
 export function floors(units: Unit[]): Unit[][] {
   const sorted = [...units].sort(byLabel);
-  if (sorted.length && sorted.every((u) => floorOf(u.label) !== null)) {
+  const odd = sorted.filter((u) => floorOf(u.label) === null);
+  if (sorted.length && odd.length < sorted.length / 2) {
     const map = new Map<number, Unit[]>();
     for (const u of sorted) {
-      const f = floorOf(u.label)!;
-      map.set(f, [...(map.get(f) ?? []), u]);
+      const f = floorOf(u.label);
+      if (f !== null) map.set(f, [...(map.get(f) ?? []), u]);
     }
-    return [...map.entries()].sort((a, b) => b[0] - a[0]).map(([, row]) => row);
+    const rows = [...map.entries()].sort((a, b) => b[0] - a[0]).map(([, row]) => row);
+    // Labels such as PH1 or Rear get a row of their own on top.
+    return odd.length ? [odd, ...rows] : rows;
   }
   const perRow = Math.min(6, Math.max(2, Math.ceil(Math.sqrt(sorted.length))));
   const rows: Unit[][] = [];
   for (let i = 0; i < sorted.length; i += perRow) rows.push(sorted.slice(i, i + perRow));
   return rows.reverse();
+}
+
+/** Reads what people type for a list of apartments: "1A, 1B", "101-108", "Apt 3" or "#4". */
+export function parseUnits(text: string): string[] {
+  const words = text
+    .replace(/\b(apartments?|apts?|units?)\b\.?/gi, ' ')
+    .replace(/#/g, ' ')
+    .replace(/(\w)\s*[-–]\s*(?=\w)/g, '$1-')
+    .split(/[\s,;]+/)
+    .filter(Boolean);
+  const labels = words.flatMap((word) => {
+    const numbers = word.match(/^(\d+)-(\d+)$/);
+    if (numbers) {
+      const [from, to] = [Number(numbers[1]), Number(numbers[2])];
+      if (to > from && to - from < 300) return Array.from({ length: to - from + 1 }, (_, i) => String(from + i));
+    }
+    const letters = word.match(/^(\d+)([a-z])-(\d+)?([a-z])$/i);
+    if (letters && (!letters[3] || letters[3] === letters[1])) {
+      const [from, to] = [letters[2], letters[4]].map((c) => c.toUpperCase().charCodeAt(0));
+      if (to > from) return Array.from({ length: to - from + 1 }, (_, i) => letters[1] + String.fromCharCode(from + i));
+    }
+    return [/^\d+[a-z]$/.test(word) ? word.toUpperCase() : word];
+  });
+  const seen = new Set<string>();
+  return labels.filter((l) => !seen.has(l.toLowerCase()) && seen.add(l.toLowerCase()));
 }
 
 export type Light = 'off' | 'open' | 'urgent';
@@ -218,6 +251,8 @@ export function search(data: Data, text: string): Hit[] {
     const all = fields.join(' ').toLowerCase();
     return words.every((w) => all.includes(w));
   };
+  /** Lets 5550110 find 555-0110. */
+  const digits = /^[\d\s()+.-]+$/.test(text) ? text.replace(/\D/g, '') : '';
   const building = (id: string) => data.buildings.find((b) => b.id === id) as Building;
   const hits: Hit[] = [];
   for (const b of data.buildings)
@@ -225,8 +260,8 @@ export function search(data: Data, text: string): Hit[] {
       hits.push({ id: b.id, title: b.name, detail: b.address, href: `building-${b.id}` });
   for (const u of data.units) {
     const b = building(u.buildingId);
-    if (match('apt', u.label, u.tenant, u.phone, b.name, b.code))
-      hits.push({ id: u.id, title: `${b.name}, apt ${u.label}`, detail: u.tenant || 'Vacant', href: `unit-${u.id}` });
+    if (match('apt', u.label, u.tenant, u.phone, b.name, b.code) || (digits.length >= 4 && u.phone.replace(/\D/g, '').includes(digits)))
+      hits.push({ id: u.id, title: `${b.name}, apt ${u.label}`, detail: [u.tenant || 'Vacant', u.phone].filter(Boolean).join(', '), href: `unit-${u.id}` });
   }
   for (const r of data.repairs) {
     const b = building(r.buildingId);

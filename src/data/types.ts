@@ -62,6 +62,8 @@ export interface Repair {
   workDone: string;
   cost: number | null;
   reportedBy: string;
+  /** Why the office rejected finished work. Empty once the work is finished again. */
+  sentBack: string;
   photos: Photo[];
   notes: Note[];
 }
