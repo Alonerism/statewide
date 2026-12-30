@@ -195,8 +195,11 @@ describe.skipIf(!base)('server', () => {
       expect(await office.status('PATCH', '/repairs/q1', { worker: 'Manny', status: 'scheduled', scheduledOn: '2026-12-31' })).toBe(200);
       expect(await ramon.status('POST', '/repairs/q1/review', { workDone: 'New glass' })).toBe(200);
       expect(await office.repair('q1')).toMatchObject({ status: 'review', worker: 'Manny', workDone: 'New glass', notes: [{ text: 'Glass is taped', by: 'Ramon Vega' }] });
-      expect(await office.status('PATCH', '/repairs/q1', { status: 'scheduled' })).toBe(200);
+      expect(await ramon.status('POST', '/repairs/q1/send-back', { reason: 'x' })).toBe(403);
+      expect(await office.status('POST', '/repairs/q1/send-back', { reason: 'It still rattles' })).toBe(200);
+      expect(await ramon.repair('q1')).toMatchObject({ status: 'new', scheduledOn: null, sentBack: 'It still rattles' });
       expect(await ramon.status('POST', '/repairs/q1/review', { workDone: 'New glass, sealed' })).toBe(200);
+      expect(await office.repair('q1')).toMatchObject({ status: 'review', sentBack: '' });
       expect(await office.status('PATCH', '/repairs/q1', { status: 'done' })).toBe(400);
       expect(await office.status('PATCH', '/repairs/q1', { status: 'done', doneOn: '2026-12-31', cost: 210.5 })).toBe(200);
       expect(await office.repair('q1')).toMatchObject({ status: 'done', doneOn: '2026-12-31', cost: 210.5, approvedBy: 'Olive Office' });

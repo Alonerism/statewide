@@ -78,6 +78,8 @@ export interface Repair {
   workDone: string;
   cost: number | null;
   reportedBy: string;
+  /** Why the office did not accept the work yet. Empty when it was not sent back. */
+  sentBack: string;
   /** Who in the office marked it done. Empty while it is open. */
   approvedBy: string;
   photos: Photo[];

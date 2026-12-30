@@ -7,21 +7,21 @@ One place for the office of a company that manages apartment buildings.
 - **Insurance and dates:** alerts 60 days before a policy ends and 30 days before an inspection or other date.
 - **Repairs:** open work orders by urgency, with worker, visit date, notes, and what was fixed there before.
 
-## Status
+## Two ways to run
 
-This version runs on made-up data kept in the browser (`src/data/sample.ts`). There is no sign-in or shared
-database yet, so don't enter real tenant details. All saving goes through `src/data/store.ts`, which the
-database will replace.
+- **For real:** `npm run build` makes a site that saves to its own server and a Postgres database, with sign-in for the
+  office and for building managers. [server/README.md](server/README.md) has the setup, the permissions and the backups.
+- **Sample:** `npm run dev` and `npm run build:preview` use made-up data kept in the browser (`src/data/sample.ts`), with
+  no sign-in. Don't enter real tenant details there.
 
-The files in `supabase/` belong to the old app. Don't run them on a new database: `005_setup_admin_user.sql`
-leaves the email queue, with tenant names and phone numbers, open to everyone.
+The screens read and change everything through `src/data/store.ts`, and don't know which of the two they are in.
 
-## Run it
+This repository is public. Passwords, staff email addresses and tenant details don't belong in it.
 
 ```sh
 npm install
-npm run dev            # http://localhost:8080
-npm test
+npm run dev            # the sample, at http://localhost:8080
+npm test               # see server/README.md for the server tests
 npm run build
-npm run build:preview  # the whole app in one HTML file, in dist-single/
+npm run build:preview  # the sample in one HTML file, in dist-single/
 ```

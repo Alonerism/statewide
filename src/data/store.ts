@@ -3,7 +3,7 @@ import { nextDue } from '@/lib/logic';
 import { today } from '@/lib/dates';
 import { sampleData } from './sample';
 import { LIVE, startSync, toBlob, type Saved, type Session } from './sync';
-import type { Building, Data, Note, Photo, Policy, Reminder, Repair, Unit, User } from './types';
+import type { Building, Data, Day, Note, Photo, Policy, Reminder, Repair, Unit, User } from './types';
 
 /**
  * Everything the screens read and change. Changes show at once. In the production build they are also
@@ -26,6 +26,8 @@ function load(): Data {
 }
 
 let data = load();
+/** Whether the sample could keep the last change. Browsers only give it a few megabytes. */
+let stored = true;
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((l) => l());
 const subscribe = (l: () => void) => {
@@ -38,8 +40,9 @@ function set(next: Data) {
   if (!LIVE) {
     try {
       localStorage.setItem(KEY, JSON.stringify(data));
+      stored = true;
     } catch {
-      // Changes still work until the page closes.
+      stored = false;
     }
   }
   tell();
@@ -65,6 +68,7 @@ function merge(saved: Saved[]) {
 
 const sync = LIVE ? startSync(set, merge, tell) : null;
 const send: NonNullable<typeof sync>['send'] = (...requests) => sync?.send(...requests);
+const deliver: NonNullable<typeof sync>['deliver'] = async (request) => (sync ? sync.deliver(request) : stored);
 
 export const useData = (): Data => useSyncExternalStore(subscribe, () => data);
 
@@ -126,20 +130,30 @@ const upload = (repairId: string, photos: Photo[]) =>
     ? photos.map((p) => ({ method: 'PUT' as const, path: `/repairs/${repairId}/photos/${p.id}?on=${p.on}&after=${p.after ? 1 : 0}`, body: toBlob(p.url) }))
     : [];
 
-/** The number shown at first is a guess. The server gives the real one a moment later. */
-export function addRepair(draft: Omit<Repair, 'id' | 'number' | 'notes' | 'approvedBy'>): string {
+/**
+ * Gives the new repair's id once it is really saved, or null when it was not. Until then the caller must keep what was
+ * typed. The number shown at first is a guess, and the server gives the real one.
+ */
+export async function addRepair(draft: Omit<Repair, 'id' | 'number' | 'notes' | 'approvedBy' | 'sentBack'>): Promise<string | null> {
   const id = newId();
   const number = Math.max(1000, ...data.repairs.map((r) => r.number)) + 1;
   const photos = own(draft.photos);
-  set({ ...data, repairs: [...data.repairs, { ...draft, photos, id, number, notes: [], approvedBy: draft.status === 'done' ? byMe() : '' }] });
-  send({ method: 'POST', path: '/repairs', body: { ...draft, photos: undefined, id } }, ...upload(id, photos));
-  return id;
+  const before = data;
+  set({ ...data, repairs: [...data.repairs, { ...draft, photos, id, number, notes: [], sentBack: '', approvedBy: draft.status === 'done' ? byMe() : '' }] });
+  if (!LIVE && !stored) {
+    set(before);
+    return null;
+  }
+  const saved = deliver({ method: 'POST', path: '/repairs', body: { ...draft, photos: undefined, id } });
+  // A refused photo shows as an error. It does not undo the report, or people would send that twice.
+  await Promise.all(upload(id, photos).map(deliver));
+  return (await saved) ? id : null;
 }
 
 export type RepairChange = Partial<Pick<Repair, 'title' | 'details' | 'urgent' | 'status' | 'worker' | 'scheduledOn' | 'doneOn' | 'workDone' | 'cost'>>;
 
 export function updateRepair(id: string, c: RepairChange) {
-  change(id, (r) => ({ ...c, approvedBy: (c.status ?? r.status) !== 'done' ? '' : r.approvedBy || byMe() }));
+  change(id, (r) => ({ ...c, ...((c.status ?? r.status) === 'done' ? { approvedBy: r.approvedBy || byMe(), sentBack: '' } : { approvedBy: '' }) }));
   send({ method: 'PATCH', path: `/repairs/${id}`, body: c });
 }
 
@@ -149,28 +163,42 @@ export function addNote(id: string, text: string) {
   send({ method: 'PUT', path: `/repairs/${id}/notes/${note.id}`, body: { on: note.on, text } });
 }
 
-export function addPhotos(id: string, added: Photo[]) {
+/** True once every photo is really saved. */
+export async function addPhotos(id: string, added: Photo[]): Promise<boolean> {
+  const before = data;
   const photos = own(added);
   change(id, (r) => ({ photos: [...r.photos, ...photos] }));
-  send(...upload(id, photos));
+  if (!LIVE && !stored) {
+    set(before);
+    return false;
+  }
+  return (await Promise.all(upload(id, photos).map(deliver))).every(Boolean);
 }
 
-/** The work is finished. The repair stays open until the office approves it. */
-export function sendForReview(id: string, workDone: string, added: Photo[]) {
+/** The work is finished. The repair stays open until the office approves it. True once this is really saved. */
+export async function sendForReview(id: string, workDone: string, added: Photo[]): Promise<boolean> {
+  const before = data;
   const photos = own(added);
-  change(id, (r) => ({ status: 'review', workDone, photos: [...r.photos, ...photos] }));
-  send(...upload(id, photos), { method: 'POST', path: `/repairs/${id}/review`, body: { workDone } });
+  change(id, (r) => ({ status: 'review', workDone, sentBack: '', photos: [...r.photos, ...photos] }));
+  if (!LIVE && !stored) {
+    set(before);
+    return false;
+  }
+  // The photos go first, so the office never checks a repair whose pictures are still on their way.
+  const uploads = upload(id, photos).map(deliver);
+  const sent = deliver({ method: 'POST', path: `/repairs/${id}/review`, body: { workDone } });
+  await Promise.all(uploads);
+  return sent;
 }
 
 export function approveRepair(id: string, cost: number | null) {
   updateRepair(id, { status: 'done', doneOn: today(), cost });
 }
 
+/** Back to the manager with the reason. The visit has to be planned again. */
 export function sendBack(id: string, reason: string) {
-  const r = data.repairs.find((x) => x.id === id);
-  if (!r) return;
-  addNote(id, `Sent back by the office: ${reason}`);
-  updateRepair(id, { status: r.worker || r.scheduledOn ? 'scheduled' : 'new' });
+  change(id, () => ({ status: 'new', scheduledOn: null, sentBack: reason }));
+  send({ method: 'POST', path: `/repairs/${id}/send-back`, body: { reason } });
 }
 
 export function deleteRepair(id: string) {
@@ -218,9 +246,9 @@ export function saveReminder(draft: Draft<Reminder>) {
   send({ method: 'PUT', path: `/reminders/${reminder.id}`, body: reminder });
 }
 
-export function finishReminder(r: Reminder) {
+export function finishReminder(r: Reminder, on: Day = today()) {
   const next = nextDue(r);
-  saveReminder({ ...r, doneOn: [...r.doneOn, today()], dueOn: next ?? r.dueOn, closed: next === null });
+  saveReminder({ ...r, doneOn: [...r.doneOn, on], dueOn: next ?? r.dueOn, closed: next === null });
 }
 
 export function deleteReminder(id: string) {

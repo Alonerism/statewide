@@ -17,9 +17,9 @@ export async function loadSample(db: Db, d: Data) {
         [u.id, u.buildingId, u.label, u.tenant, u.phone, u.notes, u.rent, u.leaseEndsOn]);
     for (const r of d.repairs) {
       await tx.query(
-        `insert into repairs (id, number, building_id, unit_id, title, details, urgent, status, worker, scheduled_on, reported_on, done_on, work_done, cost, reported_by, approved_by)
-         values ($1, nextval('repair_number'), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
-        [r.id, r.buildingId, r.unitId, r.title, r.details, r.urgent, r.status, r.worker, r.scheduledOn, r.reportedOn, r.doneOn, r.workDone, r.cost, r.reportedBy, r.approvedBy]);
+        `insert into repairs (id, number, building_id, unit_id, title, details, urgent, status, worker, scheduled_on, reported_on, done_on, work_done, cost, reported_by, approved_by, sent_back)
+         values ($1, nextval('repair_number'), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+        [r.id, r.buildingId, r.unitId, r.title, r.details, r.urgent, r.status, r.worker, r.scheduledOn, r.reportedOn, r.doneOn, r.workDone, r.cost, r.reportedBy, r.approvedBy, r.sentBack]);
       for (const n of r.notes)
         await tx.query('insert into notes (id, repair_id, written_on, text, written_by) values ($1, $2, $3, $4, $5)', [n.id, r.id, n.on, n.text, n.by]);
     }

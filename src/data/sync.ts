@@ -71,7 +71,7 @@ export function toBlob(dataUrl: string): Blob {
  */
 export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) => void, changed: () => void) {
   let session: Session = { status: 'loading', me: null, users: [], saving: false, offline: false, error: '' };
-  const queue: (Request & { sent?: boolean })[] = [];
+  const queue: (Request & { sent?: boolean; settle?: (saved: boolean) => void })[] = [];
   let running = false;
   let edits = 0;
   let last = '';
@@ -127,6 +127,7 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
       try {
         saved.push(await (await call(next.method, next.path, next.body)).json());
         queue.shift();
+        next.settle?.(true);
         if (session.offline) update({ offline: false });
       } catch (e) {
         if (e instanceof Unreachable) {
@@ -139,6 +140,7 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
         } else {
           refused ||= (e as Error).message;
           queue.shift();
+          next.settle?.(false);
         }
       }
     }
@@ -159,7 +161,8 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
     await call('POST', path, body);
     const held = queue.splice(0);
     await refresh();
-    if (held.length && session.me?.id === before) {
+    if (session.me?.id !== before) held.forEach((r) => r.settle?.(false));
+    else if (held.length) {
       queue.push(...held);
       update({ saving: true });
       void run();
@@ -189,12 +192,20 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
       update({ saving: true });
       void run();
     },
+    /** Like send, for one request. True once the server has it, however long that takes, and false if it was refused. */
+    deliver(request: Request): Promise<boolean> {
+      edits++;
+      const delivered = new Promise<boolean>((settle) => queue.push({ ...request, settle }));
+      update({ saving: true });
+      void run();
+      return delivered;
+    },
     dismissError: () => update({ error: '' }),
     signIn: (email: string, password: string) => enter('/session', { email, password }),
     choosePassword: (token: string, password: string) => enter('/password', { token, password }),
     async signOut() {
       await call('DELETE', '/session');
-      queue.length = 0;
+      queue.splice(0).forEach((r) => r.settle?.(false));
       session = { ...session, me: null, users: [] };
       signedOut();
     },

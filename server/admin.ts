@@ -1,4 +1,7 @@
+import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { cp, mkdir, readdir, rename, rm } from 'node:fs/promises';
+import path from 'node:path';
 import { z } from 'zod';
 import { sampleData } from '../src/data/sample';
 import { passwordUrl } from './app';
@@ -9,7 +12,38 @@ import { settings } from './settings';
 
 const help = `Usage:
   npm run admin -- office "Full Name" name@example.com   Adds someone to the office, or finds them, and prints a link for choosing a password
-  npm run admin -- sample                                Fills an empty database with made-up buildings`;
+  npm run admin -- sample                                Fills an empty database with made-up buildings
+  npm run admin -- backup <folder>                       Saves the database and all files there, and keeps the last 30 days of databases`;
+
+const KEEP = 30;
+
+/** Needs Postgres's own pg_dump. The database goes first, so every file it knows about is copied after it. */
+async function backup(folder: string) {
+  await mkdir(folder, { recursive: true });
+  const name = `statewide-${new Date().toISOString().slice(0, 10)}.dump`;
+  const file = path.join(folder, name);
+  await new Promise<void>((ok, fail) =>
+    // The address goes in the environment, because other people on the computer can read a command's arguments.
+    spawn('pg_dump', ['--format=custom', `--file=${file}.part`], { stdio: 'inherit', env: { ...process.env, ...pgEnv(s.databaseUrl) } })
+      .on('error', () => fail(new Error('pg_dump did not start. It comes with Postgres and has to be on the PATH.')))
+      .on('exit', (code) => (code === 0 ? ok() : fail(new Error('pg_dump failed, so there is no new backup.')))),
+  );
+  await rename(`${file}.part`, file);
+  // A stored file never changes, so only new ones are copied.
+  await mkdir(s.filesFolder, { recursive: true });
+  await cp(s.filesFolder, path.join(folder, 'files'), { recursive: true, force: false, filter: (f) => !f.endsWith('.part') });
+  const dumps = (await readdir(folder)).filter((f) => /^statewide-\d{4}-\d\d-\d\d\.dump$/.test(f)).sort();
+  for (const old of dumps.slice(0, -KEEP)) await rm(path.join(folder, old));
+  return file;
+}
+
+function pgEnv(address: string) {
+  const u = new URL(address);
+  const env: Record<string, string> = { PGHOST: u.searchParams.get('host') ?? u.hostname, PGPORT: u.port || '5432', PGUSER: decodeURIComponent(u.username), PGPASSWORD: decodeURIComponent(u.password), PGDATABASE: decodeURIComponent(u.pathname.slice(1)) };
+  const ssl = u.searchParams.get('sslmode');
+  if (ssl) env.PGSSLMODE = ssl;
+  return env;
+}
 
 const [command, ...args] = process.argv.slice(2);
 const s = settings();
@@ -28,6 +62,8 @@ try {
   } else if (command === 'sample' && !args.length) {
     await loadSample(db, sampleData());
     console.log('Made-up buildings added.');
+  } else if (command === 'backup' && args.length === 1) {
+    console.log(`Saved ${await backup(path.resolve(args[0]))}`);
   } else {
     console.log(help);
     process.exitCode = 1;

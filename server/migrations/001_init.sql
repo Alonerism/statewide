@@ -81,6 +81,8 @@ create table repairs (
   reported_on     date not null,
   done_on         date,
   work_done       text not null default '',
+  -- Why the office did not accept the work yet. Empty again once it is sent for review.
+  sent_back       text not null default '',
   cost            numeric(12, 2) check (cost >= 0),
   reported_by     text not null default '',
   reported_by_id  text references users (id),

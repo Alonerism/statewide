@@ -282,7 +282,7 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     await change(c, async (tx) => {
       const r = await repairFor(tx, c.get('me'), repairId);
       if (r.status === 'done') throw stop(409, 'This repair is already closed.');
-      await tx.query("update repairs set status = 'review', work_done = $2 where id = $1", [repairId, workDone]);
+      await tx.query("update repairs set status = 'review', work_done = $2, sent_back = '' where id = $1", [repairId, workDone]);
     });
     return sendRepair(c, repairId);
   });
@@ -308,9 +308,20 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
       if (done && !doneOn) throw stop(400, 'Say which day it was done.');
       await tx.query(
         `update repairs set title = $2, details = $3, urgent = $4, status = $5, worker = $6, scheduled_on = $7, done_on = $8, work_done = $9, cost = $10,
-           approved_by = $11, approved_by_id = $12 where id = $1`,
+           approved_by = $11, approved_by_id = $12, sent_back = case when $5 = 'done' then '' else sent_back end where id = $1`,
         [repairId, has('title', r.title), has('details', r.details), has('urgent', r.urgent), next, has('worker', r.worker), has('scheduledOn', r.scheduled_on), doneOn,
           has('workDone', r.work_done), has('cost', r.cost), newlyDone ? me.name : done ? r.approved_by : '', newlyDone ? me.id : done ? r.approved_by_id : null]);
+    });
+    return sendRepair(c, repairId);
+  });
+
+  api.post('/repairs/:id/send-back', async (c) => {
+    const repairId = key(c);
+    const { reason } = await body(c, z.object({ reason: text.min(1) }));
+    await change(c, async (tx) => {
+      const r = await repairFor(tx, c.get('me'), repairId);
+      if (r.status === 'done') throw stop(409, 'This repair is already closed.');
+      await tx.query("update repairs set status = 'new', scheduled_on = null, sent_back = $2 where id = $1", [repairId, reason]);
     });
     return sendRepair(c, repairId);
   });

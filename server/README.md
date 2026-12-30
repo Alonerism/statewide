@@ -1,0 +1,78 @@
+# The StateWide server
+
+One Node process that serves the site and saves its data. It needs Node 22.12 or newer, Postgres 16 or newer, and a
+folder for photos and policy papers. It works on Linux and Windows, and uses no other service.
+
+## Set it up
+
+1. Make a database and a user that owns it. The user needs no special rights.
+   ```sql
+   create role statewide login password 'choose-a-password';
+   create database statewide owner statewide;
+   ```
+2. Copy `.env.example` to `.env` and fill it in. `.env` must never be committed, because this repository is public.
+3. Build and start. The tables are made and updated by themselves at each start.
+   ```sh
+   npm ci
+   npm run build
+   npm start
+   ```
+4. Add the first person in the office. This prints a link for choosing a password, which works once, for 7 days. The office
+   adds everyone else from inside the app. The same command makes a new link if everyone in the office is locked out.
+   ```sh
+   npm run admin -- office "Full Name" name@example.com
+   ```
+
+Put an HTTPS proxy in front before anyone uses it over the internet, and set `PUBLIC_URL` and `BEHIND_PROXY` to match.
+`GET /api/health` answers `{"ok":true}` while the app and its database work.
+
+Only `dist`, `dist-server` and `.env` are needed on the server itself, with the photo folder.
+
+## Try it with made-up data
+
+`npm run admin -- sample` fills an empty database with made-up buildings. While changing the screens, run
+`npm run dev:server` and `npm run dev:live` side by side, and open http://localhost:8080.
+
+## Who can do what
+
+| | Office | Building manager |
+|---|---|---|
+| Buildings, apartments, repairs | All | Only in their own buildings, without tenants, rent, leases, costs or office notes on the building |
+| Insurance, dates, people | Everything | Nothing |
+| Send a request, add notes and photos, say the work is finished | Yes | Yes, until the office closes the repair |
+| Assign, send back, approve, delete | Yes | No |
+
+The server checks this on every request, in `app.ts` and `data.ts`. The screens are not trusted to do it.
+
+## Good to know
+
+- **History:** the `changes` table keeps every change to a record, with who made it and what it said before.
+- **Deleting:** repairs, policies and apartments are hidden, not erased.
+- **Files:** Postgres holds only a file's name and details. The file is in `FILES_DIR`, and only opens through the app for
+  people who may see it. `files.ts` has the few calls that another kind of storage would need to offer.
+- **Yardi:** buildings and apartments have a `yardi_code`, so that a later import can be run again without making copies.
+- **One process:** failed sign-ins are counted in memory. Running several copies at once would need that moved to Postgres.
+
+## Back up and restore
+
+One command saves the database and the files. Run it every night, and copy the folder to another place, because a backup on
+the same computer is lost along with it. It keeps the last 30 databases and every file.
+
+```sh
+npm run admin -- backup /var/backups/statewide
+```
+
+To restore, stop StateWide, then load both into an empty database and an empty folder:
+
+```sh
+pg_restore --no-owner --exit-on-error --dbname="$DATABASE_URL" /var/backups/statewide/statewide-2027-01-31.dump
+cp -r /var/backups/statewide/files/. "$FILES_DIR"
+```
+
+## Tests
+
+The server tests make their own database and drop it afterwards. They are skipped without an address:
+
+```sh
+TEST_DATABASE_URL=postgres://user:password@localhost:5432/postgres npm test
+```
