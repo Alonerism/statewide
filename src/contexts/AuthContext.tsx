@@ -42,25 +42,64 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
-    // Get initial session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        fetchProfile(session.user.id).then(setProfile);
-      }
-      setLoading(false);
-    });
+    let isMounted = true;
+    let timeoutTriggered = false;
 
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
+    // Timeout to prevent infinite loading (5 seconds max)
+    const timeout = setTimeout(() => {
+      if (isMounted && loading) {
+        console.warn('Auth session check timed out');
+        timeoutTriggered = true;
+        setLoading(false);
+        // Don't set user - this will trigger redirect to login
+      }
+    }, 5000);
+
+    // Get initial session
+    supabase.auth.getSession()
+      .then(async ({ data: { session }, error }) => {
+        if (!isMounted) return;
+
+        if (error) {
+          console.error('Error getting session:', error);
+          setLoading(false);
+          return;
+        }
+
         setSession(session);
         setUser(session?.user ?? null);
 
         if (session?.user) {
-          const profile = await fetchProfile(session.user.id);
-          setProfile(profile);
+          try {
+            const profile = await fetchProfile(session.user.id);
+            if (isMounted) setProfile(profile);
+          } catch (e) {
+            console.error('Error fetching profile:', e);
+          }
+        }
+
+        if (isMounted) setLoading(false);
+      })
+      .catch((error) => {
+        console.error('Session check failed:', error);
+        if (isMounted) setLoading(false);
+      });
+
+    // Listen for auth changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      async (event, session) => {
+        if (!isMounted) return;
+
+        setSession(session);
+        setUser(session?.user ?? null);
+
+        if (session?.user) {
+          try {
+            const profile = await fetchProfile(session.user.id);
+            if (isMounted) setProfile(profile);
+          } catch (e) {
+            console.error('Error fetching profile on auth change:', e);
+          }
         } else {
           setProfile(null);
         }
@@ -68,7 +107,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     );
 
-    return () => subscription.unsubscribe();
+    return () => {
+      isMounted = false;
+      clearTimeout(timeout);
+      subscription.unsubscribe();
+    };
   }, []);
 
   const signIn = async (email: string, password: string) => {

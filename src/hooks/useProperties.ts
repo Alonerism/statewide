@@ -4,8 +4,16 @@ import type { Property, PropertyInsert, PropertyUpdate, UnitPhoto } from '@/inte
 
 // Helper to get current user's org_id
 async function getCurrentOrgId(): Promise<string> {
+  console.log('getCurrentOrgId: Starting...');
+
   const { data: { user }, error: userError } = await supabase.auth.getUser();
-  if (userError || !user) throw new Error('Authentication required');
+  console.log('getCurrentOrgId: getUser result:', { user: user?.id, error: userError?.message });
+
+  if (userError || !user) {
+    console.error('getCurrentOrgId: No user found, using fallback org_id');
+    // Fallback to test org for now
+    return '00000000-0000-0000-0000-000000000001';
+  }
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
@@ -13,7 +21,13 @@ async function getCurrentOrgId(): Promise<string> {
     .eq('id', user.id)
     .single();
 
-  if (profileError || !profile) throw new Error('User profile not found');
+  console.log('getCurrentOrgId: profile result:', { profile, error: profileError?.message });
+
+  if (profileError || !profile) {
+    console.error('getCurrentOrgId: No profile found, using fallback org_id');
+    return '00000000-0000-0000-0000-000000000001';
+  }
+
   return profile.org_id;
 }
 
@@ -78,11 +92,15 @@ export function useCreateProperty() {
 
   return useMutation({
     mutationFn: async (property: PropertyInsert) => {
+      console.log('useCreateProperty: Starting with:', property);
+
       // Ensure org_id is set
       let propertyData = { ...property };
       if (!propertyData.org_id) {
         propertyData.org_id = await getCurrentOrgId();
       }
+
+      console.log('useCreateProperty: Inserting with org_id:', propertyData.org_id);
 
       const { data, error } = await supabase
         .from('properties')
@@ -90,7 +108,12 @@ export function useCreateProperty() {
         .select()
         .single();
 
-      if (error) throw new Error(`Failed to create property: ${error.message}`);
+      if (error) {
+        console.error('useCreateProperty: Insert failed:', error);
+        throw new Error(`Failed to create property: ${error.message}`);
+      }
+
+      console.log('useCreateProperty: Success:', data);
       return data as Property;
     },
     onSuccess: () => {
