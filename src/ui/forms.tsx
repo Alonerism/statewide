@@ -69,8 +69,8 @@ export function FinishForm({ data, repair, onClose }: Close & { data: Data; repa
   const [cost, setCost] = useState('');
   const [on, setOn] = useState(today());
   return (
-    <Dialog title="Mark as done" onClose={onClose}>
-      <Form submit="Mark as done" onSubmit={() => {
+    <Dialog title="It is fixed" onClose={onClose}>
+      <Form submit="Close the repair" onSubmit={() => {
         updateRepair(repair.id, { status: 'done', workDone: workDone.trim(), worker: worker.trim(), cost: num(cost), doneOn: on });
         onClose();
       }}>

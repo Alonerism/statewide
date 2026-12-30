@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Search } from 'lucide-react';
+import { DoorOpen, House, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
 import { resetSample, setViewer, useData, useViewer } from '@/data/store';
 import { search } from '@/lib/logic';
 import { useRoute } from '@/lib/route';
@@ -10,6 +10,8 @@ import { Insurance } from '@/screens/Insurance';
 import { ManagerApp } from '@/screens/ManagerApp';
 import { RepairPage, Repairs } from '@/screens/Repairs';
 import { UnitPage } from '@/screens/UnitPage';
+import { RepairForm } from '@/ui/forms';
+import { Logo } from '@/ui/Logo';
 import type { Data } from '@/data/types';
 
 function Screen({ data, route }: { data: Data; route: string }) {
@@ -30,7 +32,7 @@ function Screen({ data, route }: { data: Data; route: string }) {
     const r = data.repairs.find((x) => x.id === id);
     if (r) return <RepairPage key={r.id} data={data} repair={r} />;
   }
-  if (page !== 'home') return <main className="narrow"><h1>Not found</h1><p>This may have been deleted. <a href="#home">Go to all buildings</a></p></main>;
+  if (page !== 'home') return <main className="column"><h1>Not found</h1><p>This may have been deleted. <a href="#home">Go to all buildings</a></p></main>;
   return <Home data={data} />;
 }
 
@@ -40,7 +42,7 @@ function SearchBox({ data }: { data: Data }) {
   return (
     <div className="search" onKeyDown={(e) => e.key === 'Escape' && setText('')}>
       <Search aria-hidden />
-      <input id="search" type="search" placeholder="Building, apartment, tenant or repair" aria-label="Search" autoComplete="off" value={text}
+      <input id="search" type="search" placeholder="Search buildings, tenants, repairs" aria-label="Search" autoComplete="off" value={text}
         onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) { location.hash = hits[0].href; setText(''); } }} />
       {text.trim() && (
         <ul className="hits rows">
@@ -58,13 +60,19 @@ export function App() {
   const viewer = useViewer();
   const manager = data.managers.find((m) => m.id === viewer);
   const page = route.split('-')[0];
+  const [adding, setAdding] = useState(false);
+  /** New repairs start from the building or apartment on screen. */
+  const [, shown = ''] = route.split(/-(.*)/);
+  const unit = page === 'unit' ? data.units.find((u) => u.id === shown) : undefined;
+  const buildingId = unit?.buildingId ?? (page === 'building' ? shown.split('-')[0] : undefined);
+  const waiting = data.repairs.filter((r) => r.status === 'review').length;
   useEffect(() => {
     scrollTo(0, 0);
   }, [route]);
   const tab = (id: string, on: string[]) => ({ href: `#${id}`, 'aria-current': on.includes(page) ? ('page' as const) : undefined });
   const sample = (
     <div className="sample">
-      <span>Made-up sample. See it as</span>
+      <span>Sample data. See it as</span>
       <select aria-label="See it as" value={manager?.id ?? 'office'} onChange={(e) => { setViewer(e.target.value); location.hash = 'home'; }}>
         <option value="office">The office</option>
         {data.managers.map((m) => <option key={m.id} value={m.id}>{m.name}, building manager</option>)}
@@ -76,17 +84,23 @@ export function App() {
   return (
     <>
       {sample}
-      <header className="bar">
-        <a className="logo" href="#home">StateWide</a>
-        <nav aria-label="Main">
-          <a {...tab('home', ['home', 'building'])}>Buildings</a>
-          <a {...tab('repairs', ['repairs', 'repair'])}>Repairs</a>
-          <a {...tab('apartments', ['apartments', 'unit'])}>Apartments</a>
-          <a {...tab('insurance', ['insurance'])}>Insurance</a>
-        </nav>
-        <SearchBox data={data} />
-      </header>
-      <Screen data={data} route={route} />
+      <div className="shell">
+        <header className="side">
+          <a className="logo" href="#home"><Logo /> StateWide</a>
+          <button className="orange" onClick={() => setAdding(true)}><Plus /> New repair</button>
+          <nav aria-label="Main">
+            <a {...tab('home', ['home', 'building'])}><House /> Home</a>
+            <a {...tab('repairs', ['repairs', 'repair'])}><Wrench /> Repairs{waiting > 0 && <em aria-label={`${waiting} waiting for your OK`}>{waiting}</em>}</a>
+            <a {...tab('apartments', ['apartments', 'unit'])}><DoorOpen /> Apartments</a>
+            <a {...tab('insurance', ['insurance'])}><ShieldCheck /> Insurance</a>
+          </nav>
+        </header>
+        <div className="page">
+          <SearchBox data={data} />
+          <Screen data={data} route={route} />
+        </div>
+      </div>
+      {adding && <RepairForm data={data} buildingId={buildingId} unitId={unit?.id} onClose={() => setAdding(false)} />}
     </>
   );
 }

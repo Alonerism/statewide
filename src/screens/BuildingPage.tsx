@@ -5,13 +5,14 @@ import type { Building, Data, Policy, Reminder } from '@/data/types';
 import { daysBetween, money, plural, relative, showDay, today, yearOf } from '@/lib/dates';
 import { getAlerts, getHistory, previousPolicy, REMINDER_WARNING_DAYS } from '@/lib/logic';
 import { AlertList, Back } from '@/ui/bits';
-import { Facade } from '@/ui/Facade';
-import { BuildingForm, PolicyForm, ReminderForm, RepairForm } from '@/ui/forms';
+import { Facade, Sky } from '@/ui/Facade';
+import { BuildingForm, PolicyForm, ReminderForm } from '@/ui/forms';
+import { KindIcon } from '@/ui/kind';
 import { History } from '@/ui/History';
 import { PolicyRow } from '@/ui/PolicyRow';
 
 type Open =
-  | { what: 'building' | 'repair' }
+  | { what: 'building' }
   | { what: 'policy'; policy?: Policy; renew?: Policy }
   | { what: 'reminder'; reminder?: Reminder }
   | null;
@@ -27,24 +28,26 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
   const reminders = data.reminders.filter((r) => r.buildingId === b.id && !r.closed).sort((x, y) => x.dueOn.localeCompare(y.dueOn));
 
   return (
-    <main className="split">
-      <aside className="front">
-        <Back href="home">All buildings</Back>
-        <Facade data={data} building={b} links />
-        <p className="legend">Pick a window to open that apartment. <span><i className="window open" /> open repair</span> <span><i className="window urgent" /> urgent</span></p>
-      </aside>
-      <section>
-        <div className="title">
+    <main>
+      <section className="scene inside">
+        <Sky />
+        <div className="about">
+          <Back href="home">All buildings</Back>
           <h1>{b.name}</h1>
-          <button className="primary" onClick={() => setOpen({ what: 'repair' })}><Plus /> New repair</button>
+          <p>{b.address}</p>
+          <p>{plural(units.length, 'apartment')}, {units.filter((u) => !u.tenant).length} vacant{manager && <><br />Manager: {manager.name}</>}</p>
+          <div className="acts">
+            <button onClick={() => setOpen({ what: 'building' })}><Pencil /> Edit building</button>
+          </div>
         </div>
-        <p className="facts">
-          {b.address}. {plural(units.length, 'apartment')}, {units.filter((u) => !u.tenant).length} vacant. {money(spent)} on repairs in {yearOf(today())}.
-          <button className="quiet" onClick={() => setOpen({ what: 'building' })}><Pencil /> Edit</button>
-        </p>
-        {manager && <p className="facts">Manager: {manager.name}</p>}
+        <div className="stand">
+          <Facade data={data} building={b} links />
+        </div>
+      </section>
+      <p className="legend">Pick a window to open that apartment. <span><i className="open" /> open repair</span> <span><i className="urgent" /> urgent</span></p>
+      <div className="column">
         {b.notes && <p className="note">{b.notes}</p>}
-        {alerts.length > 0 && <AlertList alerts={alerts} />}
+        {alerts.length > 0 && <><h2>What needs you</h2><AlertList alerts={alerts} /></>}
 
         <nav className="tabs" aria-label={b.name}>
           <a href={`#building-${b.id}`} aria-current={tab !== 'insurance' ? 'page' : undefined}>History</a>
@@ -52,7 +55,10 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
         </nav>
 
         {tab !== 'insurance' ? (
-          <History data={data} buildingId={b.id} />
+          <>
+            <p className="facts">{money(spent)} spent on repairs in {yearOf(today())}.</p>
+            <History data={data} buildingId={b.id} />
+          </>
         ) : (
           <>
             <div className="title">
@@ -78,12 +84,12 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
                   return (
                     <li key={r.id}>
                       <div>
-                        <span className={`dot ${left < 0 ? 'late' : left <= REMINDER_WARNING_DAYS ? 'soon' : 'ok'}`} />
+                        <KindIcon title={r.title} kind="date" hot={left < 0} />
                         <span className="grow">
                           <b>{r.title}</b>
                           <small>{r.doneOn.length ? `Last done ${showDay(r.doneOn[r.doneOn.length - 1])}` : 'Not done yet'}</small>
                         </span>
-                        <span className="when"><b>{showDay(r.dueOn)}</b><small>{relative(r.dueOn)}</small></span>
+                        <span className={`when ${left <= REMINDER_WARNING_DAYS ? 'near' : ''}`}><b>{showDay(r.dueOn)}</b><small>{relative(r.dueOn)}</small></span>
                         <span className="acts">
                           <button onClick={() => finishReminder(r)}>Done</button>
                           <button className="quiet" onClick={() => setOpen({ what: 'reminder', reminder: r })}>Edit</button>
@@ -96,10 +102,9 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
             ) : <p className="empty">Nothing here yet. Add inspections, permits or yearly checks to be warned 30 days before.</p>}
           </>
         )}
-      </section>
+      </div>
 
       {open?.what === 'building' && <BuildingForm data={data} building={b} onClose={close} />}
-      {open?.what === 'repair' && <RepairForm data={data} buildingId={b.id} onClose={close} />}
       {open?.what === 'policy' && <PolicyForm buildingId={b.id} policy={open.policy} renew={open.renew} onClose={close} />}
       {open?.what === 'reminder' && <ReminderForm buildingId={b.id} reminder={open.reminder} onClose={close} />}
     </main>

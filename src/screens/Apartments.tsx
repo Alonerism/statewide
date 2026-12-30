@@ -8,7 +8,7 @@ export function Apartments({ data, filter }: { data: Data; filter: string }) {
   const units = data.units.filter((u) => (filter === 'vacant' ? !u.tenant : filter === 'ending' ? leaseEnding(u) : true));
   const rent = units.reduce((s, u) => s + (u.tenant ? u.rent ?? 0 : 0), 0);
   return (
-    <main className="narrow">
+    <main className="column">
       <h1>Apartments</h1>
       <p className="facts">{plural(units.length, 'apartment')}{filter !== 'vacant' && `, ${money(rent)} in rent a month`}.</p>
       <nav className="chips links" aria-label="Show">
@@ -24,7 +24,7 @@ export function Apartments({ data, filter }: { data: Data; filter: string }) {
               {mine.map((u) => (
                 <li key={u.id}>
                   <a href={`#unit-${u.id}`}>
-                    <b className="apt">{u.label}</b>
+                    <span className="kind apt">{u.label}</span>
                     <span className="grow">
                       <b>{u.tenant || 'Vacant'}</b>
                       {u.leaseEndsOn && <small className={leaseEnding(u) ? 'bad' : ''}>Lease ends {showDay(u.leaseEndsOn)}</small>}
