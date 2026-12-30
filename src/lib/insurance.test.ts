@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Data, Policy } from '@/data/types';
 import { addDays } from './dates';
-import { changes, closedPolicies, currentPolicies, earlierDraft, earlierPolicies, missingKinds, policyAlerts, policyNotices, renewalDraft } from './insurance';
+import { agentGroups, changes, closedPolicies, currentPolicies, earlierDraft, earlierPolicies, kindColumns, missingKinds, policyAlerts, policyNotices, readAgent, renewalDraft } from './insurance';
 
 const NOW = '2026-12-30';
 const policy = (more: Partial<Policy> = {}): Policy => ({
@@ -71,5 +71,20 @@ describe('what changes on renewal', () => {
   });
   it('says nothing when the terms stay the same', () => {
     expect(changes(policy(), renewalDraft(policy()))).toEqual([]);
+  });
+});
+
+describe('views', () => {
+  it('reads the agent from what the office typed', () => {
+    expect(readAgent('Karen Whitlow, 555-0188')).toEqual({ name: 'Karen Whitlow', reach: '555-0188' });
+    expect(readAgent('Karen (555) 0188')).toEqual({ name: 'Karen', reach: '(555) 0188' });
+    expect(readAgent('')).toEqual({ name: '', reach: '' });
+  });
+  it('groups by agent however it was typed, with nobody last', () => {
+    const d = data(policy({ id: 'x' }), policy({ id: 'y', contact: 'Zoe, 1' }), policy({ id: 'z', contact: 'zoe' }), policy({ id: 'old', contact: 'Ann', renewedById: 'x' }));
+    expect(agentGroups(d).map((g) => [g.name, g.policies.length, g.buildings.length])).toEqual([['Zoe', 2, 1], ['', 1, 1]]);
+  });
+  it('adds a column only for kinds that are not already shown', () => {
+    expect(kindColumns(data(policy({ kind: 'General liability' }), policy({ id: 'f', kind: 'Flood' })))).toEqual(['Property', 'Liability', 'Flood']);
   });
 });

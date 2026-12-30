@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sampleData } from '@/data/sample';
 import type { Data, Policy, Reminder, Unit } from '@/data/types';
-import { addDays, addMonths, daysBetween, today } from './dates';
+import { addDays, addMonths, daysBetween, today, twelveMonths } from './dates';
 import { renewalDraft } from './insurance';
 import { floorOf, floors, getAlerts, getHistory, nextDue, parseUnits, search, unitLight } from './logic';
 
@@ -20,6 +20,11 @@ describe('dates', () => {
   it('counts days across a daylight saving change', () => {
     expect(daysBetween('2026-03-01', '2026-03-31')).toBe(30);
     expect(addDays('2026-12-30', 3)).toBe('2027-01-02');
+  });
+  it('lists twelve months across the new year', () => {
+    const months = twelveMonths('2026-12-31');
+    expect([months[0], months[1], months[11]]).toEqual(['2026-12-01', '2027-01-01', '2027-11-01']);
+    expect(twelveMonths('2026-12-31', 12)[0]).toBe('2027-12-01');
   });
   it('stays at the end of short months', () => {
     expect(addMonths('2027-01-31', 1)).toBe('2027-02-28');

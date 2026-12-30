@@ -11,7 +11,7 @@ import './insurance.css';
 
 const amount = (n: number | null) => (n === null ? 'Not filled in' : money(n));
 
-function PolicyDetails({ data, policy: p, onTask }: { data: Data; policy: Policy; onTask: (t: PolicyTask) => void }) {
+export function PolicyDetails({ data, policy: p, onTask }: { data: Data; policy: Policy; onTask: (t: PolicyTask) => void }) {
   const [closing, setClosing] = useState(false);
   const earlier = earlierPolicies(data, p);
   const papers = earlier.some((e) => e.files.length > 0);
@@ -105,7 +105,7 @@ export function PolicyList({ data, policies, where }: { data: Data; policies: Po
       <ul className="rows">
         {policies.map((p) => <PolicyRow key={p.id} data={data} policy={p} where={where?.(p.buildingId)} onTask={(t) => t.do !== 'add' && setTask(t)} />)}
       </ul>
-      {task && <PolicyForm buildingId={task.policy.buildingId} task={task} onClose={() => setTask(null)} />}
+      {task && <PolicyForm data={data} buildingId={task.policy.buildingId} task={task} onClose={() => setTask(null)} />}
     </>
   );
 }

@@ -19,9 +19,9 @@ import type { Data } from '@/data/types';
 
 function Screen({ data, route }: { data: Data; route: string }) {
   const [page, id = '', ...rest] = route.split('-');
-  if (page === 'repairs') return <Repairs data={data} />;
+  if (page === 'repairs') return <Repairs data={data} view={id} />;
   if (page === 'people' && LIVE) return <People data={data} />;
-  if (page === 'insurance') return <Insurance data={data} />;
+  if (page === 'insurance') return <Insurance data={data} view={id} />;
   if (page === 'apartments') return <Apartments data={data} filter={id} />;
   if (page === 'building') {
     const b = data.buildings.find((x) => x.id === id);

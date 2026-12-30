@@ -179,3 +179,41 @@ export function policyNotices(data: Data, now: Day = today()): Notice[] {
     }];
   });
 }
+
+/** The kinds to show side by side: the expected ones first, then whatever else any building has. */
+export function kindColumns(data: Data): string[] {
+  const other = currentPolicies(data).filter((p) => !EXPECTED_KINDS.some((k) => covers(p, k))).map((p) => p.kind);
+  return [...EXPECTED_KINDS, ...new Set(other)];
+}
+
+/** Splits "Karen Whitlow, 555-0188" into the person and how to reach them. */
+export function readAgent(contact: string): { name: string; reach: string } {
+  const at = contact.search(/[,;(\d]/);
+  return at < 0 ? { name: contact.trim(), reach: '' } : { name: contact.slice(0, at).trim(), reach: contact.slice(at).replace(/^[,;\s]+/, '').trim() };
+}
+
+export interface AgentGroup {
+  /** Empty for policies with nobody written down. */
+  name: string;
+  reach: string;
+  policies: Policy[];
+  buildings: { building: Building; policies: Policy[] }[];
+}
+
+/** Which buildings and policies each insurance agent looks after. Those without an agent come last. */
+export function agentGroups(data: Data): AgentGroup[] {
+  const groups = new Map<string, AgentGroup>();
+  for (const p of currentPolicies(data)) {
+    const { name, reach } = readAgent(p.contact);
+    const key = name.toLowerCase();
+    const g = groups.get(key) ?? { name, reach, policies: [], buildings: [] };
+    g.reach ||= reach;
+    g.policies.push(p);
+    groups.set(key, g);
+  }
+  for (const g of groups.values())
+    g.buildings = data.buildings
+      .map((building) => ({ building, policies: g.policies.filter((p) => p.buildingId === building.id) }))
+      .filter((x) => x.policies.length > 0);
+  return [...groups.values()].sort((a, b) => Number(!a.name) - Number(!b.name) || a.name.localeCompare(b.name));
+}
