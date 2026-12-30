@@ -5,6 +5,8 @@ One place for the office of a company that manages apartment buildings.
 - **Buildings:** each building is drawn with a window for every apartment, lit when a repair is open.
 - **History:** repairs, insurance and checks for a building year by year, and for each apartment on its own page.
 - **Insurance and dates:** alerts 60 days before a policy ends and 30 days before an inspection or other date.
+- **Managers:** building managers report a problem from their phone in three steps, with photos. The office assigns it,
+  and nothing is closed until the office approves the finished work.
 - **Repairs:** open work orders by urgency, with worker, visit date, notes, and what was fixed there before.
 
 ## Two ways to run
@@ -17,6 +19,7 @@ One place for the office of a company that manages apartment buildings.
 The screens read and change everything through `src/data/store.ts`, and don't know which of the two they are in.
 
 This repository is public. Passwords, staff email addresses and tenant details don't belong in it.
+## Run it
 
 ```sh
 npm install

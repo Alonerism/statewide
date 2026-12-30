@@ -304,3 +304,7 @@ dialog > header { display: flex; align-items: center; justify-content: space-bet
   dialog { padding: 14px 18px 20px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+@media (max-width: 600px) {
+  .two:has(.choice) { grid-template-columns: 1fr; }
+}

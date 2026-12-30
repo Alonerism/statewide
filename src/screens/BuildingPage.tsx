@@ -82,7 +82,7 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
                         </span>
                         <span className={`when ${left <= REMINDER_WARNING_DAYS ? 'near' : ''}`}><b>{showDay(r.dueOn)}</b><small>{relative(r.dueOn)}</small></span>
                         <span className="acts">
-                          <button onClick={() => setOpen({ what: 'done', reminder: r })}>Done</button>
+                          {left <= 60 && <button onClick={() => setOpen({ what: 'done', reminder: r })}>Done</button>}
                           <button className="quiet" onClick={() => setOpen({ what: 'reminder', reminder: r })}>Edit</button>
                         </span>
                       </div>
