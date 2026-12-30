@@ -292,4 +292,9 @@ export function search(data: Data, text: string): Hit[] {
   return hits.slice(0, 12);
 }
 
-export const workersOf = (data: Data) => [...new Set(data.repairs.map((r) => r.worker).filter(Boolean))].sort();
+/** Everyone who has done a repair, the ones used most first. */
+export function workersOf(data: Data): string[] {
+  const uses = new Map<string, number>();
+  for (const r of data.repairs) if (r.worker) uses.set(r.worker, (uses.get(r.worker) ?? 0) + 1);
+  return [...uses].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
+}

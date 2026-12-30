@@ -1,5 +1,6 @@
 import type { Policy } from '@/data/types';
 import { daysBetween, money, relative, showDay, today } from '@/lib/dates';
+import { KindIcon } from './kind';
 import { POLICY_WARNING_DAYS } from '@/lib/logic';
 
 export function PolicyRow({ policy: p, before, where, onEdit, onRenew }: { policy: Policy; before?: Policy; where?: string; onEdit: () => void; onRenew: () => void }) {
@@ -10,14 +11,14 @@ export function PolicyRow({ policy: p, before, where, onEdit, onRenew }: { polic
   return (
     <li>
       <div>
-        <span className={`dot ${level}`} />
+        <KindIcon title={p.kind} kind="insurance" hot={level === 'late'} />
         <span className="grow">
           <b>{where ? `${where}, ${p.kind.toLowerCase()}` : p.kind}</b>
           <small>{[p.company, p.policyNumber, p.premium !== null && `${money(p.premium)} a year${change ? ` (${Math.abs(change)}% ${change > 0 ? 'more' : 'less'} than last time)` : ''}`].filter(Boolean).join(', ')}</small>
           {cover && <small>{cover}</small>}
           {p.contact && <small>Agent: {p.contact}</small>}
         </span>
-        <span className="when">
+        <span className={`when ${level === 'ok' ? '' : 'near'}`}>
           <b>{showDay(p.endsOn)}</b>
           <small>{left < 0 ? 'ended' : 'ends'} {relative(p.endsOn)}</small>
         </span>

@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, X } from 'lucide-react';
 import type { Repair } from '@/data/types';
 import type { Alert } from '@/lib/logic';
 import { showDay } from '@/lib/dates';
+import { KindIcon } from './kind';
 
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -86,23 +87,27 @@ export function DeleteButton({ what, onDelete }: { what: string; onDelete: () =>
 
 export function Status({ repair: r }: { repair: Repair }) {
   if (r.status === 'done') return <span className="tag done">Done</span>;
-  if (r.status === 'review') return <span className="tag review">Needs OK</span>;
+  if (r.status === 'review') return <span className="tag review">Needs your OK</span>;
   if (r.urgent) return <span className="tag urgent">Urgent</span>;
   if (r.status === 'scheduled') return <span className="tag open">{r.scheduledOn ? `Visit ${showDay(r.scheduledOn, false)}` : 'Assigned'}</span>;
-  return <span className="tag open">New</span>;
+  return <span className="tag new">New</span>;
 }
+
+const alertKind = (id: string) => (id.startsWith('policy') || id.startsWith('uninsured') ? 'insurance' : id.startsWith('repair') ? undefined : 'date');
 
 export function AlertList({ alerts, where }: { alerts: Alert[]; where?: (buildingId: string) => string }) {
   return (
-    <ul className="rows alerts">
+    <ul className="rows">
       {alerts.map((a) => (
         <li key={a.id}>
           <a href={`#${a.href}`}>
-            <span className={`dot ${a.level}`} title={a.level === 'late' ? 'Needs action now' : 'Coming up'} />
+            <KindIcon title={a.title} kind={alertKind(a.id)} hot={a.level === 'late'} />
             <span className="grow">
               <b>{a.title}</b>
               <small>{where && `${where(a.buildingId)}. `}{a.detail}</small>
             </span>
+            {a.level === 'late' && <span className="tag urgent">Now</span>}
+            <ChevronRight className="go" aria-hidden />
           </a>
         </li>
       ))}

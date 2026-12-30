@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { getHistory, type HistoryItem } from '@/lib/logic';
 import { money, showDay, yearOf } from '@/lib/dates';
 import type { Data } from '@/data/types';
+import { KindIcon } from './kind';
 import { Status } from './bits';
 
 type Filter = 'all' | 'building' | 'units' | 'insurance';
@@ -43,10 +44,10 @@ export function History({ data, buildingId, unitId }: { data: Data; buildingId: 
               {list.map((i) => {
                 const body = (
                   <>
-                    <time dateTime={i.on}>{showDay(i.on, false)}</time>
+                    <KindIcon title={i.title} kind={i.kind === 'repair' ? undefined : i.kind} hot={i.open && i.repair?.urgent} />
                     <span className="grow">
                       <b>{i.title}</b>
-                      <small>{unitId === undefined && `${i.where}. `}{i.detail}</small>
+                      <small><time dateTime={i.on}>{showDay(i.on, false)}</time>. {unitId === undefined && i.kind !== 'insurance' && `${i.where}. `}{i.detail}</small>
                     </span>
                     {i.open && i.repair ? <Status repair={i.repair} /> : i.cost !== null && <span className="num">{money(i.cost)}</span>}
                   </>

@@ -14,7 +14,7 @@ export function Insurance({ data }: { data: Data }) {
   const kinds = [...new Set(['Property', 'Liability', ...current.map((p) => p.kind)])];
   const subject = open?.policy ?? open?.renew;
   return (
-    <main className="narrow">
+    <main className="column">
       <h1>Insurance</h1>
       <p className="facts">{current.length === 1 ? '1 policy' : `${current.length} policies`} across {plural(data.buildings.length - missing.length, 'building')}, {money(total)} a year. The next to end comes first.</p>
       {missing.length > 0 && (
