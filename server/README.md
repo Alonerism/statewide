@@ -22,7 +22,7 @@ For a rented Ubuntu server, `deploy/setup.sh` does all of this. See [deploy/READ
 4. Add the first person in the office. This prints a link for choosing a password, which works once, for 7 days. The office
    adds everyone else from inside the app. The same command makes a new link if everyone in the office is locked out.
    ```sh
-   npm run admin -- office "Full Name" name@example.com
+   npm run admin -- owner "Full Name" name@example.com
    ```
 
 Put an HTTPS proxy in front before anyone uses it over the internet, and set `PUBLIC_URL` and `BEHIND_PROXY` to match.
@@ -44,6 +44,17 @@ Only `dist`, `dist-server` and `.env` are needed on the server itself, with the 
 | Send a request, add notes and photos, answer "Is it fixed?" | Yes | Yes, until the office closes the repair |
 | Assign, report work as finished, send back, close, delete | Yes | No |
 
+A **dispatcher** picks the workers. They see only repairs that the office passed on, with the tenant's name and phone, and no
+rent, leases, insurance or office notes. They choose the worker, keep the list of workers, and can report finished work.
+
+The **owner** is one person in the office who can look at StateWide as anyone else. They then have exactly that person's rights,
+and changes are saved under the owner's own name. Only this command makes someone the owner, and others in the office can't
+edit that account:
+
+```sh
+npm run admin -- owner "Full Name" name@example.com
+```
+
 The server checks this on every request, in `app.ts` and `data.ts`. The screens are not trusted to do it.
 
 ## Links without a password
@@ -51,8 +62,11 @@ The server checks this on every request, in `app.ts` and `data.ts`. The screens 
 Anyone who holds one of these links can use it, so each opens as little as possible. Only a fingerprint is stored. The secret
 sits after the `#`, which browsers don't send to the server or write in its logs.
 
-- **A manager's personal link** opens that manager's page every time, until the office turns it off. Turning it off also signs
-  out their devices. It never opens an office account.
+- **A personal link** opens the page of one manager or dispatcher, on the first device that opens it and nowhere else. Opening
+  takes a tap, so a preview in a messaging app doesn't use it up. Unused, it ends after 7 days. A new link takes the place of
+  the old phone once it is opened, and turning the links off signs out their devices at once. A phone that is in can make one
+  more link for the icon on its home screen, which doesn't share the browser's sign-in on an iPhone. It never opens an office
+  account.
 - **A job link** opens one repair for the worker: the place, the problem and its photos, but no tenant, phone or rent. It takes
   photos and a report of the work, materials and hours, which still waits for the office. It stops after 60 days, when the
   office closes the repair, or when the office turns it off.

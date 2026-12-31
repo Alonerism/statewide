@@ -78,6 +78,8 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
   let session: Session = { status: 'loading', me: null, viewedBy: null, users: [], saving: false, offline: false, error: '' };
   let view = sessionStorage.getItem(VIEW) ?? '';
   const queue: (Request & { as: string; sent?: boolean; settle?: (saved: boolean) => void })[] = [];
+  /** One link for each job while the page is open, however often it is shown. */
+  const jobLinks = new Map<string, Promise<string>>();
   let running = false;
   let edits = 0;
   let last = '';
@@ -284,10 +286,19 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
     /** Turns off every link of this person, and signs out their devices. */
     removeEntryLinks: async (userId: string) => void (await call('DELETE', `/users/${userId}/entry`)),
     /** A link that opens this repair for the worker, for 60 days or until the office closes it. */
-    async createJobLink(repairId: string): Promise<string> {
-      return (await (await call('POST', `/repairs/${repairId}/link`)).json()).url;
+    createJobLink(repairId: string): Promise<string> {
+      let link = jobLinks.get(repairId);
+      if (!link) {
+        link = call('POST', `/repairs/${repairId}/link`).then(async (res) => (await res.json()).url as string);
+        link.catch(() => jobLinks.delete(repairId));
+        jobLinks.set(repairId, link);
+      }
+      return link;
     },
-    removeJobLinks: async (repairId: string) => void (await call('DELETE', `/repairs/${repairId}/link`)),
+    async removeJobLinks(repairId: string) {
+      jobLinks.delete(repairId);
+      await call('DELETE', `/repairs/${repairId}/link`);
+    },
     async createPasswordLink(userId: string): Promise<string> {
       return (await (await call('POST', `/users/${userId}/link`)).json()).url;
     },

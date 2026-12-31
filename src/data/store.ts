@@ -131,7 +131,7 @@ export function saveUnit(unit: Unit) {
 
 // Repairs
 
-const byMe = () => sync?.session().me?.name ?? data.managers.find((m) => m.id === viewer)?.name ?? 'Office';
+const byMe = () => sync?.session().viewedBy?.name ?? sync?.session().me?.name ?? data.managers.find((m) => m.id === viewer)?.name ?? 'Office';
 
 function change(id: string, next: (r: Repair) => Partial<Repair>): boolean {
   return set({ ...data, repairs: data.repairs.map((r) => (r.id === id ? { ...r, ...next(r) } : r)) });
@@ -297,7 +297,7 @@ export function deleteReminder(id: string) {
 
 // Who is signed in
 
-const sampleSession: Session = { status: 'ready', me: null, users: [], saving: false, offline: false, error: '' };
+const sampleSession: Session = { status: 'ready', me: null, viewedBy: null, users: [], saving: false, offline: false, error: '' };
 export const useSession = (): Session => useSyncExternalStore(subscribe, () => sync?.session() ?? sampleSession);
 export const dismissError = () => sync?.dismissError();
 
@@ -320,9 +320,13 @@ export async function saveUser(draft: Draft<User>): Promise<string> {
 /** Office only. A link for choosing a password, to pass on by text or email. It works once, for 7 days. */
 export const createPasswordLink = async (userId: string) => live().createPasswordLink(userId);
 
-// Links that open without a password. Each call makes another link, and the earlier ones keep working until they are turned off.
-/** For the link in the address `#m-<token>`, which opens a manager's own page. */
-export const enterWithLink = async (token: string) => live().enterWithLink(token);
+// Links that open without a password.
+/** For the link in the address `#m-<token>`, which opens a manager's or dispatcher's own page on one device. See sync.ts. */
+export const enterWithLink = async (token: string, open: boolean) => live().enterWithLink(token, open);
+/** A second one-time link, for the icon on the home screen of a phone that is already in. */
+export const createHomeLink = async () => live().createHomeLink();
+/** Owner only. Shows StateWide as this person, or as the owner again with null. */
+export const viewAs = async (userId: string | null) => live().viewAs(userId);
 export const createEntryLink = async (userId: string) => live().createEntryLink(userId);
 export const removeEntryLinks = async (userId: string) => live().removeEntryLinks(userId);
 /** The worker's page for one repair. The sample has no real address to open, so its links open the page inside the sample. */

@@ -503,7 +503,7 @@ describe.skipIf(!base)('server', () => {
       expect(await sam.status('PATCH', '/repairs/w1', { worker: 'Someone Once' })).toBe(200);
       expect(await office.repair('w1')).toMatchObject({ worker: 'Someone Once', workerPhone: '', toldOn: null });
       expect(await sam.status('DELETE', '/workers/k1')).toBe(200);
-      expect((await sam.data()).data.workers.some((w) => w.id === 'k1')).toBe(false);
+      expect((await sam.data()).data.workers!.some((w) => w.id === 'k1')).toBe(false);
       expect((await sam.ask('POST', '/repairs/w1/link')).status).toBe(200);
       expect(await sam.status('PUT', '/repairs/w1/photos/w1p?on=2026-12-31', JPEG)).toBe(200);
       expect(await sam.status('GET', '/photos/w1p')).toBe(200);

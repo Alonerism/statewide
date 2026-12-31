@@ -11,6 +11,7 @@ import { Logo } from '@/ui/Logo';
 import { Photos } from '@/ui/Photos';
 import { toast } from '@/ui/toast';
 import { SignOut } from './People';
+import { KeepOnPhone } from '@/ui/KeepOnPhone';
 
 /** Everything the person who sends out the workers sees: the jobs, who does each, and how to send it. */
 export function DispatchApp({ data, route }: { data: Data; route: string }) {
@@ -59,6 +60,7 @@ function Jobs({ data, name }: { data: Data; name: string }) {
           <ul className="rows">{finished.map((r) => <li key={r.id}><div><span className="grow"><b>{r.title}</b><small>{data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}. {r.worker}</small></span></div></li>)}</ul>
         </details>
       )}
+      <KeepOnPhone />
     </main>
   );
 }

@@ -8,11 +8,15 @@ const read = () => {
   }
 };
 
+/** Changes only with a real move, so the address bar can hold another address for a moment, such as the one for the home screen. */
+let current = read();
+addEventListener('hashchange', () => { current = read(); });
+
 export function useRoute(): string {
   return useSyncExternalStore((l) => {
     addEventListener('hashchange', l);
     return () => removeEventListener('hashchange', l);
-  }, read);
+  }, () => current);
 }
 
 export const go = (route: string) => {
