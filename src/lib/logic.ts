@@ -77,9 +77,12 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
     const missed = r.scheduledOn !== null && r.scheduledOn < now;
     const stale = r.status === 'new' ? age >= STALE_REPAIR_DAYS : isStuck(r, now);
     const sentBack = r.status === 'new' && r.sentBack !== '';
-    if (!r.urgent && !missed && !stale && !sentBack) continue;
+    const stuck = r.status === 'scheduled' && Boolean(r.stuck);
+    if (!r.urgent && !missed && !stale && !sentBack && !stuck) continue;
     const planned = r.scheduledOn !== null && !missed;
-    const detail = missed
+    const detail = stuck
+      ? `${r.worker || 'the worker'} can’t finish: ${r.stuck}`
+      : missed
       ? `visit was ${showDay(r.scheduledOn!, false)}, not closed`
       : r.scheduledOn
         ? `urgent, visit ${relative(r.scheduledOn, now)}`
@@ -90,7 +93,7 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
             : `${r.urgent ? 'urgent, ' : ''}not passed on${age > 0 ? ` for ${plural(age, 'day')}` : ''}`;
     alerts.push({
       id: `repair-${r.id}`,
-      level: (r.urgent && !planned) || missed || sentBack ? 'late' : 'soon',
+      level: (r.urgent && !planned) || missed || sentBack || stuck ? 'late' : 'soon',
       title: r.title,
       type: r.type,
       detail: `${unitName(data, r.unitId)}, ${detail}`,

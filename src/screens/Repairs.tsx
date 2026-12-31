@@ -15,6 +15,7 @@ import { FinishForm, WorkForm } from '@/ui/forms';
 import { SendJob, WorkerPicker, toldText } from '@/ui/Assign';
 import { PassOn } from '@/ui/PassOn';
 import { toast } from '@/ui/toast';
+import { useKept } from '@/ui/useKept';
 import { Verdict } from './Check';
 
 export function Repairs({ data, view }: { data: Data; view: string }) {
@@ -130,7 +131,7 @@ export function Steps({ repair }: { repair: Repair }) {
 
 export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) {
   const [open, setOpen] = useState<'finish' | 'work' | 'assign' | null>(null);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useKept(`statewide-office-note-${r.id}`, '');
   const building = data.buildings.find((b) => b.id === r.buildingId)!;
   const unit = data.units.find((u) => u.id === r.unitId);
   const where = unitName(data, r.unitId);
@@ -172,6 +173,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
         ) : r.status === 'scheduled' && (
           <>
             <h2>{r.scheduledOn ? `${r.worker || 'Someone'} ${missed ? 'was due' : 'is going'} ${showDay(r.scheduledOn, false)}` : `Passed on${r.worker && ` to ${r.worker}`}`}</h2>
+            {r.stuck && <p className="note back-note"><b>{r.worker || 'The worker'} can’t finish yet</b><br />{r.stuck}</p>}
             <p>{missed ? 'The visit date has passed. Was it fixed?' : r.worker ? `${toldText(r)}. You will see it here when it is finished.` : to ? `${to.name} is picking a worker.` : 'You will see it here when the worker reports it finished.'}</p>
             <div className="acts">
               <button className="primary" onClick={() => setOpen('work')}><Check /> It is finished</button>

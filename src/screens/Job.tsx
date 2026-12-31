@@ -2,48 +2,80 @@ import { useState } from 'react';
 import { CircleCheck } from 'lucide-react';
 import type { Work } from '@/data/store';
 import type { Photo, Repair } from '@/data/types';
+import { showDay } from '@/lib/dates';
+import { Field, Form } from '@/ui/bits';
 import { Logo } from '@/ui/Logo';
 import { Photos } from '@/ui/Photos';
 import { WorkForm } from '@/ui/forms';
+import { useKept } from '@/ui/useKept';
+import { Speech, languages, type Language } from '@/ui/words';
 
 /** What a worker's link shows. No tenant, rent or other jobs: anyone holding the link can open it. */
-export type Job = Pick<Repair, 'id' | 'number' | 'title' | 'details' | 'urgent' | 'sentBack' | 'status' | 'workDone' | 'cost' | 'hours' | 'worker' | 'photos'> & {
-  building: string; address: string; unit: string;
+export type Job = Pick<Repair, 'id' | 'number' | 'title' | 'details' | 'urgent' | 'sentBack' | 'status' | 'workDone' | 'cost' | 'hours' | 'worker' | 'photos' | 'scheduledOn' | 'stuck'> & {
+  building: string; address: string;
+  /** The apartment, or empty for the whole building. */
+  unit: string;
 };
 
+const own: Language = navigator.language.toLowerCase().startsWith('es') ? 'es' : 'en';
+
 /** One job on one page, with nothing to sign in to. */
-export function JobPage({ job, onSend }: { job: Job; onSend: (work: Work, photos: Photo[]) => Promise<boolean> }) {
+export function JobPage({ job, onSend, onStuck }: { job: Job; onSend: (work: Work, photos: Photo[]) => Promise<boolean>; onStuck: (reason: string) => Promise<boolean> }) {
+  const [picked, setPicked] = useKept<Language | ''>('statewide-language', '');
+  const language = picked || own;
+  const w = languages[language];
   const [editing, setEditing] = useState(false);
+  const [reason, setReason] = useKept<string | null>(`statewide-job-${job.id}-stuck`, null);
+  const [failed, setFailed] = useState(false);
   const sent = job.status === 'review' && !editing;
   return (
-    <>
-      <header className="top"><span className="logo"><Logo /> StateWide</span><span>Job {job.number}</span></header>
-      <main className="phone">
-        {(sent || job.status === 'done') && (
-          <section className="hello thanks">
-            <CircleCheck />
-            <h1>{job.status === 'done' ? 'This job is closed' : 'Sent. Thank you!'}</h1>
-            <p>{job.status === 'done' ? 'There is nothing left to do here.' : 'The office has your report. You can close this page.'}</p>
-            {sent && <button onClick={() => setEditing(true)}>Change something</button>}
-          </section>
-        )}
-        <h1>{job.title}</h1>
-        <p className="facts">{job.urgent && <><span className="tag urgent">Urgent</span> </>}<b>{job.building}, {job.unit}</b>{job.address && <><br />{job.address}</>}</p>
-        {job.sentBack && job.status !== 'review' && <p className="note back-note"><b>Still wrong</b><br />{job.sentBack}</p>}
-        {job.details && <p className="report">{job.details}</p>}
-        <Photos photos={job.photos} />
-        {job.status !== 'done' && !sent && (
-          <div className="card">
-            <h2>Your report</h2>
-            <p className="facts">Take the photo before when you get there. It stays on this phone until you send the report.</p>
-            <WorkForm repair={job} store={`statewide-job-${job.id}`} submit="Send to the office" onSend={async (work, photos) => {
-              const ok = await onSend(work, photos);
-              if (ok) { setEditing(false); scrollTo(0, 0); }
-              return ok;
-            }} />
-          </div>
-        )}
-      </main>
-    </>
+    <Speech.Provider value={w}>
+      <div lang={language}>
+        <header className="top"><span className="logo"><Logo /> StateWide</span><span className="words">{w.job} {job.number} <button className="quiet" onClick={() => setPicked(language === 'es' ? 'en' : 'es')}>{w.switchTo}</button></span></header>
+        <main className="phone">
+          {(sent || job.status === 'done') && (
+            <section className="hello thanks">
+              <CircleCheck />
+              <h1>{job.status === 'done' ? w.closed : w.thanks}</h1>
+              <p>{job.status === 'done' ? w.closedMore : w.thanksMore}</p>
+              {sent && <button onClick={() => setEditing(true)}>{w.change}</button>}
+            </section>
+          )}
+          <h1>{job.title}</h1>
+          <p className="facts">{job.urgent && <><span className="tag urgent">{w.urgent}</span> </>}<b>{job.building}, {job.unit ? `${w.apt} ${job.unit}` : w.whole}</b>{job.address && <><br />{job.address}</>}{job.scheduledOn && job.status !== 'review' && job.status !== 'done' && <><br />{w.visit}: {showDay(job.scheduledOn, false, language)}</>}</p>
+          {job.sentBack && job.status !== 'review' && <p className="note back-note"><b>{w.stillWrong}</b><br />{job.sentBack}</p>}
+          {job.details && <p className="report">{job.details}</p>}
+          <Photos photos={job.photos} />
+          {job.status !== 'done' && !sent && (
+            <>
+              {job.stuck && <p className="note"><b>{w.told}</b><br />{job.stuck}<br />{w.toldMore}</p>}
+              <div className="card">
+                <h2>{w.report}</h2>
+                <p className="facts">{w.firstPhoto}</p>
+                <WorkForm repair={job} store={`statewide-job-${job.id}`} submit={w.send} onSend={async (work, photos) => {
+                  const ok = await onSend(work, photos);
+                  if (ok) { setEditing(false); scrollTo(0, 0); }
+                  return ok;
+                }} />
+              </div>
+              {job.status !== 'review' && (reason === null ? <p className="end"><button onClick={() => setReason('')}>{w.cantFinish}</button></p> : (
+                <div className="card">
+                  <h2>{w.cantFinish}</h2>
+                  <Form submit={w.tell} aside={<button type="button" className="quiet" onClick={() => setReason(null)}>{w.cancel}</button>} onSubmit={async () => {
+                    setFailed(false);
+                    if (!await onStuck(reason.trim())) return setFailed(true);
+                    setReason(null);
+                    scrollTo(0, 0);
+                  }}>
+                    <Field label={w.why} required rows={2} value={reason} onChange={setReason} hint={w.whyHint} autoFocus />
+                    {failed && <p role="alert" className="bad">{w.failed}</p>}
+                  </Form>
+                </div>
+              ))}
+            </>
+          )}
+        </main>
+      </div>
+    </Speech.Provider>
   );
 }

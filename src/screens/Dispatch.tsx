@@ -71,16 +71,19 @@ function JobCard({ data, repair: r, fresh = false, onPicked }: { data: Data; rep
   const b = data.buildings.find((x) => x.id === r.buildingId)!;
   const unit = data.units.find((u) => u.id === r.unitId);
   const manager = data.managers.find((m) => m.phone && m.buildingIds.includes(r.buildingId));
+  const last = r.earlier?.[r.earlier.length - 1];
   const late = (r.scheduledOn !== null && r.scheduledOn < today()) || isStuck(r);
   return (
     <article className={`card job ${r.worker ? '' : 'waiting'}`}>
       <div>
         <h3>{r.title}</h3>
         <small>{b.name}, {unitName(data, r.unitId)}{addressLine(b) && <><br />{addressLine(b)}</>}</small>
-        <p className="tags">{r.urgent && <span className="tag urgent">Urgent</span>}{late && <span className="tag urgent">Late</span>}{r.worker && <span className={`tag ${r.toldOn ? 'yes' : 'review'}`}>{toldText(r)}</span>}<small>{r.scheduledOn ? `Visit ${showDay(r.scheduledOn, false)}` : `Reported ${relative(r.reportedOn)}`}</small></p>
+        <p className="tags">{r.urgent && <span className="tag urgent">Urgent</span>}{r.stuck ? <span className="tag urgent">Can’t finish</span> : late && <span className="tag urgent">Late</span>}{r.worker && <span className={`tag ${r.toldOn ? 'yes' : 'review'}`}>{toldText(r)}</span>}<small>{r.scheduledOn ? `Visit ${showDay(r.scheduledOn, false)}` : `Reported ${relative(r.reportedOn)}`}</small></p>
       </div>
+      {r.stuck && <p className="note back-note"><b>{r.worker || 'The worker'} can’t finish yet</b><br />{r.stuck}</p>}
       {open ? (
         <>
+          {last && <p className="facts">Last time: {[last.worker, showDay(last.on, false), last.workDone].filter(Boolean).join(', ')}</p>}
           {r.sentBack && <p><b>Still wrong:</b> {r.sentBack}</p>}
           {r.details && <p>{r.details}</p>}
           <Photos photos={r.photos} />

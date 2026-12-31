@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight, Pencil, User } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pencil, Plus, User } from 'lucide-react';
 import type { Building, Data, Unit } from '@/data/types';
 import { money, plural, relative, showDay } from '@/lib/dates';
 import { addressLine, byLabel, getHistory, leaseEnding, unitLight } from '@/lib/logic';
 import { go } from '@/lib/route';
 import { Back } from '@/ui/bits';
 import { Compare } from '@/ui/Compare';
-import { UnitForm } from '@/ui/forms';
+import { RepairForm, UnitForm } from '@/ui/forms';
 import { History } from '@/ui/History';
 
 function Neighbors({ data, all, unit, compare }: { data: Data; all: Unit[]; unit: Unit; compare: boolean }) {
@@ -27,7 +27,7 @@ function Neighbors({ data, all, unit, compare }: { data: Data; all: Unit[]; unit
 }
 
 export function UnitPage({ data, building, unit, compare }: { data: Data; building: Building; unit: Unit; compare: boolean }) {
-  const [open, setOpen] = useState<'unit' | null>(null);
+  const [open, setOpen] = useState<'unit' | 'past' | null>(null);
   const items = getHistory(data, building.id, unit.id);
   const spent = items.reduce((s, i) => s + (i.cost ?? 0), 0);
   const all = data.units.filter((u) => u.buildingId === building.id).sort(byLabel);
@@ -60,7 +60,8 @@ export function UnitPage({ data, building, unit, compare }: { data: Data; buildi
         <a href={`#unit-${unit.id}`} aria-current={compare ? undefined : 'page'}>History</a>
         <a href={`#unit-${unit.id}-compare`} aria-current={compare ? 'page' : undefined}>Compare</a>
       </nav>
-      {compare ? <Compare data={data} building={building} unit={unit} /> : <History data={data} buildingId={building.id} unitId={unit.id} />}
+      {compare ? <Compare data={data} building={building} unit={unit} /> : <><button className="quiet" onClick={() => setOpen('past')}><Plus /> Add a past repair</button><History data={data} buildingId={building.id} unitId={unit.id} /></>}
+      {open === 'past' && <RepairForm data={data} buildingId={building.id} unitId={unit.id} history onClose={() => setOpen(null)} />}
       {open === 'unit' && <UnitForm unit={unit} onClose={() => setOpen(null)} />}
     </main>
   );

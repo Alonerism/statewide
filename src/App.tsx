@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CircleUserRound, ClipboardCheck, DoorOpen, FileUp, House, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
-import { LIVE, finishWork, resetSample, setViewer, useData, useSession, useViewer, viewAs } from '@/data/store';
-import { MOST_HITS, addressLine, search, unitName } from '@/lib/logic';
+import { LIVE, finishWork, markStuck, resetSample, setViewer, useData, useSession, useViewer, viewAs } from '@/data/store';
+import { MOST_HITS, addressLine, search } from '@/lib/logic';
 import { useRoute } from '@/lib/route';
 import { ChoosePassword, EnterWithLink, Loading, SignIn } from '@/screens/Account';
 import { Apartments } from '@/screens/Apartments';
@@ -145,7 +145,7 @@ function Office({ route }: { route: string }) {
   );
   if (job) {
     const b = data.buildings.find((x) => x.id === job.buildingId)!;
-    return <>{bar}<Toasts /><JobPage key={job.id} job={{ ...job, building: b.name, address: addressLine(b), unit: unitName(data, job.unitId) }} onSend={(work, photos) => finishWork(job.id, work, photos)} /></>;
+    return <>{bar}<Toasts /><JobPage key={job.id} job={{ ...job, building: b.name, address: addressLine(b), unit: data.units.find((u) => u.id === job.unitId)?.label ?? '' }} onSend={(work, photos) => finishWork(job.id, work, photos)} onStuck={async (reason) => { markStuck(job.id, reason); return true; }} /></>;
   }
   if (viewer === 'dispatch') return <>{bar}<Toasts /><DispatchApp data={data} route={route} /></>;
   if (manager) return <>{bar}<Toasts /><ManagerApp key={manager.id} data={data} manager={manager} route={route} /></>;

@@ -32,9 +32,9 @@ export function daysBetween(from: Day, to: Day): number {
 
 export const yearOf = (day: Day) => day.slice(0, 4);
 
-export function showDay(day: Day, withYear = true): string {
+export function showDay(day: Day, withYear = true, language: 'en' | 'es' = 'en'): string {
   const [y, m, d] = parts(day);
-  return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+  return new Date(y, m - 1, d).toLocaleDateString(language === 'es' ? 'es-US' : 'en-US', {
     month: 'short',
     day: 'numeric',
     ...(withYear ? { year: 'numeric' } : {}),

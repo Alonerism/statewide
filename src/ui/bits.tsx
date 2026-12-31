@@ -4,6 +4,7 @@ import type { Repair } from '@/data/types';
 import type { Alert } from '@/lib/logic';
 import { showDay } from '@/lib/dates';
 import { KindIcon } from './kind';
+import { useWords } from './words';
 
 /** Closes at once, unless something was typed: then it asks first. */
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -40,6 +41,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
 
 /** While busy says what it is waiting for, and cannot be sent. */
 export function Form({ onSubmit, submit, children, aside, busy = '' }: { onSubmit: () => void | Promise<void>; submit: string; children: ReactNode; aside?: ReactNode; busy?: string }) {
+  const w = useWords();
   const [sending, setSending] = useState(false);
   const lock = useRef(false);
   const send = async (e: FormEvent<HTMLFormElement>) => {
@@ -47,7 +49,7 @@ export function Form({ onSubmit, submit, children, aside, busy = '' }: { onSubmi
     if (lock.current || busy) return;
     for (const el of e.currentTarget.elements) {
       if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.required && !el.value.trim()) {
-        el.setCustomValidity('Please fill this in.');
+        el.setCustomValidity(w.fill);
         el.reportValidity();
         el.addEventListener('input', () => el.setCustomValidity(''), { once: true });
         return;
@@ -66,7 +68,7 @@ export function Form({ onSubmit, submit, children, aside, busy = '' }: { onSubmi
     <form onSubmit={(e) => void send(e)}>
       {children}
       <footer>
-        <button className="primary" disabled={sending || busy !== ''}>{busy || (sending ? 'Sending…' : submit)}</button>
+        <button className="primary" disabled={sending || busy !== ''}>{busy || (sending ? w.sending : submit)}</button>
         {aside}
       </footer>
     </form>
@@ -99,11 +101,12 @@ export const num = (s: string) => {
 };
 
 export function Field({ label, value, onChange, type = 'text', required, hint, rows, options, suggestions, min, max, maxLength, autoFocus }: FieldProps) {
+  const w = useWords();
   const id = useId();
   const common = { id, value, maxLength: options ? undefined : maxLength, required, autoFocus, 'aria-describedby': hint ? `${id}-hint` : undefined };
   return (
     <div className="field">
-      <label htmlFor={id}>{label}{!required && !options && <span> (optional)</span>}</label>
+      <label htmlFor={id}>{label}{!required && !options && <span> {w.optional}</span>}</label>
       {options ? (
         <select {...common} onChange={(e) => onChange(e.target.value)}>
           {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -112,7 +115,7 @@ export function Field({ label, value, onChange, type = 'text', required, hint, r
         <textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
       ) : (
         // A number field drops what it doesn't know, so 1:30 became 130 and 12,50 became 1250. This one says so instead.
-        <input {...common} {...(type === 'number' ? { type: 'text', inputMode: 'decimal' as const, pattern: NUMBER, title: 'Only a number, such as 1.5 or 1,250' } : { type, min, max, ...(type === 'tel' ? { pattern: PHONE, title: 'A phone number with at least 7 digits' } : {}) })}
+        <input {...common} {...(type === 'number' ? { type: 'text', inputMode: 'decimal' as const, pattern: NUMBER, title: w.number } : { type, min, max, ...(type === 'tel' ? { pattern: PHONE, title: 'A phone number with at least 7 digits' } : {}) })}
           list={suggestions ? `${id}-list` : undefined} onChange={(e) => onChange(e.target.value)} />
       )}
       {suggestions && <datalist id={`${id}-list`}>{suggestions.map((s) => <option key={s} value={s} />)}</datalist>}
@@ -138,6 +141,7 @@ export function DeleteButton({ what, onDelete }: { what: string; onDelete: () =>
 export function Status({ repair: r }: { repair: Repair }) {
   if (r.status === 'done') return <span className="tag done">Done</span>;
   if (r.status === 'review') return <span className="tag review">To check</span>;
+  if (r.status === 'scheduled' && r.stuck) return <span className="tag urgent">Can’t finish</span>;
   if (r.status === 'new' && r.sentBack) return <span className="tag urgent">Still open</span>;
   if (r.urgent) return <span className="tag urgent">Urgent</span>;
   if (r.status === 'scheduled') return <span className="tag open">{r.scheduledOn ? `Visit ${showDay(r.scheduledOn, false)}` : 'Passed on'}</span>;

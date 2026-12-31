@@ -25,13 +25,22 @@ export function LinkedJob({ token }: { token: string }) {
   }
   if (!job) return <Loading offline={false} />;
   return (
-    <JobPage job={{ ...job, id: String(job.number), unit: job.unit ? `Apt ${job.unit}` : 'Whole building', address: job.address === job.building ? '' : job.address }}
+    <JobPage job={{ ...job, id: String(job.number), address: job.address === job.building ? '' : job.address }}
       onSend={async (work, photos) => {
         try {
           setJob(await link.report({ ...work, on: job.status === 'review' && job.finishedOn ? job.finishedOn : today(), knew: job.status }, photos));
           return true;
         } catch (e) {
           // Closed or turned off meanwhile. Anything else can be tried again.
+          if (e instanceof Refused && [401, 409].includes(e.status)) setProblem(e);
+          return false;
+        }
+      }}
+      onStuck={async (reason) => {
+        try {
+          setJob(await link.stuck(reason));
+          return true;
+        } catch (e) {
           if (e instanceof Refused && [401, 409].includes(e.status)) setProblem(e);
           return false;
         }

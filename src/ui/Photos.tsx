@@ -4,6 +4,7 @@ import { newId } from '@/data/store';
 import type { Photo } from '@/data/types';
 import { showDay, today } from '@/lib/dates';
 import { Dialog } from './bits';
+import { useWords } from './words';
 
 const LONGEST_SIDE = 1100;
 
@@ -21,6 +22,7 @@ async function shrink(file: File): Promise<string> {
 
 export function PhotoInput({ photos, onChange, onBusy, after = false, label = 'Add photos', more = 'Add more photos' }: { photos: Photo[]; onChange: (p: Photo[]) => unknown; onBusy?: (busy: boolean) => void; after?: boolean; label?: string; more?: string }) {
   const id = useId();
+  const w = useWords();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string[]>([]);
   const add = async (files: File[]) => {
@@ -53,7 +55,7 @@ export function PhotoInput({ photos, onChange, onBusy, after = false, label = 'A
           ))}
         </div>
       )}
-      <label className="button" htmlFor={id}><Camera /> {busy ? 'Adding photos…' : photos.length ? more : label}</label>
+      <label className="button" htmlFor={id}><Camera /> {busy ? w.adding : photos.length ? more : label}</label>
       <input id={id} className="hidden" type="file" accept="image/*" multiple disabled={busy}
         onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ''; }} />
       {failed.length > 0 && <small role="alert" className="bad">{failed.length === 1 ? '1 file' : `${failed.length} files`} could not be added. Take the photo again, or pick another one.</small>}
@@ -63,8 +65,9 @@ export function PhotoInput({ photos, onChange, onBusy, after = false, label = 'A
 
 export function Photos({ photos }: { photos: Photo[] }) {
   const [open, setOpen] = useState<Photo | null>(null);
+  const w = useWords();
   if (!photos.length) return null;
-  const name = (p: Photo) => (p.after ? 'After' : 'Before');
+  const name = (p: Photo) => (p.after ? w.after : w.before);
   return (
     <div className="photos">
       {photos.map((p) => (

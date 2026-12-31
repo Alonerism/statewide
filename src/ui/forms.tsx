@@ -1,68 +1,121 @@
 import { useState, type ReactNode } from 'react';
 import { LIVE, addRepair, deleteReminder, finishReminder, hasHistory, newId, saveBuilding, saveReminder, saveUnit, updateRepair, type Work } from '@/data/store';
 import type { Building, Data, Photo, Reminder, Repair, Unit } from '@/data/types';
-import { plural, showDay, today, yearOf } from '@/lib/dates';
+import { money, plural, showDay, today, yearOf } from '@/lib/dates';
 import { PhotoInput } from './Photos';
-import { byLabel, nextDue, parseUnits, workersOf } from '@/lib/logic';
+import { byLabel, byName, nextDue, parseUnits, workersOf } from '@/lib/logic';
 import { go } from '@/lib/route';
 import { toast } from './toast';
+import { OpenHere } from './OpenHere';
 import { forget, useKept } from './useKept';
+import { useWords } from './words';
 import { DeleteButton, Dialog, Field, Form, num } from './bits';
 
 type Close = { onClose: () => void };
 const noPhotos: Photo[] = [];
 
+/** A slip of the finger is easy to miss, and it would spoil every total. */
+function Unusual({ cost, hours = null }: { cost: number | null; hours?: number | null }) {
+  if ((cost ?? 0) <= 5000 && (hours ?? 0) <= 24) return null;
+  return <p className="bad" role="status">Please check: {[(cost ?? 0) > 5000 && `${money(cost!)} in material`, (hours ?? 0) > 24 && plural(hours!, 'hour')].filter(Boolean).join(' and ')}. Save it if that is right.</p>;
+}
+
+/** The place has to be chosen, so nothing lands on the whole building by accident. */
+const WHOLE = 'whole';
+
 export function RepairForm({ data, buildingId, unitId, history = false, onClose }: Close & { data: Data; buildingId?: string; unitId?: string; history?: boolean }) {
-  const [repairId] = useState(newId);
+  const [repairId, setRepairId] = useState(newId);
   const [building, setBuilding] = useState(buildingId ?? '');
   const [unit, setUnit] = useState(unitId ?? '');
+  const [who, setWho] = useState('');
+  const [again, setAgain] = useState(false);
+  const [added, setAdded] = useState('');
   const [title, setTitle] = useState('');
   const [details, setDetails] = useState('');
   const [urgent, setUrgent] = useState(false);
   const [past, setPast] = useState(history);
-  const [on, setOn] = useState(today());
+  const [on, setOn] = useState('');
   const [worker, setWorker] = useState('');
   const [cost, setCost] = useState('');
+  const [hours, setHours] = useState('');
   const [photos, setPhotos] = useState<Photo[]>([]);
   const units = data.units.filter((u) => u.buildingId === building).sort(byLabel);
+  const chosen = units.find((u) => u.id === unit);
+  // While someone is on the phone, their name is quicker than two long lists.
+  const words = who.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = words.length ? data.units.flatMap((u) => {
+    const b = data.buildings.find((x) => x.id === u.buildingId);
+    const all = `${u.tenant} ${b?.name} ${b?.address} apt ${u.label}`.toLowerCase();
+    return b && words.every((w) => all.includes(w)) ? [{ u, b }] : [];
+  }).slice(0, 5) : [];
 
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const save = async () => {
     setFailed(false);
     const id = await addRepair({
-      id: repairId, buildingId: building, unitId: unit || null, title: title.trim(), details: past ? '' : details.trim(),
+      id: repairId, buildingId: building, unitId: unit === WHOLE ? null : unit, title: title.trim(), details: past ? '' : details.trim(),
       urgent: !past && urgent, status: past ? 'done' : 'new', worker: past ? worker.trim() : '', scheduledOn: null,
-      reportedOn: past ? on : today(), doneOn: past ? on : null, workDone: past ? details.trim() : '', cost: past ? num(cost) : null, reportedBy: 'Office', photos,
+      reportedOn: past ? on : today(), doneOn: past ? on : null, workDone: past ? details.trim() : '', cost: past ? num(cost) : null, hours: past ? num(hours) : null, reportedBy: 'Office', photos,
     });
     if (!id) return setFailed(true);
+    const place = `Added to ${data.buildings.find((b) => b.id === building)?.name}${chosen ? `, apt ${chosen.label}` : ''}, ${yearOf(on || today())}`;
+    if (past && again) {
+      // The building, day and worker stay, because old papers come in piles. The apartment is asked for again.
+      setUnit(unitId ?? '');
+      setRepairId(newId());
+      setTitle('');
+      setDetails('');
+      setCost('');
+      setHours('');
+      setPhotos([]);
+      return setAdded(`${title.trim()}: ${place[0].toLowerCase()}${place.slice(1)}`);
+    }
     onClose();
-    if (past) toast(`Added to ${data.buildings.find((b) => b.id === building)?.name}, ${yearOf(on)}`);
+    if (past) toast(place);
+    // In the middle of the weekly calls, the list has to stay on screen.
+    else if (location.hash === '#check') toast('Saved. It is with the new requests.');
     else go(`repair-${id}`);
   };
 
   return (
     <Dialog title={past ? 'Add a past repair' : 'New repair'} onClose={onClose}>
       <Form onSubmit={save} submit={past ? 'Add to history' : 'Save repair'} busy={busy ? 'Adding photos…' : ''}>
+        {added && <p className="note" role="status">{added}</p>}
         <div className="chips" role="group" aria-label="When">
           <button type="button" aria-pressed={!past} onClick={() => setPast(false)}>Needs fixing</button>
           <button type="button" aria-pressed={past} onClick={() => setPast(true)}>Already done</button>
         </div>
+        {!buildingId && !unitId && (
+          <div className="finder">
+            <Field label="Find the tenant or address" value={who} onChange={setWho} autoFocus />
+            {words.length > 0 && !(chosen && found.some((f) => f.u === chosen) && found.length === 1) && (
+              <ul className="rows">{found.map(({ u, b }) => <li key={u.id}><button type="button" onClick={() => { setBuilding(b.id); setUnit(u.id); setWho(''); }}><b>{u.tenant || 'Vacant'}</b><small>{b.name}, apt {u.label}</small></button></li>)}{!found.length && <li className="empty">Nobody found. Pick the building below.</li>}</ul>
+            )}
+          </div>
+        )}
         <div className="two">
           <Field label="Building" required value={building} onChange={(v) => { setBuilding(v); setUnit(''); }}
-            options={[{ value: '', label: 'Choose' }, ...data.buildings.map((b) => ({ value: b.id, label: b.name }))]} />
-          <Field label="Where" value={unit} onChange={setUnit}
-            options={[{ value: '', label: 'Whole building' }, ...units.map((u) => ({ value: u.id, label: `Apt ${u.label}` }))]} />
+            options={[{ value: '', label: 'Choose' }, ...[...data.buildings].sort(byName).map((b) => ({ value: b.id, label: b.name }))]} />
+          <Field label="Where" required value={unit} onChange={setUnit}
+            options={[{ value: '', label: 'Choose' }, { value: WHOLE, label: 'Whole building' }, ...units.map((u) => ({ value: u.id, label: `Apt ${u.label}` }))]} />
         </div>
-        <Field label={past ? 'What was it?' : 'What is wrong?'} required maxLength={80} value={title} onChange={setTitle} autoFocus />
+        {chosen && <p className="facts">Tenant: {chosen.tenant || 'vacant'}{chosen.phone && `, ${chosen.phone}`}</p>}
+        {!past && unit && <OpenHere data={data} buildingId={building} unitId={unit === WHOLE ? null : unit} />}
+        <Field label={past ? 'What was it?' : 'What is wrong?'} required maxLength={80} value={title} onChange={setTitle} autoFocus={Boolean(buildingId || unitId)} />
         <Field label={past ? 'What was done' : 'Details'} rows={3} value={details} onChange={setDetails} />
         <PhotoInput photos={photos} onChange={setPhotos} onBusy={setBusy} />
         {past ? (
-          <div className="three">
-            <Field label="Date done" type="date" required max={today()} value={on} onChange={setOn} />
-            <Field label="Done by" value={worker} onChange={setWorker} suggestions={workersOf(data)} />
-            <Field label="Cost" type="number" value={cost} onChange={setCost} />
-          </div>
+          <>
+            <div className="two">
+              <Field label="Date done" type="date" required min="1950-01-01" max={today()} value={on} onChange={setOn} />
+              <Field label="Done by" value={worker} onChange={setWorker} suggestions={workersOf(data)} />
+              <Field label="Material ($)" type="number" value={cost} onChange={setCost} />
+              <Field label="Hours" type="number" value={hours} onChange={setHours} />
+            </div>
+            <Unusual cost={num(cost)} hours={num(hours)} />
+            <label className="check"><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} /> Add another one after this</label>
+          </>
         ) : (
           <label className="check"><input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} /> Urgent, needs someone today</label>
         )}
@@ -76,6 +129,7 @@ export function RepairForm({ data, buildingId, unitId, history = false, onClose 
 export function WorkForm({ repair, submit, store, suggestions, aside, onSend }: {
   repair: Pick<Repair, 'worker' | 'workDone' | 'cost' | 'hours'>; submit: string; store?: string; suggestions?: string[]; aside?: ReactNode; /** `was` is the repair as this form showed it at first. */ onSend: (work: Work, photos: Photo[], was: Partial<Repair>) => Promise<boolean>;
 }) {
+  const w = useWords();
   const [was] = useState<Partial<Repair>>(repair);
   const first = { worker: repair.worker, workDone: repair.workDone, cost: repair.cost?.toString() ?? '', hours: repair.hours?.toString() ?? '' };
   const keys = store ? [store, `${store}-before`, `${store}-after`] : ['', '', ''];
@@ -84,10 +138,13 @@ export function WorkForm({ repair, submit, store, suggestions, aside, onSend }: 
   const [after, setAfter, afterKept] = useKept(keys[2], noPhotos);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** Only the worker is asked, and only once. */
+  const [asked, setAsked] = useState(false);
   const set = (part: Partial<typeof first>) => setText({ ...text, ...part });
   return (
-    <Form submit={submit} aside={aside} busy={busy ? 'Adding photos…' : ''} onSubmit={async () => {
+    <Form submit={submit} aside={aside} busy={busy ? w.adding : ''} onSubmit={async () => {
       setFailed(false);
+      if (store && !asked && !after.length && !repair.workDone) return setAsked(true);
       // In the sample, the kept copy makes room first. It comes back if sending fails.
       if (!LIVE && store) forget(keys[1], keys[2]);
       const ok = await onSend({ worker: text.worker.trim(), workDone: text.workDone.trim(), cost: num(text.cost), hours: num(text.hours) }, [...before, ...after], was);
@@ -100,17 +157,19 @@ export function WorkForm({ repair, submit, store, suggestions, aside, onSend }: 
       setFailed(true);
     }}>
       <div className="two pair">
-        <PhotoInput label="Photo before" more="Add more" photos={before} onChange={setBefore} onBusy={setBusy} />
-        <PhotoInput label="Photo after" more="Add more" after photos={after} onChange={setAfter} onBusy={setBusy} />
+        <PhotoInput label={w.photoBefore} more={w.more} photos={before} onChange={setBefore} onBusy={setBusy} />
+        <PhotoInput label={w.photoAfter} more={w.more} after photos={after} onChange={setAfter} onBusy={setBusy} />
       </div>
-      {store && !(beforeKept && afterKept) && <p className="bad">There is no room to keep these photos. Send this before you close the page.</p>}
-      <Field label="What was done?" rows={3} required value={text.workDone} onChange={(workDone) => set({ workDone })} />
+      {store && !(beforeKept && afterKept) && <p className="bad">{w.noRoom}</p>}
+      <Field label={w.done} rows={3} required value={text.workDone} onChange={(workDone) => set({ workDone })} />
       <div className="two">
-        <Field label="Material ($)" type="number" value={text.cost} onChange={(cost) => set({ cost })} hint="No receipts needed. 0 if you bought nothing." />
-        <Field label="Hours" type="number" value={text.hours} onChange={(hours) => set({ hours })} />
+        <Field label={w.material} type="number" value={text.cost} onChange={(cost) => set({ cost })} hint={w.materialHint} />
+        <Field label={w.hours} type="number" value={text.hours} onChange={(hours) => set({ hours })} />
       </div>
-      <Field label="Done by" required value={text.worker} onChange={(worker) => set({ worker })} suggestions={suggestions} />
-      {failed && <p role="alert" className="bad">Not sent. What you wrote is still here. Try again, or remove a photo.</p>}
+      <Field label={w.by} required value={text.worker} onChange={(worker) => set({ worker })} suggestions={suggestions} />
+      {!store && <Unusual cost={num(text.cost)} hours={num(text.hours)} />}
+      {asked && !after.length && <p role="alert" className="bad">{w.noAfter}</p>}
+      {failed && <p role="alert" className="bad">{w.failed}</p>}
     </Form>
   );
 }
@@ -136,6 +195,7 @@ export function FinishForm({ data, repair, onClose }: Close & { data: Data; repa
           <Field label="Material ($)" type="number" value={cost} onChange={setCost} />
           <Field label="Hours" type="number" value={hours} onChange={setHours} />
         </div>
+        <Unusual cost={num(cost)} hours={num(hours)} />
       </Form>
     </Dialog>
   );

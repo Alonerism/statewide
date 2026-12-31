@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Copy, LogOut, Plus } from 'lucide-react';
-import { createEntryLink, createPasswordLink, removeEntryLinks, saveUser, signOut, useSession } from '@/data/store';
+import { createEntryLink, createPasswordLink, removeEntryLinks, saveUrgentPhone, saveUser, signOut, useSession } from '@/data/store';
 import type { Data, Role, User } from '@/data/types';
 import { byName } from '@/lib/logic';
 import { Dialog, Field, Form } from '@/ui/bits';
@@ -106,6 +106,20 @@ function EntryLink({ person, onClose }: { person: User; onClose: () => void }) {
 }
 
 /** Who can sign in. Office only. */
+/** Shown to managers on urgent reports. Without a number they see nothing but the advice to call 911. */
+function UrgentPhone({ now }: { now: string }) {
+  const [phone, setPhone] = useState(now);
+  return (
+    <section className="urgent-phone">
+      <h2>Emergency number for managers</h2>
+      <p className="facts">{now ? 'Managers can call it with one tap when a report is urgent.' : 'Not set. Managers don’t see a number until you add one.'}</p>
+      <Form submit="Save number" onSubmit={() => { saveUrgentPhone(phone.trim()); toast('Saved'); }}>
+        <Field label="Phone, answered day and night" type="tel" value={phone} onChange={setPhone} />
+      </Form>
+    </section>
+  );
+}
+
 export function People({ data }: { data: Data }) {
   const { me, users } = useSession();
   const [open, setOpen] = useState<{ what: 'edit' | 'link' | 'entry'; id?: string } | null>(null);
@@ -134,6 +148,7 @@ export function People({ data }: { data: Data }) {
           </li>
         ))}
       </ul>
+      <UrgentPhone key={data.urgentPhone ?? ''} now={data.urgentPhone ?? ''} />
       <SignOut />
       {open?.what === 'edit' && <PersonForm data={data} person={person} isMe={person !== undefined && person.id === me?.id} onClose={close} onAdded={(id, role) => setOpen({ what: role !== 'office' ? 'entry' : 'link', id })} />}
       {open?.what === 'entry' && person && <EntryLink person={person} onClose={close} />}
