@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { CircleUserRound, ClipboardCheck, DoorOpen, FileUp, House, Images, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
 import { LIVE, finishWork, markStuck, resetSample, setViewer, useData, useSession, useViewer, viewAs } from '@/data/store';
-import { MOST_HITS, addressLine, search } from '@/lib/logic';
+import { MOST_HITS, addressLine, jobsOut, search } from '@/lib/logic';
 import { titleShown } from '@/lib/problems';
 import { phone } from '@/data/phone';
 import { useRoute } from '@/lib/route';
@@ -27,6 +27,7 @@ import { Toasts } from '@/ui/toast';
 import { AddWorker, WorkerList } from '@/ui/Assign';
 import { UrgentNow } from '@/ui/UrgentNow';
 import { Helper } from '@/ui/Helper';
+import { PhoneView } from '@/ui/PhoneView';
 import { ViewBar, type View } from '@/ui/ViewBar';
 import { Back } from '@/ui/bits';
 import { LanguageSwitch } from '@/ui/LanguageSwitch';
@@ -100,12 +101,21 @@ function Page() {
   return <Office route={route} />;
 }
 
+const WIDE = '(min-width: 760px)';
+const onWidth = (l: () => void) => {
+  const query = matchMedia(WIDE);
+  query.addEventListener('change', l);
+  return () => query.removeEventListener('change', l);
+};
+const useWide = () => useSyncExternalStore(onWidth, () => matchMedia(WIDE).matches);
+
 /** Everything behind the sign-in: the office's screens, or a building manager's. */
 function Office({ route }: { route: string }) {
   const { me, viewedBy, users } = useSession();
   const files = useWaitingFiles(route, me?.role === 'office');
   const data = useData();
   const viewer = useViewer();
+  const wide = useWide();
   const manager = data.managers.find((m) => m.id === viewer);
   const page = route.split('-')[0];
   const [sure, setSure] = useState(false);
@@ -121,7 +131,7 @@ function Office({ route }: { route: string }) {
   /** What a worker's link opens, shown from here. A real link has its own page. Without a job in the address, one is picked. */
   const job = !canSwitch || (page !== 'worker' && page !== 'job') ? undefined
     : shown ? data.repairs.find((r) => r.id === shown)
-      : data.repairs.find((r) => r.status === 'scheduled' && r.worker) ?? data.repairs.find((r) => r.status !== 'done');
+      : jobsOut(data)[0] ?? data.repairs.find((r) => r.status !== 'done');
   useEffect(() => {
     scrollTo(0, 0);
   }, [route]);
@@ -131,38 +141,44 @@ function Office({ route }: { route: string }) {
     if (startsAtCheck && !location.hash) location.replace('#check');
   }, [startsAtCheck]);
   const tab = (id: string, on: string[]) => ({ href: `#${id}`, 'aria-current': on.includes(page) ? ('page' as const) : undefined });
-  const worker = { id: 'worker', does: 'Worker', name: 'Worker' };
+  const worker = { id: 'worker', does: 'Workers', name: 'Workers' };
   const self = viewedBy?.id ?? me?.id;
   /** The person who sends the workers goes by name, since there is usually only one. */
   const sender = (name = '') => name.trim().split(/\s+/)[0] || 'Sends workers';
-  const does = (u: User) => (u.role === 'manager' ? 'Manager' : u.role === 'dispatcher' ? sender(u.name) : u.opensOn === 'check' && u.id !== self ? 'Weekly check' : 'Office');
+  const does = (u: User) => (u.role === 'manager' ? 'Managers' : u.role === 'dispatcher' ? sender(u.name) : 'Office');
   const views: View[] = LIVE ? [
     // The owner's own view leads its group, so a click on Office always comes back to it.
-    ...[...new Set(['Office', 'Manager', ...users.filter((u) => u.active && u.role === 'dispatcher').map(does)])].flatMap((d) => users.filter((u) => u.active && does(u) === d).sort((a, b) => Number(b.id === self) - Number(a.id === self))
+    ...[...new Set(['Office', 'Managers', ...users.filter((u) => u.active && u.role === 'dispatcher').map(does)])].flatMap((d) => users.filter((u) => u.active && does(u) === d).sort((a, b) => Number(b.id === self) - Number(a.id === self))
       .map((u) => ({ id: u.id, does: d, name: u.id === self ? t('{name} (you)', { name: u.name }) : u.name }))),
     worker,
-    ...users.filter((u) => u.active && does(u) === 'Weekly check').map((u) => ({ id: u.id, does: 'Weekly check', name: u.name })),
   ] : [
     { id: 'office', does: 'Office', name: 'Office' },
-    ...data.managers.map((m) => ({ id: m.id, does: 'Manager', name: m.name })),
+    ...data.managers.map((m) => ({ id: m.id, does: 'Managers', name: m.name })),
     { id: 'dispatch', does: sender(data.dispatchers?.[0]?.name), name: data.dispatchers?.[0]?.name ?? '' },
     worker,
-    { id: 'check', does: 'Weekly check', name: 'Weekly check' },
   ];
   const pickLive = async (to: string) => {
     await viewAs(to === 'worker' ? null : to);
     location.hash = to === 'worker' ? 'worker' : users.find((u) => u.id === to)?.opensOn === 'check' ? 'check' : 'home';
   };
   const bar = canSwitch && !phone && (
-    <ViewBar views={views} at={job ? 'worker' : LIVE ? me?.id ?? '' : viewer === 'office' && page === 'check' ? 'check' : viewer} onPick={(to) => {
+    <ViewBar views={views} at={job ? 'worker' : LIVE ? me?.id ?? '' : viewer} onPick={(to) => {
       if (LIVE) return void pickLive(to);
-      const next = data.repairs.find((r) => r.status === 'scheduled' && r.worker) ?? data.repairs.find((r) => r.status !== 'done');
-      setViewer(to === 'worker' || to === 'check' ? 'office' : to);
-      location.hash = to === 'check' ? 'check' : to === 'worker' && next ? `worker-${next.id}` : 'home';
+      const next = jobsOut(data)[0] ?? data.repairs.find((r) => r.status !== 'done');
+      setViewer(to === 'worker' ? 'office' : to);
+      location.hash = to === 'worker' ? (next ? `worker-${next.id}` : 'worker') : 'home';
     }}>
       {LIVE ? (viewedBy || job) && <small>{t('Changes are saved under your name')}</small> : sure ? <span><button onClick={() => { resetSample(); setSure(false); }}>{t('Erase my changes')}</button><button className="quiet" onClick={() => setSure(false)}>{t('Keep them')}</button></span> : <button className="quiet" onClick={() => setSure(true)}>{t('Made-up data. Start over')}</button>}
     </ViewBar>
   );
+  // On a computer, everyone but the office is shown inside a phone, since that is all they use.
+  if (!LIVE && !phone && wide && (job || viewer === 'dispatch' || manager)) {
+    const name = job ? '' : (manager?.name ?? data.dispatchers?.[0]?.name ?? '').split(' ')[0];
+    return <>{bar}<Toasts /><PhoneView key={job ? `job-${job.id}` : viewer} data={data} viewer={job ? 'office' : viewer} job={job}
+      title={job ? t('The worker’s phone') : name ? t('{name}’s phone', { name }) : t('The phone that sends workers')}
+      about={job ? t('A worker gets a text with a link. It opens one job, with nothing to install and no password.') : manager ? t('A manager reports a problem here, and says at the end if it is fixed.') : t('Every job the office passes on lands here. Pick a worker and send it.')}
+      onOpenJob={(id) => { setViewer('office'); location.hash = `worker-${id}`; }} /></>;
+  }
   if (job) {
     const b = data.buildings.find((x) => x.id === job.buildingId)!;
     return <>{bar}<Toasts /><JobPage key={job.id} job={{ ...job, receiptsSent: job.receipts?.length, building: b.name, address: addressLine(b), unit: data.units.find((u) => u.id === job.unitId)?.label ?? '' }} onSend={(work, photos) => finishWork(job.id, work, photos)} onStuck={async (reason) => { markStuck(job.id, reason); return true; }} /></>;

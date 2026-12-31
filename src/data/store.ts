@@ -107,6 +107,11 @@ export function resetSample() {
   if (!LIVE) set(sampleData());
 }
 
+/** A change made on the phone that the sample shows in a frame. See ui/PhoneView.tsx. */
+export function takeFromPhone(next: Data) {
+  if (!LIVE) set(next);
+}
+
 // Buildings and apartments
 
 /**
@@ -398,7 +403,10 @@ export function deleteReminder(id: string) {
 // Who is signed in
 
 const sampleSession: Session = { status: 'ready', me: null, viewedBy: null, users: [], saving: false, offline: false, error: '' };
-export const useSession = (): Session => useSyncExternalStore(subscribe, () => sync?.session() ?? sampleSession);
+/** A phone in a frame first waits for the data of the page around it, or its forms would start from an old copy. */
+const waitingSession: Session = { ...sampleSession, status: 'loading' };
+let fed = !phone;
+export const useSession = (): Session => useSyncExternalStore(subscribe, () => sync?.session() ?? (fed ? sampleSession : waitingSession));
 export const dismissError = () => sync?.dismissError();
 
 /** Kept for this person on every device they use. The owner keeps their own language while looking at someone else's view. */
@@ -493,6 +501,7 @@ if (phone) {
   listenToPage((m) => {
     if (m.kind === 'data') {
       data = m.data as Data;
+      fed = true;
       tell();
     }
     if (m.kind === 'open') location.hash = m.route as string;

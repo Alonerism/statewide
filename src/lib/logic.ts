@@ -368,3 +368,7 @@ export function workersOf(data: Data): string[] {
   for (const r of data.repairs) if (r.worker) uses.set(r.worker, (uses.get(r.worker) ?? 0) + 1);
   return [...uses].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
 }
+
+/** The jobs a worker can have on their phone, the ones that were sent first. */
+export const jobsOut = (data: Data): Repair[] =>
+  data.repairs.filter((r) => r.status === 'scheduled' && r.worker).sort((a, b) => Number(Boolean(b.toldOn)) - Number(Boolean(a.toldOn)));

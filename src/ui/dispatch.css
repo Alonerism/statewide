@@ -12,3 +12,5 @@
   .two.picker { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .two.picker .field label span { display: inline; }
 }
+/* The language switch looks like a link here, and its picture needs some room. */
+.top .words .language { display: inline-flex; align-items: center; gap: 6px; }
