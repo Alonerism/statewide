@@ -7,10 +7,11 @@ const filters = [['', 'All'], ['vacant', 'Vacant'], ['ending', 'Lease ending soo
 
 export function Apartments({ data, filter }: { data: Data; filter: string }) {
   const units = data.units.filter((u) => (filter === 'vacant' ? !u.tenant : filter === 'ending' ? leaseEnding(u) : true));
+  const empty = units.filter((u) => !u.tenant).length;
   return (
     <main className="column">
       <h1>Apartments</h1>
-      <p className="facts">{plural(units.length, 'apartment')}{filter !== 'vacant' && `, ${money(rentOf(units))} in rent a month`}.</p>
+      <p className="facts">{plural(units.length, 'apartment')}{filter !== 'vacant' && `, ${empty} vacant, ${money(rentOf(units))} in rent a month`}.</p>
       <nav className="chips links" aria-label="Show">
         {filters.map(([id, label]) => <a key={id} href={`#apartments${id && `-${id}`}`} aria-current={filter === id ? 'page' : undefined}>{label}</a>)}
       </nav>
@@ -23,7 +24,7 @@ export function Apartments({ data, filter }: { data: Data; filter: string }) {
         // Hundreds of apartments start folded, one line for each building.
         return units.length > 80 ? (
           <details className="fold" key={b.id}>
-            <summary><b>{b.name}</b><small>{plural(mine.length, 'apartment')}{filter !== 'vacant' && `, ${vacant} vacant`}</small>{filter !== 'vacant' && <span className="num">{money(rentOf(mine))}</span>}</summary>
+            <summary><span className="place"><b>{b.name}</b><small>{plural(mine.length, 'apartment')}</small>{filter !== 'vacant' && vacant > 0 && <span className="vacant">{vacant} vacant</span>}</span>{filter !== 'vacant' && <span className="num">{money(rentOf(mine))}</span>}</summary>
             {list}
           </details>
         ) : (

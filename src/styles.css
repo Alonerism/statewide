@@ -153,8 +153,6 @@ main { max-width: 1180px; margin: 20px auto 0; }
 .street-row a:has(.small) { flex: 1 1 21%; }
 .street-row a:has(.small) .plate { height: 84px; padding: 0 8px; }
 .street-row a:has(.small) .plate b { font-size: 15.5px; line-height: 1.25; }
-.scene .more { display: flex; margin: 6px auto 10px; }
-.scene:has(.more) { background: linear-gradient(#cfe2ff, #edf4ff 60%, #fff); }
 .stand { overflow-x: auto; padding: 0 10px; scrollbar-width: thin; }
 .large .window { font-size: 17px; border-radius: 6px; transition: transform .15s ease-out; }
 .large .window:hover { transform: scale(1.06); }
@@ -505,7 +503,6 @@ button.link { min-height: 0; padding: 0; border: 0; background: none; text-decor
 .has li { display: grid; }
 .compare .who small { display: block; font-weight: 400; }
 .large .all { display: flex; margin: 10px auto 0; }
-.large.many.whole .wall { max-height: none; }
 .calendar .quiet { justify-content: flex-start; padding: 0 8px; }
 .fortnight .due-date { overflow-wrap: break-word; }
 .toast p { display: flex; align-items: center; gap: 4px; }
@@ -552,3 +549,69 @@ button.link { min-height: 0; padding: 0; border: 0; background: none; text-decor
 .notify { margin: 0 0 8px -12px; }
 .notify button { text-align: left; }
 @media print { .urgent-now { display: none; } }
+
+/* Second polish. Every menu gets the same arrow, clear of the edge. */
+select { appearance: none; padding-right: 40px; text-overflow: ellipsis; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2351617f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 18px; }
+.viewbar select { padding-right: 34px; background-position: right 9px center; }
+.views .links { margin-top: 0; }
+.print { margin-left: -12px; }
+.home .scene-head p { max-width: 520px; }
+.large.long .wall { max-height: 306px; }
+.large:not(.long) .wall { max-height: none; }
+
+/* A line that opens: name, number, arrow */
+.fold summary { display: flex; align-items: center; gap: 0 12px; padding: 8px; margin: 0 -8px; border-radius: 12px; cursor: pointer; }
+.fold summary:hover { background: #f4f8ff; }
+.fold summary > .num { margin-left: auto; }
+.fold summary::after { content: ''; flex: none; width: 9px; height: 9px; margin: -4px 4px 0 2px; border: solid var(--field); border-width: 0 2.4px 2.4px 0; transform: rotate(45deg); transition: transform .15s; }
+.fold[open] > summary::after { margin-top: 4px; transform: rotate(225deg); }
+.fold[open] summary { border-bottom: 0; }
+
+/* A repair: the work on the left, what it is about on the right */
+.sides { margin-top: 24px; }
+.sides > .card { margin-top: 0; }
+.sides > .about-job { margin-top: 16px; }
+.rest > h2 { margin: 32px 0 8px; }
+.about-job { align-content: start; }
+.about-job dl { display: grid; gap: 14px; }
+.about-job dl:empty { display: none; }
+.about-job dd a { display: block; font-weight: 500; color: var(--blue-dark); }
+.about-job > .check { min-height: 0; }
+.about-job > button { margin: -6px 0 -8px -12px; }
+.card.next .pass.open { flex: 1 1 100%; }
+.card.next > .acts.more:last-child { margin-bottom: -10px; }
+@media (min-width: 1100px) {
+  .sides { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto 1fr; gap: 0 32px; }
+  .sides > .next, .sides > .rest { grid-column: 1; }
+  .sides > .about-job { grid-column: 2; grid-row: 1 / 3; align-self: start; margin-top: 0; }
+}
+
+.insurance > .chips:has(+ .check) { margin-bottom: 8px; }
+.insurance > .check { width: fit-content; margin-bottom: 14px; }
+@media (min-width: 1021px) {
+  /* The kinds of insurance stay readable down a long list. */
+  .board-scroll.fits { overflow: visible; }
+  .fits .board-row.head { position: sticky; z-index: 2; top: 0; margin: 0 -3px; padding: 10px 3px; background: #fff; }
+}
+@media (hover: none) { .viewbar button:not([aria-pressed='true']):hover { background: none; } }
+@media (max-width: 640px) {
+  .views .links { flex-wrap: nowrap; width: 100%; gap: 6px; }
+  .views .links a { flex: 1 1 auto; justify-content: center; padding: 0 8px; }
+  .views .links svg { display: none; }
+  .compare .picks select { flex: 1 1 0; }
+  .large.long .wall { max-height: 236px; }
+  .home .scene-head .acts { flex-wrap: nowrap; }
+  .home .scene-head .acts button { padding: 0 12px; white-space: nowrap; }
+}
+.fold .place { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+.fold summary > .num { flex: none; }
+.title > button.quiet { margin-inline: -12px; }
+.rest .report + * { margin-top: 12px; }
+@media (max-width: 640px) {
+  .fold .place > b { flex-basis: 100%; }
+  .urgent-now { gap: 10px; padding: 10px 10px 10px 14px; }
+  .urgent-now small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+}
+/* Stretched over several rows of buildings, the clouds would hide them. */
+.scene.whole .sky g:first-of-type { display: none; }
+@media (max-width: 640px) { .card.next > .acts > .quiet { flex: 1 1 auto; padding: 0 6px; } }

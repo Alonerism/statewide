@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { ArrowLeft, ChevronRight, X } from 'lucide-react';
 import type { Repair } from '@/data/types';
 import type { Alert } from '@/lib/logic';
-import { showDay } from '@/lib/dates';
+import { showDay, today } from '@/lib/dates';
 import { KindIcon } from './kind';
 import { useWords } from './words';
 
@@ -144,6 +144,7 @@ export function Status({ repair: r }: { repair: Repair }) {
   if (r.status === 'scheduled' && r.stuck) return <span className="tag urgent">Can’t finish</span>;
   if (r.status === 'new' && r.sentBack) return <span className="tag urgent">Still open</span>;
   if (r.urgent) return <span className="tag urgent">Urgent</span>;
+  if (r.status === 'scheduled' && r.scheduledOn && r.scheduledOn < today()) return <span className="tag review">Visit was {showDay(r.scheduledOn, false)}</span>;
   if (r.status === 'scheduled') return <span className="tag open">{r.scheduledOn ? `Visit ${showDay(r.scheduledOn, false)}` : 'Passed on'}</span>;
   return <span className="tag new">New</span>;
 }
