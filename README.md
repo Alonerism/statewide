@@ -27,4 +27,5 @@ npm run dev            # the sample, at http://localhost:8080
 npm test               # see server/README.md for the server tests
 npm run build
 npm run build:preview  # the sample in one HTML file, in dist-single/
+VITE_DISPATCHER_NAME="First name" npm run build:preview  # the same, with a real name for a private preview
 ```

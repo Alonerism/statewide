@@ -121,17 +121,19 @@ function Office({ route }: { route: string }) {
   const tab = (id: string, on: string[]) => ({ href: `#${id}`, 'aria-current': on.includes(page) ? ('page' as const) : undefined });
   const worker = { id: 'worker', does: 'Worker', name: 'Worker' };
   const self = viewedBy?.id ?? me?.id;
-  const does = (u: User) => (u.role === 'manager' ? 'Manager' : u.role === 'dispatcher' ? 'Sends workers' : u.opensOn === 'check' && u.id !== self ? 'Weekly check' : 'Office');
+  /** The person who sends the workers goes by name, since there is usually only one. */
+  const sender = (name = '') => name.trim().split(/\s+/)[0] || 'Sends workers';
+  const does = (u: User) => (u.role === 'manager' ? 'Manager' : u.role === 'dispatcher' ? sender(u.name) : u.opensOn === 'check' && u.id !== self ? 'Weekly check' : 'Office');
   const views: View[] = LIVE ? [
     // The owner's own view leads its group, so a click on Office always comes back to it.
-    ...['Office', 'Manager', 'Sends workers'].flatMap((d) => users.filter((u) => u.active && does(u) === d).sort((a, b) => Number(b.id === self) - Number(a.id === self))
+    ...[...new Set(['Office', 'Manager', ...users.filter((u) => u.active && u.role === 'dispatcher').map(does)])].flatMap((d) => users.filter((u) => u.active && does(u) === d).sort((a, b) => Number(b.id === self) - Number(a.id === self))
       .map((u) => ({ id: u.id, does: d, name: u.id === self ? `${u.name} (you)` : u.name }))),
     worker,
     ...users.filter((u) => u.active && does(u) === 'Weekly check').map((u) => ({ id: u.id, does: 'Weekly check', name: u.name })),
   ] : [
     { id: 'office', does: 'Office', name: 'Office' },
     ...data.managers.map((m) => ({ id: m.id, does: 'Manager', name: m.name })),
-    { id: 'dispatch', does: 'Sends workers', name: 'Sends workers' },
+    { id: 'dispatch', does: sender(data.dispatchers?.[0]?.name), name: data.dispatchers?.[0]?.name ?? '' },
     worker,
     { id: 'check', does: 'Weekly check', name: 'Weekly check' },
   ];
