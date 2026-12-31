@@ -3,7 +3,7 @@ import { Phone } from 'lucide-react';
 import { LIVE, finishWork, useSession } from '@/data/store';
 import type { Data, Repair } from '@/data/types';
 import { relative, showDay, today } from '@/lib/dates';
-import { addressLine, isStuck, unitName } from '@/lib/logic';
+import { addressLine, isStuck, unitName, callLink } from '@/lib/logic';
 import { t } from '@/lib/language';
 import { AddWorker, SendJob, WorkerList, WorkerPicker, phoneOf, toldText } from '@/ui/Assign';
 import { Back, Dialog } from '@/ui/bits';
@@ -101,8 +101,8 @@ function JobCard({ data, repair: r, fresh = false, onPicked }: { data: Data; rep
           {r.sentBack && <p><b>{t('Still wrong')}:</b> {r.sentBack}</p>}
           {r.details && <p>{r.details}</p>}
           <Photos photos={r.photos} />
-          {unit?.tenant && <p>{t('Tenant')}: {unit.tenant}{unit.phone ? <>, <a href={`tel:${unit.phone}`}><Phone className="inline-icon" />{unit.phone}</a></> : `, ${t('no phone on file')}`}</p>}
-          {!unit?.phone && manager && <p>{t('Manager')}: {manager.name}, <a href={`tel:${manager.phone}`}><Phone className="inline-icon" />{manager.phone}</a></p>}
+          {unit?.tenant && <p>{t('Tenant')}: {unit.tenant}{unit.phone ? <>, <a href={callLink(unit.phone)}><Phone className="inline-icon" />{unit.phone}</a></> : `, ${t('no phone on file')}`}</p>}
+          {!unit?.phone && manager && <p>{t('Manager')}: {manager.name}, <a href={callLink(manager.phone ?? '')}><Phone className="inline-icon" />{manager.phone}</a></p>}
           <WorkerPicker data={data} repair={r} onPicked={onPicked} />
           {r.worker && <SendJob key={`${r.worker}${r.workerPhone}`} data={data} repair={r} />}
           {r.worker && <div className="acts more"><button className="quiet" onClick={() => setReporting(true)}>{t('It is finished')}</button>{!fresh && <button className="quiet" onClick={() => setOpen(false)}>{t('Close')}</button>}</div>}

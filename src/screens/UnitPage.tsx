@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Pencil, Plus, User } from 'lucide-react';
 import type { Building, Data, Unit } from '@/data/types';
 import { money, plural, relative, showDay } from '@/lib/dates';
 import { t } from '@/lib/language';
-import { addressLine, byLabel, getHistory, leaseEnding, unitLight } from '@/lib/logic';
+import { addressLine, byLabel, getHistory, leaseEnding, unitLight, callLink } from '@/lib/logic';
 import { go } from '@/lib/route';
 import { Back } from '@/ui/bits';
 import { Compare } from '@/ui/Compare';
@@ -47,7 +47,7 @@ export function UnitPage({ data, building, unit, compare }: { data: Data; buildi
         <span className="kind" aria-hidden><User /></span>
         <div className="grow">
           {unit.tenant ? <b>{unit.tenant}</b> : <b className="vacant">{t('Vacant')}</b>}
-          {unit.phone && <a href={`tel:${unit.phone}`}>{unit.phone}</a>}
+          {unit.phone && <a href={callLink(unit.phone)}>{unit.phone}</a>}
         </div>
         <button onClick={() => setOpen('unit')}><Pencil /> {t('Edit')}</button>
         <dl>

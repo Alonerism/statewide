@@ -3,7 +3,7 @@ import { sampleData } from '@/data/sample';
 import type { Data, Policy, Reminder, Unit } from '@/data/types';
 import { addDays, addMonths, daysBetween, today, twelveMonths } from './dates';
 import { renewalDraft } from './insurance';
-import { addressLine, evenRows, floorOf, floors, getAlerts, getHistory, groupChecks, groupUninsured, missingFrom, nextDue, parseUnits, search, unitLight } from './logic';
+import { addressLine, callLink, evenRows, floorOf, floors, getAlerts, getHistory, groupChecks, groupUninsured, missingFrom, nextDue, parseUnits, search, unitLight } from './logic';
 
 const NOW = '2026-12-30';
 const empty: Data = {
@@ -197,5 +197,12 @@ describe('a finished job', () => {
     expect(missingFrom(job)).toEqual([]);
     expect(missingFrom({ ...job, cost: 0, hours: null })).toEqual(['hours']);
     expect(missingFrom({ ...job, cost: null, photos: [] })).toEqual(['material cost']);
+  });
+});
+
+describe('call links', () => {
+  it('dial only the number, whatever was typed behind it', () => {
+    expect(callLink('(818) 555-0114 (work)')).toBe('tel:8185550114');
+    expect(callLink('+1 818 555 0114')).toBe('tel:+18185550114');
   });
 });
