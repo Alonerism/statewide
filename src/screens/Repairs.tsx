@@ -1,16 +1,19 @@
 import { useState } from 'react';
-import { CalendarDays, Check, Copy, List, UsersRound } from 'lucide-react';
-import { addNote, addPhotos, deleteRepair, sendBack, updateRepair } from '@/data/store';
+import { CalendarDays, Check, List, UsersRound } from 'lucide-react';
+import { LINKS, addNote, addPhotos, deleteRepair, finishWork, updateRepair } from '@/data/store';
 import type { Data, Repair } from '@/data/types';
 import { addDays, daysBetween, money, plural, relative, showDay, today } from '@/lib/dates';
-import { addressLine, unitName, workersOf } from '@/lib/logic';
+import { unitName, workersOf } from '@/lib/logic';
 import { REPAIR_TYPES, typeOf, type RepairType } from '@/lib/repairTypes';
 import { KindIcon } from '@/ui/kind';
 import { go } from '@/lib/route';
-import { Back, DeleteButton, Field, Form, Status } from '@/ui/bits';
+import { Back, DeleteButton, Dialog, Field, Form, Status } from '@/ui/bits';
 import { PhotoInput, Photos } from '@/ui/Photos';
 import { VisitCalendar, WorkerBoard } from '@/ui/RepairViews';
-import { ApproveForm, FinishForm } from '@/ui/forms';
+import { FinishForm, WorkForm } from '@/ui/forms';
+import { PassOn } from '@/ui/PassOn';
+import { toast } from '@/ui/toast';
+import { Verdict } from './Check';
 
 export function Repairs({ data, view }: { data: Data; view: string }) {
   const [building, setBuilding] = useState('');
@@ -18,11 +21,12 @@ export function Repairs({ data, view }: { data: Data; view: string }) {
   const at = view === 'workers' || view === 'calendar' ? view : 'list';
   const tab = (id: string) => ({ href: id === 'list' ? '#repairs' : `#repairs-${id}`, 'aria-current': at === id ? ('page' as const) : undefined });
   const oldest = (a: Repair, b: Repair) => a.reportedOn.localeCompare(b.reportedOn);
+  const urgentFirst = (a: Repair, b: Repair) => Number(b.urgent) - Number(a.urgent);
+  const fresh = open.filter((r) => r.status === 'new').sort((a, b) => urgentFirst(a, b) || oldest(a, b));
   const groups: [string, Repair[]][] = [
-    ['Finished, needs your OK', open.filter((r) => r.status === 'review').sort(oldest)],
-    ['Urgent', open.filter((r) => r.urgent && r.status !== 'review').sort(oldest)],
-    ['Nobody assigned', open.filter((r) => !r.urgent && r.status === 'new').sort(oldest)],
-    ['Assigned', open.filter((r) => !r.urgent && r.status === 'scheduled').sort((a, b) => (a.scheduledOn ?? '9').localeCompare(b.scheduledOn ?? '9'))],
+    ['New, pass these on', fresh],
+    ['Passed on', open.filter((r) => r.status === 'scheduled').sort((a, b) => urgentFirst(a, b) || (a.scheduledOn ?? '9').localeCompare(b.scheduledOn ?? '9'))],
+    ['Finished, to check this week', open.filter((r) => r.status === 'review').sort(oldest)],
   ];
   return (
     <main className={at === 'list' ? 'column' : undefined}>
@@ -44,6 +48,8 @@ export function Repairs({ data, view }: { data: Data; view: string }) {
       {at === 'list' && groups.filter(([, list]) => list.length).map(([name, list]) => (
         <section className="year" key={name}>
           <h3>{name}<small>{list.length}</small></h3>
+          {list === fresh && <PassOn data={data} repairs={fresh} />}
+          {list[0].status === 'review' && <p className="facts"><a href="#check">Open the weekly check</a></p>}
           <ul className="rows">
             {list.map((r) => (
               <li key={r.id}>
@@ -64,19 +70,7 @@ export function Repairs({ data, view }: { data: Data; view: string }) {
   );
 }
 
-function CopyForWorker({ text }: { text: string }) {
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  return (
-    <>
-      <button type="button" onClick={() => navigator.clipboard.writeText(text).then(() => setState('copied'), () => setState('failed'))}>
-        {state === 'copied' ? <Check /> : <Copy />} {state === 'copied' ? 'Copied, paste it in a text' : 'Copy details for the worker'}
-      </button>
-      {state === 'failed' && <textarea readOnly rows={6} value={text} aria-label="Details for the worker" onFocus={(e) => e.target.select()} />}
-    </>
-  );
-}
-
-const steps: [Repair['status'], string][] = [['new', 'Sent in'], ['scheduled', 'Assigned'], ['review', 'Finished'], ['done', 'OK by office']];
+const steps: [Repair['status'], string][] = [['new', 'Sent in'], ['scheduled', 'Passed on'], ['review', 'Finished'], ['done', 'Closed']];
 
 export function Steps({ repair }: { repair: Repair }) {
   const at = steps.findIndex(([s]) => s === repair.status);
@@ -96,12 +90,12 @@ function Assign({ data, repair: r, onSaved }: { data: Data; repair: Repair; onSa
   const [on, setOn] = useState(r.scheduledOn ?? (r.urgent ? today() : ''));
   const days: [string, string][] = [['Today', today()], ['Tomorrow', addDays(today(), 1)]];
   return (
-    <Form submit="Assign" onSubmit={() => {
+    <Form submit="Save" onSubmit={() => {
       if (updateRepair(r.id, { worker: worker.trim(), scheduledOn: on || null, status: 'scheduled' })) onSaved();
     }}>
       <div className="two">
         <div className="choice">
-          <Field label="Who will fix it?" required value={worker} onChange={setWorker} suggestions={workersOf(data)} />
+          <Field label="Who will fix it?" value={worker} onChange={setWorker} suggestions={workersOf(data)} />
           <div className="chips" role="group" aria-label="Workers you use most">
             {workersOf(data).slice(0, 3).map((w) => <button key={w} type="button" aria-pressed={worker === w} onClick={() => setWorker(w)}>{w}</button>)}
           </div>
@@ -118,20 +112,13 @@ function Assign({ data, repair: r, onSaved }: { data: Data; repair: Repair; onSa
 }
 
 export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) {
-  const [open, setOpen] = useState<'finish' | 'approve' | 'assign' | null>(null);
-  const [reason, setReason] = useState<string | null>(null);
+  const [open, setOpen] = useState<'finish' | 'work' | 'assign' | null>(null);
   const [note, setNote] = useState('');
   const building = data.buildings.find((b) => b.id === r.buildingId)!;
   const unit = data.units.find((u) => u.id === r.unitId);
   const where = unitName(data, r.unitId);
   const before = data.repairs.filter((x) => x.id !== r.id && x.unitId === r.unitId && x.buildingId === r.buildingId && x.status === 'done').sort((a, b) => b.doneOn!.localeCompare(a.doneOn!));
-  const message = [
-    `${r.urgent ? 'URGENT: ' : ''}${r.title}`,
-    [building.name, addressLine(building), where].filter(Boolean).join(', '),
-    r.details,
-    r.scheduledOn && `Visit: ${showDay(r.scheduledOn)}`,
-    unit?.tenant && `Tenant: ${unit.tenant}${unit.phone ? `, ${unit.phone}` : ''}`,
-  ].filter(Boolean).join('\n');
+  const place = `${building.name}, ${where}`;
   const missed = r.status === 'scheduled' && r.scheduledOn !== null && r.scheduledOn < today();
 
   return (
@@ -147,41 +134,41 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
       <Steps repair={r} />
 
       <section className="card next">
-        {r.status === 'new' && <><h2>{r.sentBack ? 'Sent back: set a new visit' : 'Next: send someone'}</h2>{r.sentBack && <p>{r.sentBack}</p>}<Assign data={data} repair={r} onSaved={() => setOpen(null)} /></>}
-        {r.status === 'scheduled' && (open === 'assign' ? (
-          <><h2>Change the visit</h2><Assign data={data} repair={r} onSaved={() => setOpen(null)} /></>
-        ) : (
+        {open === 'assign' && r.status !== 'review' && r.status !== 'done' ? (
+          <><h2>Who and when</h2><Assign data={data} repair={r} onSaved={() => setOpen(null)} /></>
+        ) : r.status === 'new' ? (
           <>
-            <h2>{r.worker || 'Someone'} {r.scheduledOn ? `${missed ? 'was due' : 'is going'} ${showDay(r.scheduledOn, false)}` : 'is assigned'}</h2>
-            {missed && <p>The visit date has passed. Was it fixed?</p>}
-            <div className="acts">
-              <button className="primary" onClick={() => setOpen('finish')}><Check /> It is fixed</button>
-              <button onClick={() => setOpen('assign')}>Change the visit</button>
-              <CopyForWorker key={message} text={message} />
+            <h2>{r.sentBack ? 'Still open: pass it on again' : 'Next: pass it on'}</h2>
+            <p>{r.sentBack || (LINKS ? 'Copies a ready message with a link where the worker reports back.' : 'Copies a ready message to paste in a text.')}</p>
+            <PassOn data={data} repairs={[r]} />
+            <div className="acts more">
+              <button className="quiet" onClick={() => setOpen('assign')}>Set who and when</button>
+              <button className="quiet" onClick={() => setOpen('work')}>Already fixed</button>
             </div>
           </>
-        ))}
+        ) : r.status === 'scheduled' && (
+          <>
+            <h2>{r.scheduledOn ? `${r.worker || 'Someone'} ${missed ? 'was due' : 'is going'} ${showDay(r.scheduledOn, false)}` : `Passed on${r.worker && ` to ${r.worker}`}`}</h2>
+            <p>{missed ? 'The visit date has passed. Was it fixed?' : LINKS ? 'You will see it here when the worker reports it finished.' : 'Waiting for the worker to finish.'}</p>
+            <div className="acts">
+              <button className="primary" onClick={() => setOpen('work')}><Check /> It is finished</button>
+              <PassOn data={data} repairs={[r]} again />
+              <button className="quiet" onClick={() => setOpen('assign')}>Set who and when</button>
+            </div>
+          </>
+        )}
         {r.status === 'review' && (
           <>
-            <h2>Finished. Is it OK?</h2>
-            <p>{r.workDone}</p>
-            {reason === null ? (
-              <div className="acts">
-                <button className="primary" onClick={() => setOpen('approve')}><Check /> OK, close it</button>
-                <button onClick={() => setReason('')}>Send back</button>
-              </div>
-            ) : (
-              <Form submit="Send back" onSubmit={() => { sendBack(r.id, reason.trim()); setReason(null); }} aside={<button type="button" className="quiet" onClick={() => setReason(null)}>Cancel</button>}>
-                <Field label="What still needs work?" required value={reason} onChange={setReason} autoFocus />
-              </Form>
-            )}
+            <h2>Finished. Is it really fixed?</h2>
+            <Verdict data={data} repair={r} />
+            <div className="acts more"><button className="quiet" onClick={() => setOpen('work')}>Edit the report</button></div>
           </>
         )}
         {r.status === 'done' && (
           <>
             <h2>Fixed {showDay(r.doneOn!)}</h2>
             {r.workDone && <p>{r.workDone}</p>}
-            <p className="facts">{[r.worker && `By ${r.worker}`, r.cost !== null && money(r.cost), r.approvedBy && `OK by ${r.approvedBy}`, r.doneOn! > r.reportedOn ? `${plural(daysBetween(r.reportedOn, r.doneOn!), 'day')} after it was sent in` : 'the same day'].filter(Boolean).join(', ')}</p>
+            <p className="facts">{[r.worker && `By ${r.worker}`, r.cost !== null && money(r.cost), r.hours != null && plural(r.hours, 'hour'), r.approvedBy && `closed by ${r.approvedBy}`, r.doneOn! > r.reportedOn ? `${plural(daysBetween(r.reportedOn, r.doneOn!), 'day')} after it was sent in` : 'the same day'].filter(Boolean).join(', ')}</p>
             <div className="acts">
               <button onClick={() => setOpen('finish')}>{r.cost === null ? 'Add the cost' : 'Edit'}</button>
               <button className="quiet" onClick={() => updateRepair(r.id, { status: 'new', doneOn: null, scheduledOn: null })}>Reopen</button>
@@ -228,7 +215,16 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
       )}
       <p className="end"><DeleteButton what="repair" onDelete={() => { go(unit ? `unit-${unit.id}` : `building-${building.id}`); deleteRepair(r.id); }} /></p>
       {open === 'finish' && <FinishForm data={data} repair={r} onClose={() => setOpen(null)} />}
-      {open === 'approve' && <ApproveForm repair={r} onClose={() => setOpen(null)} />}
+      {open === 'work' && (
+        <Dialog title={r.status === 'review' ? 'Edit the report' : `Finished: ${r.title}`} onClose={() => setOpen(null)}>
+          <p className="facts">{place}. Fill this in when the worker calls or texts you instead of using the link.</p>
+          <WorkForm repair={r} submit="Save" suggestions={workersOf(data)} onSend={async (work, photos) => {
+            const ok = await finishWork(r.id, work, photos);
+            if (ok) { setOpen(null); toast('Saved. It is in the weekly check.'); }
+            return ok;
+          }} />
+        </Dialog>
+      )}
     </main>
   );
 }

@@ -71,7 +71,7 @@ export function WorkerBoard({ data, repairs }: { data: Data; repairs: Repair[] }
         const list = waiting.filter((r) => r.worker === name).sort(byVisit);
         return (
           <section key={name}>
-            <h3>{name || 'Nobody assigned'} <small>{list.length}</small></h3>
+            <h3>{name || 'No name yet'} <small>{list.length}</small></h3>
             {list.map((r) => <a key={r.id} className={`due-date ${level(r)}`} href={`#repair-${r.id}`}><span>{r.title}<small>{place(data, r)}</small><small>{when(r)}</small></span></a>)}
           </section>
         );

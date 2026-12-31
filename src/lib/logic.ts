@@ -63,10 +63,10 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
       alerts.push({
         id: `repair-${r.id}`,
         level: 'soon',
-        title: `OK the finished work: ${r.title}`,
-        detail: unitName(data, r.unitId),
+        title: `Check and close: ${r.title}`,
+        detail: `${unitName(data, r.unitId)}, ${r.managerSays === 'no' ? 'the manager says it is not fixed' : 'the worker is finished'}`,
         buildingId: r.buildingId,
-        href: `repair-${r.id}`,
+        href: 'check',
         rank: -500,
       });
       continue;
@@ -82,10 +82,10 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
       : r.scheduledOn
         ? `urgent, visit ${relative(r.scheduledOn, now)}`
         : r.status === 'scheduled'
-          ? `urgent, ${r.worker} has no visit date`
+          ? 'urgent, passed on, not finished yet'
           : sentBack
-            ? 'sent back, needs a new visit'
-            : `${r.urgent ? 'urgent, ' : ''}nobody assigned${age > 0 ? ` for ${plural(age, 'day')}` : ''}`;
+            ? 'still open, pass it on again'
+            : `${r.urgent ? 'urgent, ' : ''}not passed on${age > 0 ? ` for ${plural(age, 'day')}` : ''}`;
     alerts.push({
       id: `repair-${r.id}`,
       level: (r.urgent && !planned) || missed || sentBack ? 'late' : 'soon',

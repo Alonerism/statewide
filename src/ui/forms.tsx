@@ -1,14 +1,16 @@
-import { useState } from 'react';
-import { addRepair, approveRepair, deleteReminder, finishReminder, hasHistory, saveBuilding, saveReminder, saveUnit, updateRepair } from '@/data/store';
+import { useState, type ReactNode } from 'react';
+import { LINKS, LIVE, addRepair, deleteReminder, finishReminder, hasHistory, saveBuilding, saveReminder, saveUnit, updateRepair, type Work } from '@/data/store';
 import type { Building, Data, Photo, Reminder, Repair, Unit } from '@/data/types';
 import { plural, showDay, today, yearOf } from '@/lib/dates';
 import { PhotoInput } from './Photos';
 import { byLabel, nextDue, parseUnits, workersOf } from '@/lib/logic';
 import { go } from '@/lib/route';
 import { toast } from './toast';
+import { forget, useKept } from './useKept';
 import { DeleteButton, Dialog, Field, Form } from './bits';
 
 type Close = { onClose: () => void };
+const noPhotos: Photo[] = [];
 const num = (s: string) => (s.trim() === '' ? null : Number(s));
 
 export function RepairForm({ data, buildingId, unitId, history = false, onClose }: Close & { data: Data; buildingId?: string; unitId?: string; history?: boolean }) {
@@ -67,37 +69,68 @@ export function RepairForm({ data, buildingId, unitId, history = false, onClose 
   );
 }
 
-/** Closes a repair, or corrects one that is closed already. */
-export function FinishForm({ data, repair, onClose }: Close & { data: Data; repair: Repair }) {
-  const closed = repair.status === 'done';
-  const [workDone, setWorkDone] = useState(repair.workDone);
-  const [worker, setWorker] = useState(repair.worker);
-  const [cost, setCost] = useState(repair.cost?.toString() ?? '');
-  const [on, setOn] = useState(repair.doneOn ?? today());
+/** What a worker reports about a finished job. The worker fills it in from the link, or the office does it for them. */
+export function WorkForm({ repair, submit, store, suggestions, aside, onSend }: {
+  repair: Pick<Repair, 'worker' | 'workDone' | 'cost' | 'hours'>; submit: string; store?: string; suggestions?: string[]; aside?: ReactNode; onSend: (work: Work, photos: Photo[]) => Promise<boolean>;
+}) {
+  const first = { worker: repair.worker, workDone: repair.workDone, cost: repair.cost?.toString() ?? '', hours: repair.hours?.toString() ?? '' };
+  const keys = store ? [store, `${store}-before`, `${store}-after`] : ['', '', ''];
+  const [text, setText] = useKept(keys[0], first);
+  const [before, setBefore, beforeKept] = useKept(keys[1], noPhotos);
+  const [after, setAfter, afterKept] = useKept(keys[2], noPhotos);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const set = (part: Partial<typeof first>) => setText({ ...text, ...part });
   return (
-    <Dialog title={closed ? 'Edit this repair' : 'It is fixed'} onClose={onClose}>
-      <Form submit={closed ? 'Save changes' : 'Close the repair'} onSubmit={() => {
-        const ok = updateRepair(repair.id, { status: 'done', workDone: workDone.trim(), worker: worker.trim(), cost: num(cost), doneOn: on, sentBack: '' });
-        if (ok) { onClose(); toast(closed ? 'Saved' : 'Closed and added to the history'); }
-      }}>
-        <Field label="What was done?" rows={3} required value={workDone} onChange={setWorkDone} autoFocus />
-        <div className="three">
-          <Field label="Date done" type="date" required max={today()} value={on} onChange={setOn} />
-          <Field label="Done by" value={worker} onChange={setWorker} suggestions={workersOf(data)} />
-          <Field label="Cost" type="number" value={cost} onChange={setCost} />
-        </div>
-      </Form>
-    </Dialog>
+    <Form submit={submit} aside={aside} busy={busy ? 'Adding photos…' : ''} onSubmit={async () => {
+      setFailed(false);
+      // In the sample, the kept copy makes room first. It comes back if sending fails.
+      if (!LIVE && store) forget(keys[1], keys[2]);
+      const ok = await onSend({ worker: text.worker.trim(), workDone: text.workDone.trim(), cost: num(text.cost), hours: num(text.hours) }, [...before, ...after]);
+      if (ok) {
+        if (store) forget(...keys);
+        return;
+      }
+      setBefore([...before]);
+      setAfter([...after]);
+      setFailed(true);
+    }}>
+      <div className="two pair">
+        <PhotoInput label="Photo before" more="Add more" photos={before} onChange={setBefore} onBusy={setBusy} />
+        <PhotoInput label="Photo after" more="Add more" after photos={after} onChange={setAfter} onBusy={setBusy} />
+      </div>
+      {store && !(beforeKept && afterKept) && <p className="bad">There is no room to keep these photos. Send this before you close the page.</p>}
+      <Field label="What was done?" rows={3} required value={text.workDone} onChange={(workDone) => set({ workDone })} />
+      <div className={LINKS ? 'two' : undefined}>
+        <Field label="Material ($)" type="number" value={text.cost} onChange={(cost) => set({ cost })} hint="No receipts needed. 0 if you bought nothing." />
+        {LINKS && <Field label="Hours" type="number" value={text.hours} onChange={(hours) => set({ hours })} />}
+      </div>
+      <Field label="Done by" required value={text.worker} onChange={(worker) => set({ worker })} suggestions={suggestions} />
+      {failed && <p role="alert" className="bad">Not sent. What you wrote is still here. Try again, or remove a photo.</p>}
+    </Form>
   );
 }
 
-export function ApproveForm({ repair, onClose }: Close & { repair: Repair }) {
-  const [cost, setCost] = useState('');
+/** Corrects a repair that is closed already. */
+export function FinishForm({ data, repair, onClose }: Close & { data: Data; repair: Repair }) {
+  const [workDone, setWorkDone] = useState(repair.workDone);
+  const [worker, setWorker] = useState(repair.worker);
+  const [cost, setCost] = useState(repair.cost?.toString() ?? '');
+  const [hours, setHours] = useState(repair.hours?.toString() ?? '');
+  const [on, setOn] = useState(repair.doneOn ?? today());
   return (
-    <Dialog title="OK this repair" onClose={onClose}>
-      <Form submit="OK, close it" onSubmit={() => { approveRepair(repair.id, num(cost)); onClose(); toast('Closed and added to the history'); }}>
-        <p>This closes the repair and moves it to the history.</p>
-        <Field label="Cost" type="number" hint="No bill yet? Leave it empty and add it later." value={cost} onChange={setCost} autoFocus />
+    <Dialog title="Edit this repair" onClose={onClose}>
+      <Form submit="Save changes" onSubmit={() => {
+        const ok = updateRepair(repair.id, { status: 'done', workDone: workDone.trim(), worker: worker.trim(), cost: num(cost), doneOn: on, ...(LINKS && { hours: num(hours) }) });
+        if (ok) { onClose(); toast('Saved'); }
+      }}>
+        <Field label="What was done?" rows={3} required value={workDone} onChange={setWorkDone} autoFocus />
+        <div className="two">
+          <Field label="Date done" type="date" required max={today()} value={on} onChange={setOn} />
+          <Field label="Done by" value={worker} onChange={setWorker} suggestions={workersOf(data)} />
+          <Field label="Material ($)" type="number" value={cost} onChange={setCost} />
+          {LINKS && <Field label="Hours" type="number" value={hours} onChange={setHours} />}
+        </div>
       </Form>
     </Dialog>
   );

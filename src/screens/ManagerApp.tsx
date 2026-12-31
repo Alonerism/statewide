@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Check, DoorOpen, Droplets, Flame, Lightbulb, Plus, Refrigerator, type LucideIcon } from 'lucide-react';
-import { LIVE, addNote, addPhotos, addRepair, sendForReview, useSession } from '@/data/store';
+import { Check, DoorOpen, Droplets, Flame, Lightbulb, Plus, Refrigerator, X, type LucideIcon } from 'lucide-react';
+import { LINKS, LIVE, addNote, addPhotos, addRepair, updateRepair, useSession } from '@/data/store';
 import { SignOut } from './People';
 import type { Data, Manager, Photo, Repair } from '@/data/types';
 import { relative, showDay, today } from '@/lib/dates';
@@ -16,10 +16,10 @@ import { PhotoInput, Photos } from '@/ui/Photos';
 /** What a manager needs to know, in their words rather than the office's. */
 function progress(r: Repair): [string, string] {
   if (r.status === 'done') return ['done', 'Done'];
-  if (r.status === 'review') return ['review', 'Office is checking'];
-  if (r.status === 'new' && r.sentBack) return ['urgent', 'Needs more work'];
+  if (r.status === 'review') return r.managerSays || !LINKS ? ['open', 'Office is checking'] : ['review', 'Is it fixed?'];
+  if (r.status === 'new' && r.sentBack) return ['urgent', 'Still open'];
   if (r.scheduledOn) return ['open', `Visit ${showDay(r.scheduledOn, false)}`];
-  if (r.status === 'scheduled') return ['open', 'Worker assigned'];
+  if (r.status === 'scheduled') return ['open', 'Passed to a worker'];
   return ['sent', 'Sent to office'];
 }
 
@@ -52,7 +52,8 @@ function Requests({ data, repairs, manager }: { data: Data; repairs: Repair[]; m
   const { saving } = useSession();
   const [older, setOlder] = useState(false);
   const newest = (a: Repair, b: Repair) => b.reportedOn.localeCompare(a.reportedOn) || b.number - a.number;
-  const open = repairs.filter((r) => r.status !== 'done').sort((a, b) => Number(b.sentBack !== '') - Number(a.sentBack !== '') || newest(a, b));
+  const asked = (r: Repair) => Number(LINKS && r.status === 'review' && !r.managerSays);
+  const open = repairs.filter((r) => r.status !== 'done').sort((a, b) => asked(b) - asked(a) || newest(a, b));
   const done = repairs.filter((r) => r.status === 'done').sort((a, b) => b.doneOn!.localeCompare(a.doneOn!));
   const list = (items: Repair[]) => (
     <ul className="rows">
@@ -194,14 +195,28 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
   );
 }
 
+/** The manager's own answer saves the office a call. */
+function IsItFixed({ repair: r }: { repair: Repair }) {
+  if (r.managerSays) {
+    return (
+      <p className="note">{r.managerSays === 'yes' ? 'You said it is fixed. The office will close it.' : 'You said it is not fixed. The office will call you.'}
+        {' '}<button className="link" onClick={() => updateRepair(r.id, { managerSays: '' })}>Change my answer</button></p>
+    );
+  }
+  return (
+    <div className="card next">
+      <h2>Is it fixed?</h2>
+      <div className="acts even">
+        <button className="primary big" onClick={() => updateRepair(r.id, { managerSays: 'yes' })}><Check /> Yes</button>
+        <button className="big" onClick={() => updateRepair(r.id, { managerSays: 'no' })}><X /> No</button>
+      </div>
+    </div>
+  );
+}
+
 function Request({ data, repair: r, sent }: { data: Data; repair: Repair; sent: boolean }) {
-  const keys = [`statewide-finish-${r.id}`, `statewide-finish-${r.id}-photos`, `statewide-note-${r.id}`];
-  const [workDone, setWorkDone] = useKept(keys[0], '');
-  const [photos, setPhotos] = useKept(keys[1], noPhotos);
-  const [note, setNote] = useKept(keys[2], '');
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [finishing, setFinishing] = useState(workDone !== '' || photos.length > 0);
+  const noteKey = `statewide-note-${r.id}`;
+  const [note, setNote] = useKept(noteKey, '');
   const open = r.status === 'new' || r.status === 'scheduled';
   return (
     <main className="phone">
@@ -209,40 +224,16 @@ function Request({ data, repair: r, sent }: { data: Data; repair: Repair; sent: 
       {sent && r.status === 'new' && !r.sentBack && <p className="note"><b>The office has your request.</b> You can follow it here.</p>}
       <h1>{r.title}</h1>
       <p className="facts"><Progress repair={r} />{r.urgent && r.status !== 'done' && <> <span className="tag urgent">Urgent</span></>} {data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}. Sent {relative(r.reportedOn)}.</p>
-      {open && r.sentBack && <p className="note back-note"><b>The office sent this back</b><br />{r.sentBack}</p>}
+      {LINKS && r.status === 'review' && <IsItFixed repair={r} />}
+      {open && r.sentBack && <p className="note back-note"><b>Still open</b><br />{r.sentBack}</p>}
+      {!open && r.workDone && <div className="card"><b>What was done</b><p>{r.workDone}</p></div>}
       {r.details && <p className="report">{r.details}</p>}
       <Photos photos={r.photos} />
       {r.worker && r.status !== 'done' && <p className="report">Worker: {r.worker}</p>}
-      {!open && r.workDone && <div className="card"><b>What was done</b><p>{r.workDone}</p></div>}
 
-      {open && !finishing && <button className="big" onClick={() => setFinishing(true)}><Check /> The work is finished</button>}
-      {open && finishing && (
-        <div className="card">
-          <h2>The work is finished</h2>
-          <Form submit="Send for the office to OK" aside={<button type="button" className="quiet" onClick={() => setFinishing(false)}>Cancel</button>}
-            busy={busy ? 'Adding photos…' : ''}
-            onSubmit={async () => {
-              setFailed(false);
-              if (!LIVE) forget(keys[1]);
-              if (await sendForReview(r.id, workDone.trim(), photos)) {
-                setWorkDone('');
-                setPhotos(noPhotos);
-                setFinishing(false);
-              } else {
-                setPhotos([...photos]);
-                setFailed(true);
-              }
-            }}>
-            <Field label="What was done?" rows={3} required value={workDone} onChange={setWorkDone} autoFocus />
-            <PhotoInput after label="Add photos of the finished work" photos={photos} onChange={setPhotos} onBusy={setBusy} />
-            {failed && <p role="alert" className="bad">Not sent. What you wrote is still here. Try again, or remove a photo.</p>}
-          </Form>
-        </div>
-      )}
-
-      {((open && !finishing) || r.notes.length > 0) && <h2>Notes</h2>}
+      {(open || r.notes.length > 0) && <h2>Notes</h2>}
       {r.notes.length > 0 && <ul className="rows">{r.notes.map((n) => <li key={n.id}><div><time dateTime={n.on}>{showDay(n.on, false)}</time><span className="grow">{n.text}{n.by && <small>{n.by}</small>}</span></div></li>)}</ul>}
-      {open && !finishing && (
+      {open && (
         <>
           <Form submit="Add note" onSubmit={() => { if (note.trim()) addNote(r.id, note.trim()); setNote(''); }}>
             <Field label="Tell the office something new" required value={note} onChange={setNote} />

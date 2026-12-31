@@ -32,8 +32,8 @@ export function sampleData(): Data {
   ];
 
   const managers: Manager[] = [
-    { id: 'm1', name: 'Ramon Vega', buildingIds: ['b2', 'b3'] },
-    { id: 'm2', name: 'Celia Brandt', buildingIds: ['b1', 'b4'] },
+    { id: 'm1', name: 'Ramon Vega', phone: '555-0171', buildingIds: ['b2', 'b3'] },
+    { id: 'm2', name: 'Celia Brandt', phone: '555-0172', buildingIds: ['b1', 'b4'] },
   ];
   const managerOf = (buildingId: string) => managers.find((m) => m.buildingIds.includes(buildingId))!.name;
   const photo = (id: string, url: string, days: number, after = false): Photo => ({ id, url, on: ago(days), after });
@@ -95,9 +95,13 @@ export function sampleData(): Data {
     open('b4', null, 6, 'Stairwell lights flicker', 'Floors 2 and 3.', { status: 'scheduled', worker: 'Volt Electric', scheduledOn: ago(1) }),
     open('b2', '101', 2, 'Replace blinds', 'Two broken slats in the living room.'),
     open('b3', '2B', 8, 'Bathroom sink drips', 'Slow drip from the pipe under the sink.', {
-      status: 'review', worker: 'Manny', scheduledOn: ago(1), workDone: 'Replaced the trap. Ran the water for ten minutes, no drip.',
+      status: 'review', worker: 'Manny', scheduledOn: ago(1), workDone: 'Replaced the trap. Ran the water for ten minutes, no drip.', cost: 38, hours: 1.5, finishedOn: ago(1), managerSays: 'yes',
       photos: [photo('f3', leak(true), 8), photo('f4', leak(false), 1, true)],
     }),
+    open('b2', '204', 5, 'Closet door off its track', 'Bedroom closet, left door.', { status: 'review', worker: 'Luis', workDone: 'New rollers, door hung again.', cost: 22, hours: 1, finishedOn: ago(2) }),
+    open('b1', '3B', 7, 'Kitchen outlet dead', 'Next to the stove.', { status: 'review', worker: 'Volt Electric', workDone: 'Replaced the outlet and tested the line.', cost: 14, hours: 0.5, finishedOn: ago(3), managerSays: 'yes' }),
+    open('b4', '202', 6, 'Shower drain slow', 'Water stands for ten minutes.', { status: 'review', worker: 'Manny', workDone: 'Snaked the drain.', cost: 0, hours: 1, finishedOn: ago(2), managerSays: 'no' }),
+    open('b4', '303', 2, 'Kitchen faucet loose', 'It moves when you turn it on.', { status: 'scheduled' }),
     open('b3', '1B', 4, 'Stove burner will not light', 'Front left burner.', { status: 'scheduled', worker: 'Manny', scheduledOn: addDays(now, 3) }),
   ];
 
