@@ -2,6 +2,7 @@ import type { Building, Data, Day, Photo, Repair, Unit } from '@/data/types';
 import { addMonths, daysBetween, today } from './dates';
 import { say } from './language';
 import { REPAIR_TYPES, typeOf, type RepairType } from './repairTypes';
+import { byName } from './logic';
 import { repairDay } from './timeline';
 
 // What the office looks up on the Review page: photos and receipts, workers, and buildings.
@@ -23,6 +24,8 @@ export interface ReviewPick {
   /** Exact dates, both included. With either of them, months doesn't count. */
   from: Day;
   to: Day;
+  /** Photos stand by building and apartment, or by month. */
+  by: '' | 'date';
 }
 
 export type Span = Pick<ReviewPick, 'months' | 'from' | 'to'>;
@@ -38,7 +41,7 @@ const usualMonths = (tab: ReviewTab) => (tab === 'photos' ? 0 : 12);
 export function readReview(route: string): ReviewPick {
   const [page, query = ''] = route.split(/\?(.*)/s);
   const name = page.split('-')[1];
-  const tab: ReviewTab = name === 'workers' || name === 'buildings' ? name : 'photos';
+  const tab: ReviewTab = name === 'workers' || name === 'photos' ? name : 'buildings';
   const q = new URLSearchParams(query);
   const kind = q.get('kind');
   const months = q.get('months');
@@ -53,6 +56,7 @@ export function readReview(route: string): ReviewPick {
     months: PERIODS.find((m) => String(m) === months) ?? usualMonths(tab),
     from: isDay(from) ? from : '',
     to: isDay(to) ? to : '',
+    by: q.get('by') === 'date' ? 'date' : '',
   };
 }
 
@@ -113,6 +117,29 @@ export function pickShots(shots: Shot[], pick: ReviewPick, now: Day = today()): 
     (!pick.worker || sameName(s.worker) === sameName(pick.worker)) &&
     (!pick.type || typeOf(s.repair) === pick.type) &&
     recent(s.photo.on));
+}
+
+export interface Album {
+  id: string;
+  building: Building | undefined;
+  /** Set when the album is one apartment. Empty for work on the whole building. */
+  unit: Unit | undefined;
+  shots: Shot[];
+}
+
+/** One album for each building, or for each apartment once a building is picked. Newest first inside. */
+export function albumsOf(shots: Shot[], byUnit: boolean): Album[] {
+  const albums = new Map<string, Album>();
+  for (const s of shots) {
+    const id = byUnit ? s.repair.unitId ?? 'whole' : s.repair.buildingId;
+    const album = albums.get(id) ?? { id, building: s.building, unit: byUnit ? s.unit : undefined, shots: [] };
+    album.shots.push(s);
+    albums.set(id, album);
+  }
+  // Work on the whole building comes before its apartments.
+  return [...albums.values()].sort((a, b) =>
+    byUnit ? Number(b.id === 'whole') - Number(a.id === 'whole') || (a.unit?.label ?? '').localeCompare(b.unit?.label ?? '', 'en', { numeric: true })
+      : a.building && b.building ? byName(a.building, b.building) : Number(!a.building) - Number(!b.building));
 }
 
 // Fair comparisons. A difference is only named when chance alone would show it less than 1 time in 20.
