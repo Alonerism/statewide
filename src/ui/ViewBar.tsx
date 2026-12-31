@@ -1,9 +1,10 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { Monitor, Smartphone } from 'lucide-react';
 import { t } from '@/lib/language';
 
 export interface View {
   id: string;
-  /** What the person does, such as "Manager". People with the same one share a button. */
+  /** What these people do, such as "Managers". People with the same one share a button. */
   does: string;
   name: string;
 }
@@ -22,8 +23,8 @@ export function ViewBar({ views, at, onPick, children }: { views: View[]; at: st
   return (
     <div className="viewbar" ref={bar}>
       <nav aria-label={t('Switch view')}>
-        <span>{t('View as')}</span>
-        {kinds.map((does) => <button key={does} type="button" aria-pressed={does === now?.does} onClick={() => { if (does !== now?.does) onPick(views.find((v) => v.does === does)!.id); }}>{t(does)}</button>)}
+        <span>{t('See it as')}</span>
+        {kinds.map((does) => <button key={does} type="button" aria-pressed={does === now?.does} onClick={() => { if (does !== now?.does) onPick(views.find((v) => v.does === does)!.id); }}>{does === 'Office' ? <Monitor aria-hidden /> : <Smartphone aria-hidden />}{t(does)}</button>)}
       </nav>
       {same.length > 1 && (
         <select aria-label={t('Which one')} value={at} onChange={(e) => onPick(e.target.value)}>

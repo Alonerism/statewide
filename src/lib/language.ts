@@ -2,7 +2,7 @@ import { es, server } from '@/words/es';
 
 export type Language = 'en' | 'es';
 
-const KEY = 'statewide-language';
+export const LANGUAGE_KEY = 'statewide-language';
 /** The server reads some of the same files, without a page. It always speaks English. */
 const page = (globalThis as { document?: { documentElement: { lang: string } } }).document;
 const listeners = new Set<() => void>();
@@ -10,7 +10,7 @@ const listeners = new Set<() => void>();
 function start(): Language {
   if (!page) return 'en';
   try {
-    const kept = JSON.parse(localStorage.getItem(KEY) ?? '""');
+    const kept = JSON.parse(localStorage.getItem(LANGUAGE_KEY) ?? '""');
     if (kept === 'en' || kept === 'es') return kept;
   } catch {
     // Storage is blocked. The device's own language decides.
@@ -32,7 +32,7 @@ export function showIn(next: Language) {
   language = next;
   label();
   try {
-    localStorage.setItem(KEY, JSON.stringify(next));
+    localStorage.setItem(LANGUAGE_KEY, JSON.stringify(next));
   } catch {
     // Only lasts until the page closes.
   }

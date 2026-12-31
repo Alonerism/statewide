@@ -1,6 +1,9 @@
 import { Fragment, createContext, createElement, useContext, useSyncExternalStore, type ReactNode } from 'react';
 import { chooseLanguage } from '@/data/store';
-import { currentLanguage, onLanguage, t, type Language } from '@/lib/language';
+import { LANGUAGE_KEY, currentLanguage, onLanguage, showIn, t, type Language } from '@/lib/language';
+
+// Another window, or a phone shown inside this one, changed the language.
+addEventListener('storage', (e) => { if (e.key === LANGUAGE_KEY && (e.newValue === '"en"' || e.newValue === '"es"')) showIn(JSON.parse(e.newValue)); });
 
 /** Everything a worker reads on the page of one job. The office's own words, such as the title, stay as they were typed. */
 const en = {
