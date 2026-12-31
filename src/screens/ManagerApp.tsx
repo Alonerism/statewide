@@ -7,7 +7,7 @@ import type { Data, Manager, Photo, Repair } from '@/data/types';
 import { today } from '@/lib/dates';
 import { PROBLEMS, isListed, noteShown } from '@/lib/problems';
 import { t } from '@/lib/language';
-import { byLabel, floors } from '@/lib/logic';
+import { codeName, byLabel, floors } from '@/lib/logic';
 import { go } from '@/lib/route';
 import { Back, Field, Form } from '@/ui/bits';
 import { KindIcon } from '@/ui/kind';
@@ -22,7 +22,7 @@ import './manager.css';
 
 /** Most managers have one building. Naming it on every line would only be noise. */
 const placeOf = (w: ManagerWords, data: Data, manager: Manager, buildingId: string, unitId: string | null) =>
-  manager.buildingIds.length === 1 ? placeName(w, data, unitId) : `${data.buildings.find((b) => b.id === buildingId)?.name}, ${placeName(w, data, unitId)}`;
+  manager.buildingIds.length === 1 ? placeName(w, data, unitId) : `${codeName(data.buildings.find((b) => b.id === buildingId))}, ${placeName(w, data, unitId)}`;
 
 /** What a manager needs to know, in their words rather than the office's. */
 function progress(w: ManagerWords, r: Repair): [string, string] {
@@ -215,10 +215,10 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
       {step === 1 && (
         <>
           <h1>{w.where}</h1>
-          {mine.length > 6 && <Field label={w.building} value={b.id} onChange={(id) => { setFind(''); change({ building: id, unit: null }); }} options={mine.map((x) => ({ value: x.id, label: x.name }))} />}
+          {mine.length > 6 && <Field label={w.building} value={b.id} onChange={(id) => { setFind(''); change({ building: id, unit: null }); }} options={mine.map((x) => ({ value: x.id, label: codeName(x) }))} />}
           {mine.length > 1 && mine.length <= 6 && (
             <div className="chips" role="group" aria-label={w.building}>
-              {mine.map((x) => <button key={x.id} type="button" aria-pressed={b.id === x.id} onClick={() => { setFind(''); change({ building: x.id, unit: null }); }}>{x.name}</button>)}
+              {mine.map((x) => <button key={x.id} type="button" aria-pressed={b.id === x.id} onClick={() => { setFind(''); change({ building: x.id, unit: null }); }}>{codeName(x)}</button>)}
             </div>
           )}
           {units.length > MANY && (

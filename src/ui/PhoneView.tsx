@@ -3,6 +3,7 @@ import { MessageSquareText, Phone } from 'lucide-react';
 import { takeFromPhone } from '@/data/store';
 import type { Data, Repair } from '@/data/types';
 import { jobsOut, unitName } from '@/lib/logic';
+import { BuildingName } from '@/ui/BuildingName';
 import { t } from '@/lib/language';
 import { titleShown } from '@/lib/problems';
 import './phoneView.css';
@@ -59,7 +60,7 @@ export function PhoneView({ data, viewer, job, title, about, onOpenJob }: { data
             <ul className="rows">
               {shown.map((r) => (
                 <li key={r.id}><a href={`#worker-${r.id}`} aria-current={r.id === job.id ? 'true' : undefined}>
-                  <span className="grow"><b>{r.worker}</b><small>{titleShown(r.title)}, {data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}</small></span>
+                  <span className="grow"><b>{r.worker}</b><small>{titleShown(r.title)}, <BuildingName building={data.buildings.find((b) => b.id === r.buildingId)} />, {unitName(data, r.unitId)}</small></span>
                 </a></li>
               ))}
             </ul>

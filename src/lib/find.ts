@@ -1,7 +1,7 @@
 import type { Data, Day, Repair } from '@/data/types';
 import { money, plural, showDay, today } from './dates';
 import { t } from './language';
-import { costOf, isStuck } from './logic';
+import { codeName, costOf, isStuck } from './logic';
 import { REPAIR_TYPES, typeOf, type RepairType } from './repairTypes';
 import { repairDay } from './timeline';
 
@@ -89,7 +89,7 @@ export function groupRepairs(data: Data, list: Repair[], by: GroupBy): Group[] {
   const groups = new Map<string, Repair[]>();
   const keyOf = (r: Repair) => (by === 'building' ? r.buildingId : by === 'unit' ? r.unitId ?? `whole ${r.buildingId}` : by === 'worker' ? r.worker : by === 'type' ? typeOf(r) : repairDay(r).slice(0, 4));
   for (const r of list) groups.set(keyOf(r), [...(groups.get(keyOf(r)) ?? []), r]);
-  const building = (r: Repair) => data.buildings.find((b) => b.id === r.buildingId)?.name ?? '';
+  const building = (r: Repair) => codeName(data.buildings.find((b) => b.id === r.buildingId));
   const name = (id: string, r: Repair) => (by === 'building' ? building(r) : by === 'unit' ? `${building(r)}, ${place(data, r)}` : by === 'worker' ? id || t('No worker written down') : by === 'type' ? typeName(id as RepairType) : id);
   return [...groups].map(([id, repairs]) => ({ id, name: name(id, repairs[0]), repairs, spent: spentOn(repairs) }))
     .sort((a, b) => (by === 'year' ? b.id.localeCompare(a.id) : b.repairs.length - a.repairs.length || b.spent - a.spent));
@@ -101,7 +101,7 @@ export const place = (data: Data, r: Pick<Repair, 'unitId'>) => (r.unitId ? t('A
 
 /** What each part of the search says, so a screen can show it and take it away again. */
 export function partsOf(data: Data, f: Find): { key: 'buildings' | 'unit' | 'type' | 'words' | 'worker' | 'state' | 'dates'; text: string }[] {
-  const names = f.buildings?.map((id) => data.buildings.find((b) => b.id === id)?.name ?? '?') ?? [];
+  const names = f.buildings?.map((id) => codeName(data.buildings.find((b) => b.id === id)) || '?') ?? [];
   const states: Record<FindState, string> = { open: t('Still open#many'), closed: t('All closed'), urgent: t('Urgent#many'), late: t('Running late'), unassigned: t('Nobody assigned') };
   const parts: ReturnType<typeof partsOf> = [];
   if (f.words) parts.push({ key: 'words', text: `“${f.words}”` });
@@ -109,7 +109,7 @@ export function partsOf(data: Data, f: Find): { key: 'buildings' | 'unit' | 'typ
   if (names.length && !f.unit) parts.push({ key: 'buildings', text: names.length > 3 ? plural(names.length, 'building') : names.join(', ') });
   if (f.unit) {
     const u = data.units.find((x) => x.id === f.unit);
-    parts.push({ key: 'unit', text: `${data.buildings.find((b) => b.id === u?.buildingId)?.name ?? '?'}, ${place(data, { unitId: f.unit })}` });
+    parts.push({ key: 'unit', text: `${codeName(data.buildings.find((b) => b.id === u?.buildingId)) || '?'}, ${place(data, { unitId: f.unit })}` });
   }
   if (f.worker) parts.push({ key: 'worker', text: f.worker });
   if (f.state) parts.push({ key: 'state', text: states[f.state] });

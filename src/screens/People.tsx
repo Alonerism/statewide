@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Copy, LogOut, Plus } from 'lucide-react';
 import { createEntryLink, createPasswordLink, removeEntryLinks, saveUser, signOut, useSession } from '@/data/store';
 import type { Data, Role, User } from '@/data/types';
-import { byName } from '@/lib/logic';
+import { byName, codeName } from '@/lib/logic';
+import { BuildingName } from '@/ui/BuildingName';
 import { Dialog, Field, Form } from '@/ui/bits';
 import { toast } from '@/ui/toast';
 import { t } from '@/lib/language';
@@ -45,7 +46,7 @@ function PersonForm({ data, person, isMe, onClose, onAdded }: { data: Data; pers
         {role === 'manager' ? (
           <fieldset className="ticks">
             <legend>{t('Their buildings')}</legend>
-            {[...data.buildings].sort(byName).map((b) => <label key={b.id} className="check"><input type="checkbox" checked={buildingIds.includes(b.id)} onChange={() => flip(b.id)} /> {b.name}</label>)}
+            {[...data.buildings].sort(byName).map((b) => <label key={b.id} className="check"><input type="checkbox" checked={buildingIds.includes(b.id)} onChange={() => flip(b.id)} /> <BuildingName building={b} /></label>)}
             {!data.buildings.length && <p>{t('Add a building first.')}</p>}
           </fieldset>
         ) : role === 'office' ? (
@@ -116,7 +117,7 @@ export function People({ data }: { data: Data }) {
     if (!u.active) return t('Can not sign in');
     if (u.role === 'office') return u.opensOn === 'check' ? t('Office, weekly check') : t('Office');
     if (u.role === 'dispatcher') return t('Sends the workers');
-    return data.buildings.filter((b) => u.buildingIds.includes(b.id)).map((b) => b.name).join(', ') || t('No building yet');
+    return data.buildings.filter((b) => u.buildingIds.includes(b.id)).map(codeName).join(', ') || t('No building yet');
   };
   const sorted = [...users].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
   return (

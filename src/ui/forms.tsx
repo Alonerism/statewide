@@ -3,7 +3,7 @@ import { LIVE, addRepair, deleteReminder, finishReminder, hasHistory, newId, sav
 import type { Building, Data, Photo, Reminder, Repair, Unit } from '@/data/types';
 import { money, plural, showDay, today, yearOf } from '@/lib/dates';
 import { PhotoInput } from './Photos';
-import { byLabel, byName, nextDue, parseUnits, unitName, workersOf } from '@/lib/logic';
+import { codeName, byLabel, byName, nextDue, parseUnits, unitName, workersOf } from '@/lib/logic';
 import { go } from '@/lib/route';
 import { toast } from './toast';
 import { OpenHere } from './OpenHere';
@@ -47,7 +47,7 @@ export function RepairForm({ data, buildingId, unitId, history = false, start, o
   const words = who.toLowerCase().split(/\s+/).filter(Boolean);
   const found = words.length ? data.units.flatMap((u) => {
     const b = data.buildings.find((x) => x.id === u.buildingId);
-    const all = `${u.tenant} ${b?.name} ${b?.address} apt ${u.label}`.toLowerCase();
+    const all = `${u.tenant} ${b?.code} ${b?.name} ${b?.address} apt ${u.label}`.toLowerCase();
     return b && words.every((w) => all.includes(w)) ? [{ u, b }] : [];
   }).slice(0, 5) : [];
 
@@ -92,13 +92,13 @@ export function RepairForm({ data, buildingId, unitId, history = false, start, o
           <div className="finder">
             <Field label={t('Find the tenant or address')} value={who} onChange={setWho} autoFocus />
             {words.length > 0 && !(chosen && found.some((f) => f.u === chosen) && found.length === 1) && (
-              <ul className="rows">{found.map(({ u, b }) => <li key={u.id}><button type="button" onClick={() => { setBuilding(b.id); setUnit(u.id); setWho(''); }}><b>{u.tenant || t('Vacant')}</b><small>{t('{building}, apt {label}', { building: b.name, label: u.label })}</small></button></li>)}{!found.length && <li className="empty">{t('Nobody found. Pick the building below.')}</li>}</ul>
+              <ul className="rows">{found.map(({ u, b }) => <li key={u.id}><button type="button" onClick={() => { setBuilding(b.id); setUnit(u.id); setWho(''); }}><b>{u.tenant || t('Vacant')}</b><small>{t('{building}, apt {label}', { building: codeName(b), label: u.label })}</small></button></li>)}{!found.length && <li className="empty">{t('Nobody found. Pick the building below.')}</li>}</ul>
             )}
           </div>
         )}
         <div className="two">
           <Field label={t('Building')} required value={building} onChange={(v) => { setBuilding(v); setUnit(''); }}
-            options={[{ value: '', label: t('Choose') }, ...[...data.buildings].sort(byName).map((b) => ({ value: b.id, label: b.name }))]} />
+            options={[{ value: '', label: t('Choose') }, ...[...data.buildings].sort(byName).map((b) => ({ value: b.id, label: codeName(b) }))]} />
           <Field label={t('Where')} required value={unit} onChange={setUnit}
             options={[{ value: '', label: t('Choose') }, { value: WHOLE, label: t('Whole building') }, ...units.map((u) => ({ value: u.id, label: t('Apt {label}', { label: u.label }) }))]} />
         </div>

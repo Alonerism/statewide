@@ -1,18 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Building2, ChevronLeft, ChevronRight, Download, HardHat, Images } from 'lucide-react';
 import type { Data, Repair } from '@/data/types';
 import { money, plural, showDay, today } from '@/lib/dates';
 import { titleShown } from '@/lib/problems';
-import { byLabel, byName, costOf, unitName } from '@/lib/logic';
+import { byLabel, byName, codeName, costOf, unitName } from '@/lib/logic';
 import { currentLanguage, say, t } from '@/lib/language';
 import { zipShots } from '@/lib/photoFiles';
 import { REPAIR_TYPES, SHORT_TYPES } from '@/lib/repairTypes';
 import {
-  allShots, ENOUGH, PERIODS, pickShots, readReview, reviewAddress, reviewBuildings, reviewUnits, reviewWorkers, sameName,
+  albumsOf, allShots, ENOUGH, PERIODS, pickShots, readReview, reviewAddress, reviewBuildings, reviewUnits, reviewWorkers, sameName,
   type BuildingRow, type Cell, type Figure, type PhotoKind, type ReviewPick, type Shot, type Verdict, type WorkerRow,
 } from '@/lib/review';
 import { go } from '@/lib/route';
 import { repairDay } from '@/lib/timeline';
+import { BuildingName } from '@/ui/BuildingName';
 import { Back, Dialog, Status } from '@/ui/bits';
 import { KindIcon, typeIcons } from '@/ui/kind';
 import './review.css';
@@ -28,15 +29,18 @@ const typeWords = (id: string) => typeName(id).toLowerCase();
 /** Photos and receipts, workers and buildings, side by side. Only the office gets here. */
 export function Review({ data, route }: { data: Data; route: string }) {
   const pick = readReview(route);
+  // One worker's page is another page, and starts at its top.
+  const person = pick.tab === 'workers' ? pick.worker : '';
+  useEffect(() => { scrollTo(0, 0); }, [person]);
   const set = (more: Partial<ReviewPick>) => go(reviewAddress({ ...pick, ...more }));
   const tab = (id: ReviewPick['tab']) => ({ href: `#${reviewAddress({ tab: id })}`, 'aria-current': pick.tab === id ? ('page' as const) : undefined });
   return (
     <main className="review">
       <h1>{t('Review')}</h1>
       <nav className="chips links" aria-label={t('What to review')}>
+        <a {...tab('buildings')}><Building2 /> {t('Buildings')}</a>
         <a {...tab('photos')}><Images /> {t('Photos')}</a>
         <a {...tab('workers')}><HardHat /> {t('Workers')}</a>
-        <a {...tab('buildings')}><Building2 /> {t('Buildings')}</a>
       </nav>
       {pick.tab === 'photos' ? <PhotoWall data={data} pick={pick} set={set} /> : pick.tab === 'workers' ? <Workers data={data} pick={pick} set={set} /> : <Buildings data={data} pick={pick} set={set} />}
     </main>
@@ -63,6 +67,8 @@ const TypePick = ({ pick, set }: Omit<Props, 'data'>) => (
 // Photos and receipts
 
 const PAGE = 60;
+/** One row for each building. The rest is a click away. */
+const ROW = 8;
 const MOST_FILES = 500;
 
 function PhotoWall({ data, pick, set }: Props) {
@@ -72,31 +78,46 @@ function PhotoWall({ data, pick, set }: Props) {
   const found = pickShots(all, pick);
   const shots = pick.kind ? found.filter((s) => s.kind === pick.kind) : found;
   const count = (kind: PhotoKind) => found.filter((s) => s.kind === kind).length;
-  const shown = shots.slice(0, limit);
-  const months = [...new Set(shown.map((s) => s.photo.on.slice(0, 7)))];
+  const albums = albumsOf(shots, pick.building !== '');
+  /** In the order on the screen, so the arrows in the big picture follow it. */
+  const ordered = pick.by === 'date' ? shots : albums.flatMap((a) => a.shots);
+  const at = new Map(ordered.map((s, i) => [s, i]));
+  const months = [...new Set(shots.slice(0, limit).map((s) => s.photo.on.slice(0, 7)))];
+  const openBuilding = (building: string) => { set({ building, unit: '' }); scrollTo(0, 0); };
   // Only what has photos can be picked, and what is picked already stays in the list.
   const buildings = data.buildings.filter((b) => b.id === pick.building || all.some((s) => s.repair.buildingId === b.id)).sort(byName);
   const units = data.units.filter((u) => u.buildingId === pick.building && (u.id === pick.unit || all.some((s) => s.repair.unitId === u.id))).sort(byLabel);
   const workers = new Map<string, string>();
   for (const name of [...all.map((s) => s.worker), pick.worker]) if (name.trim() && !workers.has(sameName(name))) workers.set(sameName(name), name.trim());
   const narrowed = pick.building || pick.unit || pick.worker || pick.type || pick.months || pick.from || pick.to;
+  const wall = (list: Shot[], under: (s: Shot) => string, row = false) => (
+    <ul className={`photo-wall ${row ? 'row' : ''}`}>
+      {list.map((s) => (
+        <li key={s.photo.id}>
+          <button title={titleShown(s.repair.title)} onClick={() => setOpen(at.get(s)!)}>
+            <span className="shot"><img src={s.photo.url} alt="" loading="lazy" /><span className={`tag kind-${s.kind}`}>{t(kindNames[s.kind])}</span></span>
+            <b>{titleShown(s.repair.title)}</b>
+            <small>{under(s)}</small>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
   const kinds: [PhotoKind | '', string][] = [['', `${t('All#photos')} ${found.length}`], ['before', `${t('Before')} ${count('before')}`], ['after', `${t('After')} ${count('after')}`], ['receipt', `${t('Receipts')} ${count('receipt')}`]];
 
   if (!all.length) return <p className="empty">{t('No photos yet. Those from managers and workers show up here by themselves.')}</p>;
   return (
     <>
-      <div className="picks">
+      <div className="picks five">
         <select aria-label={t('Building')} value={pick.building} onChange={(e) => set({ building: e.target.value, unit: '' })}>
           <option value="">{t('All buildings')}</option>
-          {buildings.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          {buildings.map((b) => <option key={b.id} value={b.id}>{codeName(b)}</option>)}
         </select>
-        {pick.building && (
-          <select aria-label={t('Apartment')} value={pick.unit} onChange={(e) => set({ unit: e.target.value })}>
-            <option value="">{t('All apartments')}</option>
-            <option value="whole">{t('Whole building')}</option>
-            {units.map((u) => <option key={u.id} value={u.id}>{t('Apt {label}', { label: u.label })}</option>)}
-          </select>
-        )}
+        <select aria-label={t('Apartment')} value={pick.unit} disabled={!pick.building} onChange={(e) => set({ unit: e.target.value })}>
+          <option value="">{t('All apartments')}</option>
+          <option value="whole">{t('Whole building')}</option>
+          {units.map((u) => <option key={u.id} value={u.id}>{t('Apt {label}', { label: u.label })}</option>)}
+        </select>
         <select aria-label={t('Worker')} value={sameName(pick.worker)} onChange={(e) => set({ worker: workers.get(e.target.value) ?? '' })}>
           <option value="">{t('All workers')}</option>
           {[...workers].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -108,28 +129,45 @@ function PhotoWall({ data, pick, set }: Props) {
         <div className="ranges" role="group" aria-label={t('Which photos')}>
           {kinds.map(([id, label]) => <button key={id} aria-pressed={pick.kind === id} onClick={() => set({ kind: id })}>{label}</button>)}
         </div>
-        {narrowed ? <button className="quiet" onClick={() => go(reviewAddress({ tab: 'photos', kind: pick.kind }))}>{t('Clear filters')}</button> : null}
-        {shots.length > 0 && <GetFiles shots={shots} />}
+        <button className={`quiet ${narrowed ? '' : 'away'}`} onClick={() => go(reviewAddress({ tab: 'photos', kind: pick.kind, by: pick.by }))}>{t('Clear filters')}</button>
+        <GetFiles shots={ordered} />
       </div>
-      {!shots.length && <p className="empty">{pick.kind === 'receipt' ? t('No receipts match this.') : t('No photos match this.')}</p>}
-      {months.map((month) => (
-        <section className="month" key={month}>
-          <h2>{new Date(`${month}-15T12:00`).toLocaleDateString(currentLanguage() === 'es' ? 'es-US' : 'en-US', { month: 'long', year: 'numeric' })}</h2>
-          <ul className="photo-wall">
-            {shown.map((s, i) => s.photo.on.startsWith(month) && (
-              <li key={s.photo.id}>
-                <button onClick={() => setOpen(i)}>
-                  <span className="shot"><img src={s.photo.url} alt="" loading="lazy" /><span className={`tag kind-${s.kind}`}>{t(kindNames[s.kind])}</span></span>
-                  <b>{titleShown(s.repair.title)}</b>
-                  <small>{s.building?.name}, {unitName(data, s.repair.unitId)}</small>
-                </button>
-              </li>
-            ))}
-          </ul>
+      <div className="sorting">
+        <p className="facts">{shots.length ? plural(shots.length, 'photo') : pick.kind === 'receipt' ? t('No receipts match this.') : t('No photos match this.')}{shots.length > MOST_FILES && `. ${t('Download up to {n} at a time.', { n: MOST_FILES })}`}</p>
+        <div className="ranges" role="group" aria-label={t('Order')}>
+          <button aria-pressed={pick.by === ''} onClick={() => set({ by: '' })}>{t('By building')}</button>
+          <button aria-pressed={pick.by === 'date'} onClick={() => set({ by: 'date' })}>{t('By month')}</button>
+        </div>
+      </div>
+      {pick.by === 'date' ? months.map((month) => (
+        <section className="album" key={month}>
+          <header><h2>{new Date(`${month}-15T12:00`).toLocaleDateString(currentLanguage() === 'es' ? 'es-US' : 'en-US', { month: 'long', year: 'numeric' })}</h2></header>
+          {wall(shots.slice(0, limit).filter((s) => s.photo.on.startsWith(month)), (s) => [unitName(data, s.repair.unitId), codeName(s.building)].join(', '))}
+        </section>
+      )) : pick.building ? (
+        <>
+          {albums.length > 0 && <div className="one-building"><Back href={reviewAddress({ ...pick, building: '', unit: '' })}>{t('All buildings')}</Back><h2><BuildingName building={albums[0].building} /></h2></div>}
+          {albums.map((a) => {
+            const list = a.shots.filter((s) => at.get(s)! < limit);
+            return list.length > 0 && (
+              <section className="album" key={a.id}>
+                <header><h3>{a.id === 'whole' ? t('Whole building') : unitName(data, a.id)}</h3><small>{plural(a.shots.length, 'photo')}</small></header>
+                {wall(list, (s) => showDay(s.photo.on))}
+              </section>
+            );
+          })}
+        </>
+      ) : albums.map((a) => (
+        <section className="album" key={a.id}>
+          <header>
+            <h2><BuildingName building={a.building} /></h2>
+            <button className="quiet" onClick={() => openBuilding(a.id)}>{t('See all {n}', { n: a.shots.length })} <ChevronRight /></button>
+          </header>
+          {wall(a.shots.slice(0, ROW), (s) => `${unitName(data, s.repair.unitId)}, ${showDay(s.photo.on, false)}`, true)}
         </section>
       ))}
-      {shots.length > limit && <button className="more" onClick={() => setLimit(limit + PAGE)}>{t('Show older photos')}</button>}
-      {open !== null && shots[open] && <BigPhoto data={data} shots={shots} all={all} at={open} onAt={setOpen} />}
+      {(pick.by === 'date' || pick.building) && shots.length > limit && <button className="more" onClick={() => setLimit(limit + PAGE)}>{pick.by === 'date' ? t('Show older photos') : t('Show more photos')}</button>}
+      {open !== null && ordered[open] && <BigPhoto data={data} shots={ordered} all={all} at={open} onAt={setOpen} />}
     </>
   );
 }
@@ -156,7 +194,7 @@ function BigPhoto({ data, shots, all, at, onAt }: { data: Data; shots: Shot[]; a
             {same.map((x) => <button key={x.photo.id} aria-pressed={x.photo.id === s.photo.id} onClick={() => setOther(x)}><img src={x.photo.url} alt="" /><small>{t(kindNames[x.kind])}</small></button>)}
           </div>
         )}
-        <p>{s.building?.name}, {unitName(data, s.repair.unitId)}{s.worker && `. ${t('Worker')}: ${s.worker}`}{cost !== null && `. ${t('Material')}: ${money(cost)}`}.</p>
+        <p>{codeName(s.building)}, {unitName(data, s.repair.unitId)}{s.worker && `. ${t('Worker')}: ${s.worker}`}{cost !== null && `. ${t('Material')}: ${money(cost)}`}.</p>
         {s.repair.workDone && <p className="facts">{s.repair.workDone}</p>}
         <a className="button" href={`#repair-${s.repair.id}`}>{t('Open this repair')}</a>
       </div>
@@ -190,8 +228,7 @@ function GetFiles({ shots }: { shots: Shot[] }) {
   };
   return (
     <span className="get">
-      <button disabled={at !== null || many} onClick={() => void get()}><Download /> {at !== null ? t('Getting {n} of {all}', { n: at + 1, all: shots.length }) : shots.length === 1 ? t('Download this photo') : t('Download these {n}', { n: shots.length })}</button>
-      {many && <small>{t('Pick a building or a shorter time to download {n} or fewer.', { n: MOST_FILES })}</small>}
+      <button disabled={at !== null || many || !shots.length} onClick={() => void get()}><Download /> {at !== null ? t('Getting {n} of {all}', { n: at + 1, all: shots.length }) : t('Download these {n}', { n: shots.length })}</button>
       {said && <small role="alert" className="bad">{said}</small>}
     </span>
   );
@@ -285,7 +322,7 @@ function OneWorker({ data, row, pick }: { data: Data; row: WorkerRow; pick: Revi
               <KindIcon title={j.repair.title} type={j.repair.type} />
               <span className="grow">
                 <b>{titleShown(j.repair.title)}</b>
-                <small>{showDay(j.on)}. {data.buildings.find((b) => b.id === j.repair.buildingId)?.name}, {unitName(data, j.repair.unitId)}.{j.why && ` ${t(j.why)}`}</small>
+                <small>{showDay(j.on)}. {codeName(data.buildings.find((b) => b.id === j.repair.buildingId))}, {unitName(data, j.repair.unitId)}.{j.why && ` ${t(j.why)}`}</small>
               </span>
               {j.cameBack ? <span className="tag worse">{t('Came back')}</span> : j.cost !== null && <span className="num">{money(j.cost)}</span>}
             </a>
@@ -303,7 +340,7 @@ function OneWorker({ data, row, pick }: { data: Data; row: WorkerRow; pick: Revi
 function standing(rows: BuildingRow[]): string {
   const found = rows.flatMap((row) => row.cells.filter((c) => c.stands).map((c) => ({ row, c }))).sort((a, b) => a.c.chance - b.c.chance).slice(0, 2);
   if (!found.length) return t('No building stands out for its size');
-  return found.map(({ row, c }) => (c.stands === 'more' ? t('{building} had more repairs than usual: {kind}', { building: row.building.name, kind: typeWords(c.type) }) : t('{building} had fewer repairs than usual: {kind}', { building: row.building.name, kind: typeWords(c.type) }))).join('. ');
+  return found.map(({ row, c }) => (c.stands === 'more' ? t('{building} had more repairs than usual: {kind}', { building: codeName(row.building), kind: typeWords(c.type) }) : t('{building} had fewer repairs than usual: {kind}', { building: codeName(row.building), kind: typeWords(c.type) }))).join('. ');
 }
 
 function Buildings({ data, pick, set }: Props) {
@@ -312,7 +349,7 @@ function Buildings({ data, pick, set }: Props) {
   const rows = reviewBuildings(data, pick);
   const some = rows.some((r) => r.total.length);
   const units = reviewUnits(data, pick, pick.type);
-  const says = (row: BuildingRow, c: Cell) => `${row.building.name}, ${typeName(c.type)}: ${plural(c.repairs.length, 'repair')}${c.level ? `, ${t('more than usual for its size')}` : ''}`;
+  const says = (row: BuildingRow, c: Cell) => `${codeName(row.building)}, ${typeName(c.type)}: ${plural(c.repairs.length, 'repair')}${c.level ? `, ${t('more than usual for its size')}` : ''}`;
   if (!some) return <><div className="picks"><Period pick={pick} set={set} /></div><p className="empty">{t('No repairs in this time.')}</p></>;
   return (
     <>
@@ -330,10 +367,10 @@ function Buildings({ data, pick, set }: Props) {
           <tbody>
             {rows.map((row) => (
               <tr key={row.building.id}>
-                <th scope="row"><a href={`#building-${row.building.id}-compare`}>{row.building.name}<small>{plural(row.size, 'apartment')}</small></a></th>
+                <th scope="row"><a href={`#building-${row.building.id}-compare`}><span><BuildingName building={row.building} /></span><small>{plural(row.size, 'apartment')}</small></a></th>
                 {row.cells.map((c) => (
                   <td key={c.type}>
-                    {c.repairs.length ? <button className={`level-${c.level}`} aria-label={says(row, c)} title={says(row, c)} onClick={() => setOpen({ title: `${row.building.name}: ${typeName(c.type)}`, repairs: c.repairs })}>{c.repairs.length}</button> : <span className="zero">0</span>}
+                    {c.repairs.length ? <button className={`level-${c.level}`} aria-label={says(row, c)} title={says(row, c)} onClick={() => setOpen({ title: `${codeName(row.building)}: ${typeName(c.type)}`, repairs: c.repairs })}>{c.repairs.length}</button> : <span className="zero">0</span>}
                   </td>
                 ))}
                 <td><b>{row.total.length}</b></td>
@@ -353,7 +390,7 @@ function Buildings({ data, pick, set }: Props) {
             <li key={u.unit.id}>
               <a href={`#unit-${u.unit.id}`}>
                 <span className="kind apt">{u.unit.label}</span>
-                <span className="grow"><b>{u.building.name}</b><small>{u.types.map((x) => `${typeName(x.type)}: ${x.count}`).join('. ')}{cost > 0 && `. ${t('Material')}: ${money(Math.round(cost))}`}</small></span>
+                <span className="grow"><b>{codeName(u.building)}</b><small>{u.types.map((x) => `${typeName(x.type)}: ${x.count}`).join('. ')}{cost > 0 && `. ${t('Material')}: ${money(Math.round(cost))}`}</small></span>
                 <span className="num">{plural(u.repairs.length, 'repair')}</span>
               </a>
             </li>

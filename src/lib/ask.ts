@@ -3,7 +3,7 @@ import { addDays, addMonths, money, plural, today } from './dates';
 import { findRepairs, findRoute, groupRepairs, partsOf, summary, type Find } from './find';
 import { say, t } from './language';
 import { currentPolicies, levelOf, missingKinds } from './insurance';
-import { getAlerts, leaseEnding, workersOf } from './logic';
+import { codeName, getAlerts, leaseEnding, workersOf } from './logic';
 import { markKinds } from './marks';
 import { guessType, type RepairType } from './repairTypes';
 import { allShots, pickShots, readReview, reviewAddress, type PhotoKind, type ReviewPick } from './review';
@@ -164,7 +164,7 @@ export function ask(data: Data, asked: string, now: Day = today(), live = false)
   }
 
   const at = buildings.length === 1 && !units.length ? buildings[0] : undefined;
-  const here = at ? `${at.name}: ` : '';
+  const here = at ? `${codeName(at)}: ` : '';
   /** For pages that can't be limited to a time, so nobody takes the numbers for that time. */
   const undated = () => (f.from || f.to ? ` ${t('This is for now. I can’t limit it to a date.')}` : '');
   const answer = (text: string, go?: string, more: Partial<Answer> = {}): Understood => ({ say: text, go, ...more, left: rest(), found: true });
@@ -185,9 +185,9 @@ export function ask(data: Data, asked: string, now: Day = today(), live = false)
     const address = (b?: Building, u?: Unit) => reviewAddress({ ...pick, building: b?.id ?? '', unit: u?.id ?? '' });
     if (units.length > 1) return answer(t('More than one fits. Which one?'), undefined, { choices: units.slice(0, 8).map((u) => {
       const b = data.buildings.find((x) => x.id === u.buildingId);
-      return { text: `${b?.name}, ${t('Apt {label}', { label: u.label })}`, go: address(b, u) };
+      return { text: `${codeName(b)}, ${t('Apt {label}', { label: u.label })}`, go: address(b, u) };
     }) });
-    if (!units.length && buildings.length > 1) return answer(t('More than one building fits. Which one?'), undefined, { choices: buildings.slice(0, 8).map((b) => ({ text: b.name, go: address(b) })) });
+    if (!units.length && buildings.length > 1) return answer(t('More than one building fits. Which one?'), undefined, { choices: buildings.slice(0, 8).map((b) => ({ text: codeName(b), go: address(b) })) });
     const go = address(units[0] ? data.buildings.find((b) => b.id === units[0].buildingId) : at, units[0]);
     const shown = readReview(decodeURIComponent(go));
     const n = pickShots(allShots(data), shown, now).filter((x) => !shown.kind || x.kind === shown.kind).length;
@@ -212,7 +212,7 @@ export function ask(data: Data, asked: string, now: Day = today(), live = false)
     const b = buildings.length === 1 ? buildings[0] : undefined;
     const numbered = data.repairs.find((r) => new RegExp(`\\b${r.number}\\b`).test(said));
     const go = numbered ? `repair-${numbered.id}` : u ? `unit-${u.id}` : b ? `building-${b.id}` : undefined;
-    const choices = units.length > 1 ? units.slice(0, 8).map((x) => ({ text: `${data.buildings.find((y) => y.id === x.buildingId)?.name}, ${t('Apt {label}', { label: x.label })}`, go: `unit-${x.id}` })) : undefined;
+    const choices = units.length > 1 ? units.slice(0, 8).map((x) => ({ text: `${codeName(data.buildings.find((y) => y.id === x.buildingId))}, ${t('Apt {label}', { label: x.label })}`, go: `unit-${x.id}` })) : undefined;
     return { say: go || choices ? t('I can’t change or send anything, but you can do it on this page.') : t('I can’t change or send anything. Say which apartment, building or repair, and I’ll open it for you.'), go, choices, left: [], found: true };
   }
 
@@ -292,17 +292,17 @@ export function ask(data: Data, asked: string, now: Day = today(), live = false)
 
   const filters = Boolean(f.type || f.words || f.worker || f.state || f.from || f.to || f.by);
   if (units.length > 1) {
-    const choices = units.slice(0, 8).map((u) => ({ text: `${data.buildings.find((b) => b.id === u.buildingId)?.name}, ${t('Apt {label}', { label: u.label })}`, go: filters ? findRoute({ ...f, unit: u.id }) : `unit-${u.id}` }));
+    const choices = units.slice(0, 8).map((u) => ({ text: `${codeName(data.buildings.find((b) => b.id === u.buildingId))}, ${t('Apt {label}', { label: u.label })}`, go: filters ? findRoute({ ...f, unit: u.id }) : `unit-${u.id}` }));
     return answer(t('More than one fits. Which one?'), undefined, { choices });
   }
   if (units.length) {
     const u = units[0];
-    const where = `${data.buildings.find((b) => b.id === u.buildingId)?.name}, ${t('Apt {label}', { label: u.label })}`;
+    const where = `${codeName(data.buildings.find((b) => b.id === u.buildingId))}, ${t('Apt {label}', { label: u.label })}`;
     if (!filters) return answer(`${where}. ${u.tenant || t('Vacant')}. ${summary(findRepairs(data, { unit: u.id }, now))}`, `unit-${u.id}`);
     f.unit = u.id;
   } else if (buildings.length) {
-    if (!filters && buildings.length === 1 && !/\b(repairs|jobs|reparaciones|trabajos)\b/.test(plain(asked))) return answer(`${buildings[0].name}. ${summary(findRepairs(data, { buildings: [buildings[0].id] }, now))}`, `building-${buildings[0].id}`);
-    if (!filters && buildings.length > 1) return answer(t('More than one building fits. Which one?'), undefined, { choices: buildings.slice(0, 8).map((b) => ({ text: b.name, go: `building-${b.id}` })) });
+    if (!filters && buildings.length === 1 && !/\b(repairs|jobs|reparaciones|trabajos)\b/.test(plain(asked))) return answer(`${codeName(buildings[0])}. ${summary(findRepairs(data, { buildings: [buildings[0].id] }, now))}`, `building-${buildings[0].id}`);
+    if (!filters && buildings.length > 1) return answer(t('More than one building fits. Which one?'), undefined, { choices: buildings.slice(0, 8).map((b) => ({ text: codeName(b), go: `building-${b.id}` })) });
     f.buildings = buildings.map((b) => b.id);
   } else if (!filters) {
     if (/\b(repairs|jobs|requests|reparaciones|trabajos)\b/.test(plain(asked))) return answer(t('Here are the open repairs.'), 'repairs');

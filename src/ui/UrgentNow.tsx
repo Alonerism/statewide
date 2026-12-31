@@ -4,7 +4,7 @@ import { LIVE, markSeen } from '@/data/store';
 import type { Data } from '@/data/types';
 import { relative } from '@/lib/dates';
 import { titleShown } from '@/lib/problems';
-import { unitName, waitingUrgent } from '@/lib/logic';
+import { codeName, unitName, waitingUrgent } from '@/lib/logic';
 import { t } from '@/lib/language';
 
 const AGAIN_MS = 120_000;
@@ -37,7 +37,7 @@ const canNotify = LIVE && 'Notification' in window;
 export function UrgentNow({ data }: { data: Data }) {
   const waiting = waitingUrgent(data);
   const first = waiting[0];
-  const place = first && `${data.buildings.find((b) => b.id === first.buildingId)?.name}, ${unitName(data, first.unitId)}`;
+  const place = first && `${codeName(data.buildings.find((b) => b.id === first.buildingId))}, ${unitName(data, first.unitId)}`;
   const ids = waiting.map((r) => r.id).join();
   const known = useRef<Set<string> | null>(null);
 
