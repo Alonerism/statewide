@@ -5,6 +5,8 @@ folder for photos and policy papers. It works on Linux and Windows, and uses no 
 
 ## Set it up
 
+For a rented Ubuntu server, `deploy/setup.sh` does all of this. See [deploy/README.md](../deploy/README.md). By hand:
+
 1. Make a database and a user that owns it. The user needs no special rights.
    ```sql
    create role statewide login password 'choose-a-password';
