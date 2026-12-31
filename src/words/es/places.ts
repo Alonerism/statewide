@@ -1,7 +1,6 @@
 /** Home, buildings and apartments, with their marks, and the bar with everybody's views. */
 export const places: Record<string, string> = {
-  'repairs not fixed yet': 'reparaciones sin arreglar',
-  'finished, to check': 'terminadas, por revisar',
+  'of them finished, to check': 'de ellas terminadas, por revisar',
   'vacant apartments': 'apartamentos vacíos',
   'leases ending soon': 'contratos por vencer',
   'Good morning': 'Buenos días',
@@ -197,4 +196,6 @@ export const places: Record<string, string> = {
   'Only material, as the workers report it.': 'Solo material, según lo reportan los trabajadores.',
   'Since when is not on file.': 'No está anotado desde cuándo.',
   'Nothing else was repaired here so far.': 'Todavía no se ha reparado nada más aquí.',
+  '{n} more for whole buildings': '{n} más de edificios enteros',
+  'Back to {name}': 'Volver a {name}',
 };

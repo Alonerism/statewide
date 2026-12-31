@@ -28,8 +28,8 @@ export function Home({ data }: { data: Data }) {
   const across = Math.max(1, Math.ceil(street.length / Math.max(1, Math.ceil(street.length / SIDE_BY_SIDE))));
   const missing = (across - (street.length % across)) % across;
   const figures: [number, string, string][] = [
-    [open.filter((r) => r.status !== 'review').length, t('repairs not fixed yet'), 'repairs'],
-    [open.filter((r) => r.status === 'review').length, t('finished, to check'), 'check'],
+    [open.length, t(open.length === 1 ? 'open repair' : 'open repairs'), 'repairs'],
+    [open.filter((r) => r.status === 'review').length, t('of them finished, to check'), 'check'],
     [data.units.filter((u) => !u.tenant).length, t('vacant apartments'), 'apartments-vacant'],
     // Without any lease dates on file, a 0 here would sound like good news.
     ...(data.units.some((u) => u.leaseEndsOn) ? [[data.units.filter((u) => leaseEnding(u)).length, t('leases ending soon'), 'apartments-ending'] as [number, string, string]] : []),
