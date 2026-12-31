@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight, Check as Tick, ChevronDown, Phone, PhoneMissed } from 'lucide-react';
 import { LIVE, closeRepair, markMissed, sendBack, updateRepair } from '@/data/store';
 import type { Data, Manager, Repair } from '@/data/types';
@@ -57,10 +57,19 @@ const ROUND_MS = 5 * 86_400_000;
 const CLOSED_SHOWN = 14;
 
 /** One call per manager: everything reported finished in their buildings, closed or kept open while talking. */
-export function Check({ data }: { data: Data }) {
+export function Check({ data, repairId }: { data: Data; /** The job to start at, when a repair's page led here. */ repairId?: string }) {
   /** Jobs answered in this visit stay where they are, so a second click never lands on the next job. */
   const [handled, setHandled] = useState<string[]>([]);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(() => {
+    const job = data.repairs.find((r) => r.id === repairId && r.status === 'review');
+    return job ? data.managers.find((m) => m.buildingIds.includes(job.buildingId))?.id ?? 'none' : null;
+  });
+  useEffect(() => {
+    if (!repairId) return;
+    // After the app has scrolled the new page to its top.
+    const frame = requestAnimationFrame(() => document.getElementById(`job-${repairId}`)?.scrollIntoView({ block: 'center' }));
+    return () => cancelAnimationFrame(frame);
+  }, [repairId]);
   const missedOn = (id: string) => {
     const at = data.managers.find((m) => m.id === id)?.missedAt;
     return at && Date.now() - Date.parse(at) < ROUND_MS ? new Date(at).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
@@ -149,7 +158,7 @@ export function Check({ data }: { data: Data }) {
                       {r.status === 'done' && <button className="quiet" onClick={() => reopenCheck(r)}>Undo</button>}
                     </article>
                   ) : (
-                    <article className="card" key={r.id}>
+                    <article className="card" key={r.id} id={`job-${r.id}`}>
                       <div><h3><a href={`#repair-${r.id}`}>{r.title}</a></h3><small>{place(r)}</small></div>
                       {others.length > 0 && <p className="facts">Also manages this building: {others.map((o) => [o.name, o.phone].filter(Boolean).join(', ')).join('. ')}</p>}
                       <p className="reported"><small>Reported {relative(r.reportedOn)}</small>{r.details}</p>
