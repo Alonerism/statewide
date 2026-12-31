@@ -143,7 +143,7 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [find, setFind] = useState('');
-  /** Pressed Send without a photo once. The second press sends it. */
+  /** Pressed Send without a photo once. The second press sends it. Urgent reports go at the first press. */
   const [bare, setBare] = useState(false);
   const { saving } = useSession();
   // Back from a report that was just sent would show an empty one, as if nothing had been sent.
@@ -168,7 +168,7 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
   const exact = found.find((u) => u.label.toLowerCase() === wanted) ?? (found.length === 1 ? found[0] : undefined);
   const rows = wanted ? [found] : floors(units) ?? [[...units].sort(byLabel)];
   const send = async () => {
-    if (!photos.length && !bare) return setBare(true);
+    if (!photos.length && !bare && !urgent) return setBare(true);
     setFailed(false);
     // In the sample, the kept copy makes room first. It comes back if sending fails.
     if (!LIVE) forget(photosKey);
