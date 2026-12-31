@@ -117,10 +117,13 @@ export function floorOf(label: string): number | null {
 export const byLabel = (a: Unit, b: Unit) =>
   a.label.localeCompare(b.label, 'en', { numeric: true, sensitivity: 'base' });
 
+/** A longer floor would run off the screen, so those buildings are drawn in even rows. */
+const WIDEST = 12;
+
 /** True when most labels say which floor they are on, such as 2B or 304. */
 const tellFloors = (units: Unit[]) => units.filter((u) => floorOf(u.label) === null).length < units.length / 2;
 
-/** Rows of units from the top floor down, as they'd look on the front of the building. Null when the labels don't say. */
+/** Rows of units from the top floor down, as they'd look on the front of the building. Null when the labels don't say, or a floor is too long to draw. */
 export function floors(units: Unit[]): Unit[][] | null {
   if (!tellFloors(units)) return null;
   const map = new Map<number, Unit[]>();
@@ -132,7 +135,8 @@ export function floors(units: Unit[]): Unit[][] | null {
   }
   const rows = [...map.entries()].sort((a, b) => b[0] - a[0]).map(([, row]) => row);
   // Labels such as PH1 or Rear get a row of their own on top.
-  return odd.length ? [odd, ...rows] : rows;
+  const all = odd.length ? [odd, ...rows] : rows;
+  return all.some((row) => row.length > WIDEST) ? null : all;
 }
 
 /** Even rows in plain order, for buildings whose labels don't say the floor. */

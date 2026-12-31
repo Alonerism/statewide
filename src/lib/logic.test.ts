@@ -95,6 +95,7 @@ describe('building front', () => {
   it('keeps every unit when labels have no floor', () => {
     expect(floors(['Rear', '1', '2', 'Front', '3'].map(unit))).toBeNull();
     expect(floors(['10562', '10562.5', '10564'].map(unit))).toBeNull();
+    expect(floors(Array.from({ length: 45 }, (_, i) => unit(String(4601 + i))))).toBeNull();
     expect(evenRows(['2', '10', '1'].map(unit)).flat().map((u) => u.label)).toEqual(['1', '2', '10']);
     expect(floors([])).toBeNull();
   });

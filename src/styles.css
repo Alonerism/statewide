@@ -384,3 +384,4 @@ dialog > header { display: flex; align-items: center; justify-content: space-bet
   .neighbors .button { padding: 0 12px; font-size: 0; gap: 0; }
   .neighbors select { flex: 1; }
 }
+@media (max-width: 640px) { .tabs { gap: 13px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; } .tabs a { white-space: nowrap; font-size: 14.5px; } }

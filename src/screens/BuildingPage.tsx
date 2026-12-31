@@ -9,6 +9,7 @@ import { Compare } from '@/ui/Compare';
 import { Front, Sky } from '@/ui/Facade';
 import { BuildingForm, ReminderDoneForm, ReminderForm, RepairForm } from '@/ui/forms';
 import { KindIcon } from '@/ui/kind';
+import { UnitRows, rentOf } from '@/ui/UnitRows';
 import { History } from '@/ui/History';
 
 type Open =
@@ -50,11 +51,12 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
 
         <nav className="tabs" aria-label={b.name}>
           <a href={`#building-${b.id}`} aria-current={tab === '' ? 'page' : undefined}>History</a>
+          {units.length > 0 && <a href={`#building-${b.id}-apartments`} aria-current={tab === 'apartments' ? 'page' : undefined}>Apartments</a>}
           <a href={`#building-${b.id}-insurance`} aria-current={tab === 'insurance' ? 'page' : undefined}>Insurance and dates</a>
           <a href={`#building-${b.id}-compare`} aria-current={tab === 'compare' ? 'page' : undefined}>Compare</a>
         </nav>
 
-        {tab === 'compare' ? <Compare data={data} building={b} /> : tab !== 'insurance' ? (
+        {tab === 'apartments' ? <><p>{money(rentOf(units))} in rent a month</p><UnitRows units={units} /></> : tab === 'compare' ? <Compare data={data} building={b} /> : tab !== 'insurance' ? (
           <>
             <div className="title">
               <p>{money(spent)} spent on repairs in {yearOf(today())}</p>

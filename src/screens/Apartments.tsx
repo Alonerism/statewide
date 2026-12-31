@@ -1,10 +1,9 @@
-import type { Data, Unit } from '@/data/types';
-import { money, plural, showDay } from '@/lib/dates';
-import { byLabel, leaseEnding } from '@/lib/logic';
+import type { Data } from '@/data/types';
+import { money, plural } from '@/lib/dates';
+import { leaseEnding } from '@/lib/logic';
+import { UnitRows, rentOf } from '@/ui/UnitRows';
 
 const filters = [['', 'All'], ['vacant', 'Vacant'], ['ending', 'Lease ending soon']];
-
-const rentOf = (units: Unit[]) => units.reduce((s, u) => s + (u.tenant ? u.rent ?? 0 : 0), 0);
 
 export function Apartments({ data, filter }: { data: Data; filter: string }) {
   const units = data.units.filter((u) => (filter === 'vacant' ? !u.tenant : filter === 'ending' ? leaseEnding(u) : true));
@@ -17,25 +16,10 @@ export function Apartments({ data, filter }: { data: Data; filter: string }) {
       </nav>
       {!units.length && <p className="empty">None right now.</p>}
       {data.buildings.map((b) => {
-        const mine = units.filter((u) => u.buildingId === b.id).sort(byLabel);
+        const mine = units.filter((u) => u.buildingId === b.id);
         if (!mine.length) return null;
         const vacant = mine.filter((u) => !u.tenant).length;
-        const list = (
-            <ul className="rows">
-              {mine.map((u) => (
-                <li key={u.id}>
-                  <a href={`#unit-${u.id}`}>
-                    <span className="kind apt">{u.label}</span>
-                    <span className="grow">
-                      <b>{u.tenant || 'Vacant'}</b>
-                      {u.leaseEndsOn && <small className={leaseEnding(u) ? 'bad' : ''}>Lease ends {showDay(u.leaseEndsOn)}</small>}
-                    </span>
-                    {u.rent !== null && <span className="num">{money(u.rent)}</span>}
-                  </a>
-                </li>
-              ))}
-            </ul>
-        );
+        const list = <UnitRows units={mine} />;
         // Hundreds of apartments start folded, one line for each building.
         return units.length > 80 ? (
           <details className="fold" key={b.id}>
