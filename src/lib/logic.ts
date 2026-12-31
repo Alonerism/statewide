@@ -163,7 +163,7 @@ const WIDEST = 12;
 const tellFloors = (units: Unit[]) => units.filter((u) => floorOf(u.label) === null).length < units.length / 2;
 
 /** Rows of units from the top floor down, as they'd look on the front of the building. Null when the labels don't say, or a floor is too long to draw. */
-export function floors(units: Unit[]): Unit[][] | null {
+export function floors(units: Unit[], widest = WIDEST): Unit[][] | null {
   if (!tellFloors(units)) return null;
   const map = new Map<number, Unit[]>();
   const odd: Unit[] = [];
@@ -175,7 +175,7 @@ export function floors(units: Unit[]): Unit[][] | null {
   const rows = [...map.entries()].sort((a, b) => b[0] - a[0]).map(([, row]) => row);
   // Labels such as PH1 or Rear get a row of their own on top.
   const all = odd.length ? [odd, ...rows] : rows;
-  return all.some((row) => row.length > WIDEST) ? null : all;
+  return all.some((row) => row.length > widest) ? null : all;
 }
 
 /** Even rows in plain order, for buildings whose labels don't say the floor. */
@@ -380,3 +380,9 @@ export const jobsOut = (data: Data): Repair[] =>
 
 /** What a call link dials. People also type words behind a number, such as "(work)", and a phone would dial the letters. */
 export const callLink = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`;
+
+/** The day the last tenant left. Null when someone lives there, or when nobody wrote it down. */
+export const vacantSince = (u: Unit): Day | null => (u.tenant ? null : u.past?.[0]?.until ?? null);
+
+/** Written in one place, so a copy with example dates can say so. */
+export const leaseShown = (u: Unit) => (u.leaseEndsOn ? showDay(u.leaseEndsOn) : t('Not set'));

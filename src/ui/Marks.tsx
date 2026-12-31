@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Tag, Trash2 } from 'lucide-react';
 import { deleteMarkKind, removeMark, restoreMark, saveMark, saveMarkKind } from '@/data/store';
 import type { Data, MarkKind, Unit, UnitMark } from '@/data/types';
-import { money, showDay } from '@/lib/dates';
+import { showDay } from '@/lib/dates';
 import { t } from '@/lib/language';
-import { unitLight } from '@/lib/logic';
 import { colorOf, freeColor, MARK_COLORS, markKinds, marksOf } from '@/lib/marks';
-import { Dialog, Field, Form } from './bits';
+import { Field, Form } from './bits';
 import './marks.css';
 
 const Dot = ({ color }: { color: number }) => <i className="dot" style={{ background: colorOf({ color }).fill }} aria-hidden />;
@@ -53,6 +52,8 @@ export function Marks({ data, unit, onTyping }: { data: Data; unit: Unit; onTypi
   const [kind, setKind] = useState<MarkKind | 'new' | null>(null);
   const [tidy, setTidy] = useState(false);
   const [gone, setGone] = useState<UnitMark | null>(null);
+  /** Marking is rare, so the list of marks stays folded away until someone asks for it. */
+  const [open, setOpen] = useState(false);
   const mine = marksOf(data, unit);
   const kinds = markKinds(data);
   const left = kinds.filter((k) => k.id === draft?.kindId || !mine.some((m) => m.kindId === k.id));
@@ -79,7 +80,7 @@ export function Marks({ data, unit, onTyping }: { data: Data; unit: Unit; onTypi
         </div>
       ))}
       {gone && <div className="marking gone" role="status">{t('Mark taken off')}<button onClick={() => { restoreMark(unit.id, gone); setGone(null); }}>{t('Undo')}</button></div>}
-      {kind ? (
+      {!open && !draft ? <button className="quiet mark-it" onClick={() => setOpen(true)}><Tag /> {t(mine.length ? 'Add another mark' : 'Mark this apartment')}</button> : kind ? (
         <div className="card"><KindForm key={kind === 'new' ? 'new' : kind.id} data={data} kind={kind === 'new' ? undefined : kind} onDone={(id) => {
           if (id && kind === 'new') setDraft((d) => ({ reason: '', ...d, kindId: id }));
           setKind(null);
@@ -94,10 +95,11 @@ export function Marks({ data, unit, onTyping }: { data: Data; unit: Unit; onTypi
             ))}
           </div>
           {!tidy && draft && (
-            <Form key={draft.id ?? 'new'} submit={t(draft.id ? 'Save changes' : 'Save the mark')} aside={<button type="button" className="quiet" onClick={() => setDraft(null)}>{t('Cancel')}</button>} onSubmit={() => {
+            <Form key={draft.id ?? 'new'} submit={t(draft.id ? 'Save changes' : 'Save the mark')} aside={<button type="button" className="quiet" onClick={() => { setDraft(null); setOpen(false); }}>{t('Cancel')}</button>} onSubmit={() => {
               setGone(null);
               saveMark(unit, { ...draft, reason: draft.reason.trim() });
               setDraft(null);
+              setOpen(false);
             }}>
               <Field label={t('Why?')} rows={3} required autoFocus value={draft.reason} onChange={(reason) => setDraft({ ...draft, reason })} hint={t('What happened, and when. Only the office sees this.')} />
             </Form>
@@ -105,27 +107,10 @@ export function Marks({ data, unit, onTyping }: { data: Data; unit: Unit; onTypi
           {!draft && <div className="acts more-marks">
             {!tidy && <button className="quiet" onClick={() => setKind('new')}><Plus /> {t('New mark')}</button>}
             <button className="quiet" onClick={() => setTidy(!tidy)}>{t(tidy ? 'Done' : 'Edit the list')}</button>
+            {!tidy && <button className="quiet" onClick={() => setOpen(false)}>{t('Cancel')}</button>}
           </div>}
         </>
       )}
     </section>
-  );
-}
-
-/** Opens from a window on the building, so many apartments can be marked without leaving the page. */
-export function UnitDialog({ data, unit, onClose }: { data: Data; unit: Unit; onClose: () => void }) {
-  const [typing, setTyping] = useState(false);
-  const light = unitLight(data, unit.id);
-  return (
-    <Dialog title={t('Apartment {unit}', { unit: unit.label })} onClose={onClose} typing={typing}>
-      <div className="peek">
-        <div className="grow">
-          {unit.tenant ? <b>{unit.tenant}</b> : <b className="vacant">{t('Vacant')}</b>}
-          <small>{[unit.rent !== null && t('{money} a month', { money: money(Math.round(unit.rent)) }), light === 'urgent' ? t('urgent repair') : light === 'open' && t('repair open')].filter(Boolean).join(', ')}</small>
-        </div>
-        <a className="button" href={`#unit-${unit.id}`}>{t('Open apartment')} <ArrowRight /></a>
-      </div>
-      <Marks data={data} unit={unit} onTyping={setTyping} />
-    </Dialog>
   );
 }

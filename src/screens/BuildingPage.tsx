@@ -7,7 +7,8 @@ import { addressLine, getAlerts, getHistory, REMINDER_WARNING_DAYS } from '@/lib
 import { AlertList, Back } from '@/ui/bits';
 import { BuildingInsurance } from '@/ui/BuildingInsurance';
 import { Compare } from '@/ui/Compare';
-import { Front, Key, Sky } from '@/ui/Facade';
+import { BuildingName } from '@/ui/BuildingName';
+import { Front, Key, Sky, frontRows } from '@/ui/Facade';
 import { BuildingForm, ReminderDoneForm, ReminderForm, RepairForm } from '@/ui/forms';
 import { KindIcon } from '@/ui/kind';
 import { UnitRows, rentOf, vacantIn } from '@/ui/UnitRows';
@@ -19,6 +20,9 @@ type Open =
   | { what: 'done'; reminder: Reminder }
   | null;
 
+/** Up to this many windows side by side, the building stands next to its name. */
+const BESIDE = 6;
+
 export function BuildingPage({ data, building: b, tab }: { data: Data; building: Building; tab: string }) {
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
@@ -28,13 +32,16 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
   const spent = getHistory(data, b.id).filter((i) => i.kind === 'repair' && yearOf(i.on) === yearOf(today())).reduce((s, i) => s + (i.cost ?? 0), 0);
   const reminders = data.reminders.filter((r) => r.buildingId === b.id && !r.closed).sort((x, y) => x.dueOn.localeCompare(y.dueOn));
 
+  /** A large building takes the whole width, so all of it is seen at once. */
+  const long = Math.max(0, ...frontRows(units).map((r) => r.length)) > BESIDE;
+
   return (
     <main>
-      <section className={`scene inside ${tab ? 'slim' : ''}`}>
+      <section className={`scene inside ${tab ? 'slim' : long ? 'broad' : ''}`}>
         <Sky />
         <div className="about">
           <Back href="home">{t('All buildings')}</Back>
-          <h1>{b.name}</h1>
+          <h1><BuildingName building={b} stacked /></h1>
           {addressLine(b) && <p>{b.address}</p>}
           <p>{units.length ? `${plural(units.length, 'apartment')}, ${vacantIn(units)}` : t('No apartments yet')}{manager && <><br />{t('Manager: {name}', { name: manager.name })}</>}</p>
           <div className="acts">
@@ -44,7 +51,7 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
         {/* The front is for the first tab. The others keep their content near the top. */}
         {!tab && <div className="stand"><Front data={data} building={b} /></div>}
       </section>
-      {!tab && units.length > 0 && <Key data={data} units={units}>{t('Press a window to see that apartment or mark it.')} </Key>}
+      {!tab && units.length > 0 && <Key data={data} units={units}>{t('Press a window to see that apartment.')} </Key>}
       <div className="column">
         <nav className="tabs" aria-label={b.name}>
           <a href={`#building-${b.id}`} aria-current={tab === '' ? 'page' : undefined}>{t('Overview')}</a>

@@ -140,7 +140,10 @@ export function saveBuilding(draft: Draft<Building>, labels: string[], was?: Bui
 export const hasHistory = (unitId: string) => data.repairs.some((r) => r.unitId === unitId) || data.units.some((u) => u.id === unitId && !!u.marks?.length);
 
 export function saveUnit(unit: Unit, was?: Unit) {
-  set({ ...data, units: upsert(data.units, unit) });
+  const before = data.units.find((u) => u.id === unit.id);
+  // Someone moved out. The server writes this down too, and then answers with its own list.
+  const left = before?.tenant && !unit.tenant ? [{ name: before.tenant, until: today() }] : [];
+  set({ ...data, units: upsert(data.units, left.length ? { ...unit, past: [...left, ...(before!.past ?? [])] } : unit) });
   send({ method: 'PUT', path: `/units/${unit.id}`, body: { ...unit, was } });
 }
 
