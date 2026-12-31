@@ -411,7 +411,7 @@ export const dismissError = () => sync?.dismissError();
 /** Kept for this person on every device they use. The owner keeps their own language while looking at someone else's view. */
 export function chooseLanguage(language: Language) {
   showIn(language);
-  if (sync?.session().status === 'ready') send({ method: 'PUT', path: '/me/language', body: { language } });
+  sync?.chooseLanguage(language);
 }
 
 function live() {

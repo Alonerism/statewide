@@ -56,7 +56,7 @@ export function Repairs({ data, view }: { data: Data; view: string }) {
           <a {...tab('list')}><List /> {t('List')}</a>
           <a {...tab('workers')}><UsersRound /> {t('Workers')}</a>
           <a {...tab('calendar')}><CalendarDays /> {t('Calendar')}</a>
-          <a {...tab('closed')}><CircleCheck /> {t('Closed')}</a>
+          <a {...tab('closed')}><CircleCheck /> {t('All closed')}</a>
         </nav>
         <select aria-label={t('Building')} value={building} onChange={(e) => setBuilding(e.target.value)}>
           <option value="">{t('All buildings')}</option>

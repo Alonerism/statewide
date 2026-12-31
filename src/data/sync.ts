@@ -1,4 +1,4 @@
-import { heard, showIn, t } from '@/lib/language';
+import { heard, showIn, t, type Language } from '@/lib/language';
 import { keepWaiting, readWaiting } from './outbox';
 import type { Data, ImportColumns, ImportFile, ImportReview, SendKey, User } from './types';
 
@@ -126,6 +126,9 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
     void run();
   }
 
+  /** Picked before signing in, and kept for whoever signs in then. */
+  let chosen: Language | null = null;
+
   async function refresh(): Promise<void> {
     if (queue.length) {
       owed = true;
@@ -140,7 +143,11 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
       if (text !== last || session.status !== 'ready') {
         const { me, viewedBy, users, data } = JSON.parse(text) as { me: User; viewedBy: Session['viewedBy']; users: User[]; data: Data };
         last = text;
-        if (me.language && !viewedBy) showIn(me.language);
+        if (chosen && !viewedBy) {
+          const language = chosen;
+          chosen = null;
+          await call('PUT', '/me/language', { language }).catch(() => undefined);
+        } else if (me.language && !viewedBy) showIn(me.language);
         show(data);
         update({ status: 'ready', me, viewedBy, users, offline: false });
         void restore();
@@ -247,6 +254,10 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
 
   return {
     session: () => session,
+    chooseLanguage(language: Language) {
+      if (session.status === 'ready') this.send({ method: 'PUT', path: '/me/language', body: { language } });
+      else chosen = language;
+    },
     send(...requests: Request[]) {
       edits++;
       for (const r of requests) {
