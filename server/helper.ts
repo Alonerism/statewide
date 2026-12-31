@@ -8,6 +8,8 @@ import { today } from '../src/lib/dates';
 import { currentPolicies, levelOf, missingKinds } from '../src/lib/insurance';
 import { byLabel, costOf, getAlerts, unitLight, unitName, workersOf } from '../src/lib/logic';
 import { REPAIR_TYPES, typeOf } from '../src/lib/repairTypes';
+import { marksOf } from '../src/lib/marks';
+import { allShots, pickShots, readReview, reviewAddress } from '../src/lib/review';
 import type { Building, Data } from '../src/data/types';
 import { body, stop, type Env } from './app';
 import { Limiter, listUsers } from './auth';
@@ -62,7 +64,7 @@ export function hider(data: Data): (text: string) => string {
 }
 
 const PAGES = [
-  'home', 'repairs', 'repairs-workers', 'repairs-calendar', 'repairs-closed', 'workers', 'check', 'apartments', 'apartments-vacant', 'apartments-ending',
+  'home', 'repairs', 'repairs-workers', 'repairs-calendar', 'repairs-closed', 'workers', 'check', 'apartments', 'apartments-vacant', 'apartments-ending', 'apartments-marked',
   'insurance', 'insurance-agents', 'insurance-calendar', 'people', 'yardi', 'building', 'building-apartments', 'building-insurance', 'building-compare', 'apartment', 'apartment-compare', 'repair',
 ] as const;
 
@@ -70,7 +72,7 @@ const SYSTEM = `You are the helper inside StateWide, the program a small propert
 
 How to work:
 - Use the tools for every fact. Never guess a number, a name or a date.
-- Nearly every request should end with a page on screen: call find_repairs with show true, or open_page. If they only ask a question, still open the page that shows the answer, unless they are already on it.
+- Nearly every request should end with a page on screen: call find_repairs with show true, open_review or open_page. If they only ask a question, still open the page that shows the answer, unless they are already on it.
 - When they want a new repair, call start_repair. It fills in the form and they press Save. You can't save, change or delete anything yourself. If they ask for another change, open the page where they can do it and say which button it is.
 - If two buildings or apartments fit, ask which one instead of picking.
 - Tenants' names and phone numbers are hidden from you and appear as [tenant of ...] or [phone]. If someone asks for one, open that apartment, where the office sees it.
@@ -131,14 +133,14 @@ export async function answer({ client, model }: Helper, data: Data, q: z.infer<t
     }),
     betaZodTool({
       name: 'list_apartments',
-      description: 'Apartments with rent, lease end, whether they are vacant and whether a repair is open. Lists them for one building, or only the vacant ones for all buildings.',
-      inputSchema: z.object({ building: z.string().optional(), only_vacant: z.boolean() }),
+      description: 'Apartments with rent, lease end, whether they are vacant, whether a repair is open, and the marks the office put on them, such as Problematic. The reason for a mark is hidden from you: open the apartment to show it. Lists them for one building, or only the vacant or marked ones for all buildings.',
+      inputSchema: z.object({ building: z.string().optional(), only_vacant: z.boolean(), only_marked: z.boolean() }),
       run: (i) => {
-        const units = data.units.filter((u) => (!i.building || u.buildingId === building(i.building).id) && (!i.only_vacant || !u.tenant));
-        const row = (u: (typeof units)[number]) => ({ building: nameOf(u.buildingId), apartment: u.label, vacant: !u.tenant, rent: u.rent, lease_ends: u.leaseEndsOn, repair: unitLight(data, u.id) });
+        const units = data.units.filter((u) => (!i.building || u.buildingId === building(i.building).id) && (!i.only_vacant || !u.tenant) && (!i.only_marked || u.marks?.length));
+        const row = (u: (typeof units)[number]) => ({ building: nameOf(u.buildingId), apartment: u.label, vacant: !u.tenant, rent: u.rent, lease_ends: u.leaseEndsOn, repair: unitLight(data, u.id), marks: marksOf(data, u).map((m) => m.kind.name) });
         return give({
           count: units.length, vacant: units.filter((u) => !u.tenant).length, rent_a_month: units.reduce((s, u) => s + (u.rent ?? 0), 0),
-          apartments: i.building || i.only_vacant ? units.sort(byLabel).slice(0, 150).map(row) : 'Name a building to list them.',
+          apartments: i.building || i.only_vacant || i.only_marked ? units.sort(byLabel).slice(0, 150).map(row) : 'Name a building to list them.',
         });
       },
     }),
@@ -158,6 +160,23 @@ export async function answer({ client, model }: Helper, data: Data, q: z.infer<t
       run: (i) => {
         const alerts = getAlerts(data, now).filter((a) => !i.building || a.buildingId === building(i.building).id);
         return give({ count: alerts.length, first: alerts.slice(0, MOST_ROWS).map((a) => ({ now: a.level === 'late', title: a.title, detail: a.detail, building: nameOf(a.buildingId) })) });
+      },
+    }),
+    betaZodTool({
+      name: 'open_review',
+      description: 'Opens the Review page. "photos" shows photos and receipts sent with repairs, and gives back how many there are. "workers" compares workers with others doing the same kind of work, or shows one worker. "buildings" shows which buildings and apartments have more or fewer repairs than usual. You can\'t see the photos or the comparison yourself, so say that they are on screen instead of judging anyone.',
+      inputSchema: z.object({
+        show: z.enum(['photos', 'workers', 'buildings']), kind: z.enum(['before', 'after', 'receipt']).describe('Only for photos. Leave out for all.').optional(),
+        building: z.string().describe('Only for photos.').optional(), apartment: z.string().describe('Only for photos.').optional(), worker: z.string().describe('A worker name exactly as in the list.').optional(),
+        type: z.enum(REPAIR_TYPES.map((t) => t.id)).optional(), from: day.optional(), to: day.optional(),
+      }),
+      run: (i) => {
+        const unit = i.apartment ? apartment(i.building, i.apartment).id : '';
+        const photos = i.show === 'photos';
+        out.go = reviewAddress({ tab: i.show, kind: (photos && i.kind) || '', building: photos && i.building ? building(i.building).id : '', unit: photos ? unit : '', worker: i.show === 'buildings' ? '' : i.worker ?? '', type: i.type ?? '', from: i.from ?? '', to: i.to ?? '' });
+        if (!photos) return 'It is on the screen when you answer.';
+        const pick = readReview(decodeURIComponent(out.go));
+        return give({ on_screen: pickShots(allShots(data), pick, now).filter((s) => !pick.kind || s.kind === pick.kind).length });
       },
     }),
     betaZodTool({
