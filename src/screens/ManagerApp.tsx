@@ -263,8 +263,8 @@ function Request({ data, manager, repair: r, sent }: { data: Data; manager: Mana
   return (
     <main className="phone">
       <Back href="home">Your requests</Back>
-      {sent && r.status === 'new' && !r.sentBack && <p className="note"><b>The office has your request.</b> You can follow it here.</p>}
-      {sent && r.urgent && r.status === 'new' && <CallNow data={data} />}
+      {sent && r.status === 'new' && !r.sentBack && !r.urgent && <p className="note"><b>The office has your request.</b> You can follow it here.</p>}
+      {r.urgent && r.status === 'new' && !r.sentBack && (r.seenBy ? <p className="note"><b>{r.seenBy} is on it.</b></p> : <><p className="note"><b>Sent to the office.</b> Nobody there has answered yet. You will see here who takes it.</p><CallNow data={data} /></>)}
       <h1>{r.title}</h1>
       <p className="facts"><Progress repair={r} />{r.urgent && r.status !== 'done' && <> <span className="tag urgent">Urgent</span></>} {data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}. Sent {relative(r.reportedOn)}.</p>
       {r.status === 'review' && <IsItFixed repair={r} />}

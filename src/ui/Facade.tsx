@@ -2,6 +2,9 @@ import { useState } from 'react';
 import type { Building, Data, Unit } from '@/data/types';
 import { byLabel, evenRows, floors, unitLight, type Light } from '@/lib/logic';
 
+/** With more windows than this, the front starts cut off, so the building's record stays within reach. */
+const LONG = 42;
+
 const words: Record<Light, string> = { off: 'nothing open', open: 'repair open', urgent: 'urgent repair' };
 
 /** The front of a building, one window per apartment, lit when a repair is open there. Small makes room for many buildings. */
@@ -33,13 +36,13 @@ export function Front({ data, building }: { data: Data; building: Building }) {
     return <a key={u.id} href={`#unit-${u.id}`} className={`window ${light}`} title={u.tenant || 'Vacant'} aria-label={`Apartment ${u.label}, ${u.tenant || 'vacant'}, ${words[light]}`}>{u.label}</a>;
   };
   return (
-    <div className={`facade large paint-${building.color % 5} ${rows ? '' : 'flow'} ${units.length > 30 ? 'many' : ''} ${whole ? 'whole' : ''}`} style={{ '--columns': columns, '--min': `${Math.max(46, longest * 9 + 16)}px` } as React.CSSProperties}>
+    <div className={`facade large paint-${building.color % 5} ${rows ? '' : 'flow'} ${units.length > 30 ? 'many' : ''} ${units.length > LONG && !whole ? 'long' : ''}`} style={{ '--columns': columns, '--min': `${Math.max(46, longest * 9 + 16)}px` } as React.CSSProperties}>
       <div className="roof"><i /><i /></div>
       <div className="wall">
         {rows ? rows.map((row, i) => <div className="floor" key={i}>{row.map(window)}</div>) : <div className="floor">{[...units].sort(byLabel).map(window)}</div>}
         <div className="street"><i /></div>
       </div>
-      {units.length > 60 && !whole && <button className="all" onClick={() => setWhole(true)}>Show all {units.length} apartments</button>}
+      {units.length > LONG && !whole && <button className="all" onClick={() => setWhole(true)}>Show all {units.length} apartments</button>}
     </div>
   );
 }

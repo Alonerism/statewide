@@ -60,7 +60,7 @@ export function UnitPage({ data, building, unit, compare }: { data: Data; buildi
         <a href={`#unit-${unit.id}`} aria-current={compare ? undefined : 'page'}>History</a>
         <a href={`#unit-${unit.id}-compare`} aria-current={compare ? 'page' : undefined}>Compare</a>
       </nav>
-      {compare ? <Compare data={data} building={building} unit={unit} /> : <><button className="quiet" onClick={() => setOpen('past')}><Plus /> Add a past repair</button><History data={data} buildingId={building.id} unitId={unit.id} /></>}
+      {compare ? <Compare data={data} building={building} unit={unit} /> : <><div className="title"><h2>Repairs in this apartment</h2><button className="quiet" onClick={() => setOpen('past')}><Plus /> Add a past repair</button></div><History data={data} buildingId={building.id} unitId={unit.id} /></>}
       {open === 'past' && <RepairForm data={data} buildingId={building.id} unitId={unit.id} history onClose={() => setOpen(null)} />}
       {open === 'unit' && <UnitForm unit={unit} onClose={() => setOpen(null)} />}
     </main>

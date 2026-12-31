@@ -5,7 +5,7 @@ import { compareBuildings, compareUnits, inWords, PER_APARTMENTS, showValue, typ
 import { typeIcons } from './kind';
 import './charts.css';
 
-const measures: [Measure, string][] = [['cost', 'Cost'], ['count', 'Number of repairs'], ['days', 'Days to finish']];
+const measures: [Measure, string][] = [['cost', 'Cost'], ['count', 'How many'], ['days', 'How long']];
 const periods = [[12, 'Last 12 months'], [36, 'Last 3 years'], [60, 'Last 5 years']] as const;
 const SHOWN = 6;
 const FEW = 5;

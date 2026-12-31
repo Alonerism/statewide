@@ -106,6 +106,10 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
   return alerts.sort((a, b) => (a.level === b.level ? a.rank - b.rank : a.level === 'late' ? -1 : 1));
 }
 
+/** Urgent requests that nobody in the office has taken on, oldest first. */
+export const waitingUrgent = (data: Data) =>
+  data.repairs.filter((r) => r.urgent && r.status === 'new' && !r.sentBack && !r.seenBy).sort((a, b) => a.reportedOn.localeCompare(b.reportedOn) || a.number - b.number);
+
 /** Passed on, with nobody or no news for too long. */
 export const isStuck = (r: Repair, now: Day = today()) =>
   r.status === 'scheduled' && r.scheduledOn === null && daysBetween(r.reportedOn, now) >= (r.worker ? SLOW_REPAIR_DAYS : STALE_REPAIR_DAYS);

@@ -3,7 +3,7 @@ import { addressLine, byName } from '@/lib/logic';
 import { Plus } from 'lucide-react';
 import type { Building, Data, Policy } from '@/data/types';
 import { money, plural, relative, showDay } from '@/lib/dates';
-import { agentGroups, covers, currentPolicies, EXPECTED_KINDS, kindColumns, levelOf } from '@/lib/insurance';
+import { agentGroups, covers, currentPolicies, EXPECTED_KINDS, kindColumns, levelOf, missingKinds } from '@/lib/insurance';
 import { Dialog } from './bits';
 import { PolicyDetails } from './PolicyRow';
 import type { PolicyTask } from './PolicyForm';
@@ -27,14 +27,16 @@ function Tile({ policy: p, title, building, onOpen }: { policy: Policy; title: s
 }
 
 /** Buildings down the side, kinds of insurance across. An empty box is the way to add that policy. */
-export function BuildingGrid({ data, onOpen, onAdd }: View & { onAdd: (b: Building, kind: string) => void }) {
+export function BuildingGrid({ data, onOpen, onAdd, onlyNeeds }: View & { onlyNeeds: boolean; onAdd: (b: Building, kind: string) => void }) {
   const kinds = kindColumns(data);
   const current = currentPolicies(data);
+  const buildings = [...data.buildings].sort(byName)
+    .filter((b) => !onlyNeeds || missingKinds(data, b.id).length > 0 || current.some((p) => p.buildingId === b.id && levelOf(p) !== 'ok'));
   return (
-    <div className="board-scroll">
+    <div className={kinds.length > 3 ? 'board-scroll' : 'board-scroll fits'}>
       <div className="board" style={{ '--kinds': kinds.length } as CSSProperties}>
         <div className="board-row head" aria-hidden><span />{kinds.map((k) => <span key={k}>{k}</span>)}</div>
-        {[...data.buildings].sort(byName).map((b) => (
+        {buildings.map((b) => (
           <section key={b.id} className="board-row" aria-label={b.name}>
             <a href={`#building-${b.id}-insurance`}><b>{b.name}</b><small>{addressLine(b)}</small></a>
             {kinds.map((k) => {
