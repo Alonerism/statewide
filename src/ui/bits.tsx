@@ -4,6 +4,7 @@ import type { Repair } from '@/data/types';
 import type { Alert } from '@/lib/logic';
 import { showDay, today } from '@/lib/dates';
 import { KindIcon } from './kind';
+import { say, t } from '@/lib/language';
 import { useWords } from './words';
 import { say, t } from '@/lib/language';
 
