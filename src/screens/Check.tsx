@@ -13,13 +13,12 @@ const managerFor = (data: Data, r: Repair) => data.managers.find((m) => m.buildi
 /** What the worker reported, what the manager said, and the two answers: closed, or still open. */
 export function Verdict({ data, repair: r }: { data: Data; repair: Repair }) {
   const [reason, setReason] = useState<string | null>(null);
-  const name = managerFor(data, r)?.name.split(' ')[0] ?? 'The manager';
   const facts = [r.worker, r.finishedOn && `finished ${relative(r.finishedOn)}`, r.cost !== null && `${money(r.cost)} in material`, r.hours != null && plural(r.hours, 'hour')].filter(Boolean).join(', ');
   return (
     <>
       {r.workDone && <p>{r.workDone}</p>}
       {facts && <p className="facts">{facts}</p>}
-      {r.managerSays && <p><span className={`tag ${r.managerSays === 'yes' ? 'yes' : 'urgent'}`}>{name} says it is {r.managerSays === 'yes' ? 'fixed' : 'not fixed'}</span></p>}
+      {r.managerSays && <p><span className={`tag ${r.managerSays === 'yes' ? 'yes' : 'urgent'}`}>The manager says it is {r.managerSays === 'yes' ? 'fixed' : 'not fixed'}</span></p>}
       {reason === null ? (
         <div className="acts even">
           <button className={r.managerSays === 'no' ? undefined : 'primary'} onClick={() => { if (closeRepair(r)) toast('Closed and added to the history'); }}><Tick /> Closed</button>
@@ -60,7 +59,7 @@ export function Check({ data }: { data: Data }) {
               <h2>{m?.name ?? 'No manager set'}<small>{plural(list.length, 'job')}</small></h2>
               {m?.phone && <a className="button" href={`tel:${m.phone}`}><Phone /> {m.phone}</a>}
             </header>
-            {sure.length > 1 && <button onClick={() => { sure.forEach(closeRepair); toast(`${sure.length} closed`); }}><Tick /> Close the {sure.length} that {m?.name.split(' ')[0]} confirmed</button>}
+            {sure.length > 1 && <button onClick={() => { sure.forEach(closeRepair); toast(`${sure.length} closed`); }}><Tick /> Close the {sure.length} the manager confirmed</button>}
             {list.map((r) => (
               <article className="card" key={r.id}>
                 <div><h3><a href={`#repair-${r.id}`}>{r.title}</a></h3><small>{place(r)}</small></div>
