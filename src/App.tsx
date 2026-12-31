@@ -25,6 +25,8 @@ import { AddWorker, WorkerList } from '@/ui/Assign';
 import { UrgentNow } from '@/ui/UrgentNow';
 import { ViewBar, type View } from '@/ui/ViewBar';
 import { Back } from '@/ui/bits';
+import { LanguageSwitch } from '@/ui/LanguageSwitch';
+import { useLanguage } from '@/ui/words';
 import type { Data, User } from '@/data/types';
 
 function Screen({ data, route }: { data: Data; route: string }) {
@@ -75,6 +77,8 @@ function SearchBox({ data }: { data: Data }) {
 
 export function App() {
   const { status, offline } = useSession();
+  // Everything is drawn again in the other language.
+  useLanguage();
   const route = useRoute();
   if (LIVE && route.startsWith('password-')) return <><Toasts /><ChoosePassword token={route.slice(9)} /></>;
   if (LIVE && route.startsWith('m-')) return <EnterWithLink token={route.slice(2)} />;
@@ -171,12 +175,13 @@ function Office({ route }: { route: string }) {
           <UrgentNow data={data} />
           <div className="bar">
             <SearchBox data={data} />
-            {me && (
-              <nav aria-label="Office">
+            <nav aria-label="Office">
+              <LanguageSwitch />
+              {me && <>
                 <a className="button quiet" href="#yardi" aria-label={`Yardi files${files ? `, ${files} waiting` : ''}`}><FileUp /> <span>Yardi</span>{files > 0 && <em>{files}</em>}</a>
                 <a className="button quiet" href="#people" aria-label="People"><CircleUserRound /> <span>People</span></a>
-              </nav>
-            )}
+              </>}
+            </nav>
           </div>
           <Screen data={data} route={route} />
         </div>

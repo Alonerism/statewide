@@ -1,5 +1,6 @@
-import { createContext, useContext } from 'react';
-import { useKept } from './useKept';
+import { Fragment, createContext, createElement, useContext, useSyncExternalStore, type ReactNode } from 'react';
+import { chooseLanguage } from '@/data/store';
+import { currentLanguage, onLanguage, t, type Language } from '@/lib/language';
 
 /** Everything a worker reads on the page of one job. The office's own words, such as the title, stay as they were typed. */
 const en = {
@@ -42,15 +43,17 @@ const es: Words = {
   badPhoto: 'No se pudo agregar una foto. Tómela otra vez, o elija otra.', photo: 'Foto', remove: 'Quitar foto', larger: 'Ver más grande', close: 'Cerrar',
 };
 
-export type Language = 'en' | 'es';
+export type { Language };
 export const languages: Record<Language, Words> = { en, es };
 /** English everywhere, except where a page says otherwise. */
 export const Speech = createContext<Words>(en);
 export const useWords = () => useContext(Speech);
 
-const own: Language = navigator.language.toLowerCase().startsWith('es') ? 'es' : 'en';
-/** The language the worker picked on this phone, or else the phone's own. */
+/** The language on screen, and how to change it. It is remembered for the person, and on this device. */
 export function useLanguage(): [Language, (l: Language) => void] {
-  const [picked, setPicked] = useKept<Language | ''>('statewide-language', '');
-  return [picked || own, setPicked];
+  return [useSyncExternalStore(onLanguage, currentLanguage), chooseLanguage];
 }
+
+/** Like t(), for a text with a link or bold words in it: rich('Open the {page}', { page: <a href="#check">{t('weekly check')}</a> }). */
+export const rich = (text: string, values: Record<string, ReactNode>) =>
+  t(text).split(/\{(\w+)\}/).map((part, i) => createElement(Fragment, { key: i }, i % 2 ? values[part] : part));

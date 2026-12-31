@@ -64,6 +64,8 @@ export interface User {
   opensOn?: 'home' | 'check';
   /** May switch between everybody's views. */
   owner?: boolean;
+  /** What they read StateWide in. Empty until they pick one, and their device then decides. */
+  language?: '' | 'en' | 'es';
   /** False once the person may no longer sign in. */
   active: boolean;
 }

@@ -349,6 +349,12 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
   const noDispatcher = (me: User) => { if (me.role === 'dispatcher') throw stop(403, 'Only managers and the office can do that.'); };
   const noManager = (me: User) => { if (me.role === 'manager') throw stop(403, 'Only the office can do that.'); };
 
+  api.put('/me/language', async (c) => {
+    const { language } = await body(c, z.object({ language: z.enum(['en', 'es']) }));
+    await change(c, (tx) => tx.query('update users set language = $2 where id = $1', [c.get('me').id, language]));
+    return send(c, {});
+  });
+
   api.post('/repairs', async (c) => {
     const me = c.get('me');
     noDispatcher(me);

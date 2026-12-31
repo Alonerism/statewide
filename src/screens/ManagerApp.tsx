@@ -46,11 +46,6 @@ export function ManagerApp({ data, manager, route }: { data: Data; manager: Mana
   const [page, id] = route.split('-');
   const [language, setLanguage] = useLanguage();
   const w = managerLanguages[language];
-  // The messages at the bottom of the screen follow this too.
-  useEffect(() => {
-    document.documentElement.lang = language;
-    return () => { document.documentElement.lang = 'en'; };
-  }, [language]);
   const repair = page === 'repair' ? repairs.find((r) => r.id === id) : undefined;
   return (
     <Speech.Provider value={languages[language]}><ManagerSpeech.Provider value={w}>

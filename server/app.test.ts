@@ -675,6 +675,11 @@ describe.skipIf(!base)('server', () => {
       expect(await office.status('PUT', '/office', { urgentPhone: '818 555 0100' })).toBe(200);
       expect((await ramon.data()).data.urgentPhone).toBe('818 555 0100');
     });
+    it('keeps the language each person picks, also while the owner looks at another view', async () => {
+      expect(await ramon.status('PUT', '/me/language', { language: 'es' })).toBe(200);
+      expect(await ramon.status('PUT', '/me/language', { language: 'fr' })).toBe(400);
+      expect([(await ramon.data()).me.language, (await office.data()).me.language]).toEqual(['es', '']);
+    });
     it('tells the manager who took an urgent request, and only the office can take it', async () => {
       await ramon.ask('POST', '/repairs', request('n6', { urgent: true }));
       expect((await office.repair('n6'))!.seenBy).toBe('');

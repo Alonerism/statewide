@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { nextDue } from '@/lib/logic';
 import { today } from '@/lib/dates';
+import { showIn, type Language } from '@/lib/language';
 import { newId } from './ids';
 import { listenToPage, phone, tellPage } from './phone';
 import { sampleData } from './sample';
@@ -360,6 +361,12 @@ export function deleteReminder(id: string) {
 const sampleSession: Session = { status: 'ready', me: null, viewedBy: null, users: [], saving: false, offline: false, error: '' };
 export const useSession = (): Session => useSyncExternalStore(subscribe, () => sync?.session() ?? sampleSession);
 export const dismissError = () => sync?.dismissError();
+
+/** Kept for this person on every device they use. The owner keeps their own language while looking at someone else's view. */
+export function chooseLanguage(language: Language) {
+  showIn(language);
+  if (sync?.session().status === 'ready') send({ method: 'PUT', path: '/me/language', body: { language } });
+}
 
 function live() {
   if (!sync) throw new Error('The sample has no accounts.');
