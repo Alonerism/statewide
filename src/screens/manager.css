@@ -1,0 +1,9 @@
+/* The manager's phone. The shared parts are in styles.css. */
+.ask { gap: 10px; margin-top: 10px; padding: 16px; }
+.ask > a { display: grid; color: var(--ink); text-decoration: none; }
+.ask > a b { font-size: 18px; }
+.ask > p { margin: 0; }
+.ask .big { min-height: 54px; }
+.find-unit { margin-top: 18px; }
+.find-unit input { width: 100%; min-height: 54px; font-size: 18px; }
+.pick > p { margin: 0; color: #fff; }
