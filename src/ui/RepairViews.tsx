@@ -3,11 +3,11 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Data, Day, Repair } from '@/data/types';
 import { addDays, relative, showDay, startOfWeek, today } from '@/lib/dates';
 import { titleShown } from '@/lib/problems';
-import { unitName } from '@/lib/logic';
+import { codeName, unitName } from '@/lib/logic';
 import { Entry, type CalendarItem } from './YearCalendar';
 import { locale, t } from '@/lib/language';
 
-const place = (data: Data, r: Repair) => `${data.buildings.find((b) => b.id === r.buildingId)?.name}, ${unitName(data, r.unitId)}`;
+const place = (data: Data, r: Repair) => `${codeName(data.buildings.find((b) => b.id === r.buildingId))}, ${unitName(data, r.unitId)}`;
 const passed = (r: Repair) => r.status === 'scheduled' && r.scheduledOn !== null && r.scheduledOn < today();
 const level = (r: Repair) => (passed(r) || (r.urgent && !r.scheduledOn) ? 'late' : r.urgent ? 'soon' : 'ok');
 const byVisit = (a: Repair, b: Repair) => (a.scheduledOn ?? '9').localeCompare(b.scheduledOn ?? '9');
