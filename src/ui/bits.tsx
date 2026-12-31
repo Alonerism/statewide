@@ -26,7 +26,7 @@ export function Dialog({ title, onClose, children, typing, wide }: { title: Reac
     return () => removeEventListener('hashchange', back);
   }, []);
   return (
-    <dialog ref={ref} className={wide ? 'wide' : undefined} aria-labelledby={id} onInput={() => { typed.current = true; }} onCancel={(e) => { e.preventDefault(); leave(); }}>
+    <dialog ref={ref} className={wide ? 'wide-box' : undefined} aria-labelledby={id} onInput={() => { typed.current = true; }} onCancel={(e) => { e.preventDefault(); leave(); }}>
       <header>
         <h2 id={id}>{title}</h2>
         <button type="button" className="icon" aria-label={w.close} onClick={leave}><X /></button>
@@ -154,7 +154,7 @@ export function Status({ repair: r }: { repair: Repair }) {
   if (r.status === 'new' && r.sentBack) return <span className="tag urgent">{t('Still open')}</span>;
   if (r.urgent) return <span className="tag urgent">{t('Urgent')}</span>;
   if (r.status === 'scheduled' && r.scheduledOn && r.scheduledOn < today()) return <span className="tag review">{t('Visit was {day}', { day: showDay(r.scheduledOn, false) })}</span>;
-  if (r.status === 'scheduled') return <span className="tag open">{r.scheduledOn ? t('Visit {day}', { day: showDay(r.scheduledOn, false) }) : t('Passed on')}</span>;
+  if (r.status === 'scheduled') return <span className="tag open">{r.scheduledOn ? t('Visit {day}', { day: showDay(r.scheduledOn, false) }) : r.worker ? t('No visit date yet') : t('Needs a worker')}</span>;
   return <span className="tag new">{t('New')}</span>;
 }
 

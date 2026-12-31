@@ -1,5 +1,4 @@
 /* A policy paper on screen */
-dialog.wide { width: min(1080px, calc(100vw - 24px)); }
 .paper-view { display: grid; gap: 8px; align-content: start; }
 .paper-view canvas, .paper-view img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
 .paper-bar { display: flex; align-items: center; gap: 6px; min-height: 46px; color: var(--soft); }

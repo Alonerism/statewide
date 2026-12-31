@@ -5,11 +5,31 @@
 .kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 12px; }
 .kinds .ranges button { white-space: nowrap; }
 .get { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-left: auto; }
-.month { margin-top: 28px; }
-.month h2 { margin-bottom: 12px; }
+.album { margin-top: 26px; }
+.album > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; margin-bottom: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+.album > header h2, .one-building h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.album > header .quiet { flex: none; margin-right: -12px; }
+.one-building { margin-top: 18px; }
+.one-building + .album > header { border: 0; }
+/* Every filter keeps its place and its size, whatever is picked. */
+.review { min-height: 100vh; }
+.review .picks.five { display: grid; grid-template-columns: minmax(0, 1.7fr) repeat(4, minmax(0, 1fr)); }
+.picks.five select { text-overflow: ellipsis; }
+.picks.five select:disabled { color: var(--soft); background: #f7f9fd; opacity: 1; }
+.kinds .ranges { flex: 0 0 470px; }
+.kinds .ranges button { flex: 1 1 0; padding: 0 4px; font-variant-numeric: tabular-nums; }
+.away { visibility: hidden; }
+.get button { min-width: 232px; font-variant-numeric: tabular-nums; }
+.sorting { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 10px; }
+.sorting .facts { margin: 0; }
+.sorting .ranges { flex: none; }
 .photo-wall { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 20px 16px; }
 .photo-wall button { display: grid; gap: 0; justify-items: start; align-content: start; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 400; text-align: left; line-height: 1.35; }
 .photo-wall button:hover b { color: var(--blue); }
+.photo-wall b, .photo-wall small { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The next picture peeks in, to show that there is more. */
+.photo-wall.row { display: flex; overflow-x: auto; scroll-snap-type: x proximity; padding: 3px 3px 8px; margin: 0 -3px; scrollbar-width: thin; }
+.photo-wall.row li { flex: 0 0 calc((100% - 64px) / 4.3); scroll-snap-align: start; }
 .shot { position: relative; display: block; width: 100%; margin-bottom: 8px; }
 .shot img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 14px; background: var(--blue-soft); }
 .shot .tag { position: absolute; left: 8px; bottom: 8px; background: #fff; color: var(--ink); }
@@ -68,8 +88,16 @@
   .review .picks select { flex: 1 1 calc(50% - 4px); padding-inline: 9px 24px; text-overflow: ellipsis; }
   .review > .chips a { padding: 0 12px; }
   .review > .chips svg { display: none; }
-  .kinds .ranges { width: 100%; }
-  .kinds .ranges button { flex: 1 1 auto; padding: 0 4px; font-size: 14px; }
+  .review .picks.five { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .picks.five select:first-child { grid-column: 1 / -1; }
+  .kinds .ranges { flex: 1 0 100%; }
+  .kinds .ranges button { padding: 0 2px; font-size: 14px; }
+  .kinds { justify-content: space-between; }
+  .kinds .quiet { order: 1; padding: 0; }
+  .get button { width: 216px; min-width: 0; padding: 0 8px; }
+  .sorting .facts { display: grid; align-content: center; height: 62px; font-size: 14px; line-height: 1.4; }
+  .sorting .ranges button { padding: 0 10px; font-size: 14px; }
+  .photo-wall.row li { flex-basis: 43%; }
   .get { margin-left: 0; }
   .photo-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
   .people, .people tbody, .people tr, .people th, .people td { display: block; }

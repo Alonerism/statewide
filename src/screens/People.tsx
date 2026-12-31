@@ -51,7 +51,7 @@ function PersonForm({ data, person, isMe, onClose, onAdded }: { data: Data; pers
           </fieldset>
         ) : role === 'office' ? (
           <Field label={t('Opens on')} value={opensOn} onChange={(v) => setOpensOn(v as 'home' | 'check')} hint={t('The office sees and changes everything.')} options={[{ value: 'home', label: t('Home') }, { value: 'check', label: t('Weekly check') }]} />
-        ) : <p>{t('They see the jobs the office passed on, and pick the worker for each.')}</p>}
+        ) : <p>{t('They see the jobs the office sent out, and pick the worker for each.')}</p>}
         {person && !isMe && <label className="check"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> {t('Can sign in')}</label>}
         {wrong && <p role="alert" className="bad">{wrong}</p>}
       </Form>

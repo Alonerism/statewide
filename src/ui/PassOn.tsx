@@ -44,7 +44,7 @@ export function PassOn({ data, repairs, again = false }: { data: Data; repairs: 
     const sent = data.repairs.filter((r) => copiedJobs.includes(r.id) && r.status === 'new');
     sent.forEach((r) => updateRepair(r.id, { status: 'scheduled' }));
     setState('idle');
-    toast(many ? t('{n} jobs marked as passed on', { n: sent.length }) : t('Marked as passed on'), () => sent.forEach((r) => updateRepair(r.id, { status: 'new' })));
+    toast(many ? t('{n} jobs marked as sent', { n: sent.length }) : t('Marked as sent'), () => sent.forEach((r) => updateRepair(r.id, { status: 'new' })));
   };
   const copy = async () => {
     setWrong('');
@@ -63,12 +63,12 @@ export function PassOn({ data, repairs, again = false }: { data: Data; repairs: 
     }
   };
   if (state === 'idle') {
-    return <div className="pass"><button type="button" className={again ? undefined : 'primary'} onClick={() => void copy()}><Copy /> {again ? t('Copy the message again') : many ? t('Copy one message with {n} jobs', { n: repairs.length }) : t('Copy the message')}</button>{wrong && <p role="alert" className="bad">{wrong}</p>}</div>;
+    return <div className="pass"><button type="button" className={again ? undefined : 'primary'} onClick={() => void copy()}><Copy /> {again ? t('Copy the message again') : many ? to ? t('Copy one message for {name} with these {n}', { name: to.name, n: repairs.length }) : t('Copy one message with {n} jobs', { n: repairs.length }) : to ? t('Copy the message for {name}', { name: to.name }) : t('Copy the message')}</button>{wrong && <p role="alert" className="bad">{wrong}</p>}</div>;
   }
   return (
     <div className="pass open">
       <p role="status"><b>{state === 'copied' ? (to ? t('Copied. Paste it in a text to {name}.', { name: to.name }) : t('Copied. Paste it in a text.')) : to ? t('Copy this and paste it in a text to {name}.', { name: to.name }) : t('Copy this and paste it in a text.')}</b></p>
-      <textarea readOnly rows={many ? 9 : 6} value={text} aria-label={t('Message to pass on')} onFocus={(e) => e.target.select()} />
+      <textarea readOnly rows={many ? 9 : 6} value={text} aria-label={t('Message to send')} onFocus={(e) => e.target.select()} />
       <div className="acts">
         {again ? <button type="button" onClick={() => setState('idle')}>{t('Close')}</button> : (
           <>
@@ -80,7 +80,7 @@ export function PassOn({ data, repairs, again = false }: { data: Data; repairs: 
         {!many && LIVE && again && <button type="button" className="quiet" onClick={() => void removeJobLinks(copiedJobs[0]).then(() => { setState('idle'); toast(t('All links to this job are off')); }, (e: Error) => setWrong(e.message))}>{t('Turn off the links')}</button>}
       </div>
       {wrong && <p role="alert" className="bad">{wrong}</p>}
-      {many && <small>{t('Marks these {jobs} as passed on.', { jobs: plural(copiedJobs.length, 'job') })}</small>}
+      {many && <small>{t('Marks these {jobs} as sent.', { jobs: plural(copiedJobs.length, 'job') })}</small>}
     </div>
   );
 }

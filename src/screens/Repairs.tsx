@@ -1,15 +1,20 @@
-import { useState } from 'react';
-import { CalendarDays, Check, CircleCheck, List, UsersRound } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CalendarDays, Check, CircleCheck, List, Phone, UsersRound } from 'lucide-react';
 import { addNote, addPhotos, deleteRepair, finishWork, reopenRepair, sendBack, updateRepair } from '@/data/store';
 import type { Data, Repair } from '@/data/types';
 import { daysBetween, money, plural, relative, showDay, today } from '@/lib/dates';
 import { noteShown, titleShown } from '@/lib/problems';
-import { byName, costOf, isStuck, missingFrom, unitName, workersOf, callLink } from '@/lib/logic';
+import { codeName, costOf, isStuck, missingFrom, unitName, workersOf, callLink } from '@/lib/logic';
 import { CorrectRepair, EarlierVisits, TenantThen } from '@/ui/RepairExtras';
 import { REPAIR_TYPES, typeOf, type RepairType } from '@/lib/repairTypes';
 import { KindIcon } from '@/ui/kind';
-import { go } from '@/lib/route';
-import { Back, DeleteButton, Dialog, Field, Form, Status } from '@/ui/bits';
+import { go, linkTo, rememberHere } from '@/lib/route';
+import { closedRepairs, NOTHING, readPick, routeOf, viewOf, type Pick, type RepairsView } from '@/lib/closed';
+import { ClosedRepairs } from './ClosedRepairs';
+import { BuildingPicker } from '@/ui/BuildingPicker';
+import { CameFrom } from '@/ui/CameFrom';
+import { BuildingName } from '@/ui/BuildingName';
+import { DeleteButton, Dialog, Field, Form, Status } from '@/ui/bits';
 import { PhotoInput, Photos } from '@/ui/Photos';
 import { VisitCalendar, WorkerBoard } from '@/ui/RepairViews';
 import { FinishForm, WorkForm } from '@/ui/forms';
@@ -26,29 +31,56 @@ const unfixed = (r: Repair) => r.status === 'review' && r.managerSays === 'no';
 /** The visit day went by, the worker is held up, nothing has moved for too long, or the manager says it is not fixed. */
 const needsCall = (r: Repair) => unfixed(r) || r.status === 'scheduled' && (Boolean(r.stuck) || (r.scheduledOn !== null && r.scheduledOn < today()) || isStuck(r));
 
-export function Repairs({ data, view }: { data: Data; view: string }) {
-  const [building, setBuilding] = useState('');
+/** Why a job is held up, and who to call about it. */
+function CallAbout({ data, repair: r }: { data: Data; repair: Repair }) {
+  const manager = data.managers.find((m) => m.buildingIds.includes(r.buildingId));
+  const to = data.dispatchers?.[0];
+  const worker = r.worker && { name: r.worker, phone: r.workerPhone || data.workers?.find((w) => w.name === r.worker)?.phone };
+  const [why, who] = unfixed(r) ? [t('The manager says it is not fixed'), manager]
+    : r.stuck ? [r.stuck, worker || to]
+      : r.scheduledOn && r.scheduledOn < today() ? [t('The visit was {when} and nobody reported back', { when: relative(r.scheduledOn) }), worker || to]
+        : r.worker ? [t('No news since {when}', { when: relative(r.toldOn ?? r.reportedOn) }), worker]
+          : [t('Reported {when}, and still no worker', { when: relative(r.reportedOn) }), to];
+  return <span className="call-about"><span className="why">{why}</span>{who && (who.phone ? <a href={callLink(who.phone)}><Phone aria-hidden /> {t('Call {name}', { name: who.name })}, {who.phone}</a> : <span>{t('Call {name}', { name: who.name })}</span>)}</span>;
+}
+
+export function Repairs({ data, route }: { data: Data; route: string }) {
+  const at = viewOf(route);
+  const [pick, setPick] = useState(() => readPick(route));
   /** New requests that wait. Everything else goes into the message. */
   const [held, setHeld] = useState<string[]>([]);
   /** The job whose report the office is writing down, usually with the worker on the phone. */
   const [logging, setLogging] = useState('');
+  useEffect(() => {
+    // Every real move reads the address, also one to this same page.
+    const moved = () => { try { setPick(readPick(decodeURIComponent(location.hash.slice(1)))); } catch { setPick(NOTHING); } };
+    addEventListener('hashchange', moved);
+    return () => removeEventListener('hashchange', moved);
+  }, []);
+  const change = (part: Partial<Pick>) => {
+    const next = { ...pick, ...part };
+    setPick(next);
+    rememberHere(routeOf(at, next));
+  };
   const logged = data.repairs.find((r) => r.id === logging);
+  const { building } = pick;
   const open = data.repairs.filter((r) => r.status !== 'done' && (!building || r.buildingId === building));
-  const at = view === 'workers' || view === 'calendar' || view === 'closed' ? view : 'list';
-  const tab = (id: string) => ({ href: id === 'list' ? '#repairs' : `#repairs-${id}`, 'aria-current': at === id ? ('page' as const) : undefined });
+  const tab = (id: RepairsView) => ({ href: linkTo(routeOf(id, id === at ? pick : { ...NOTHING, building })), 'aria-current': at === id ? ('page' as const) : undefined });
   const oldest = (a: Repair, b: Repair) => a.reportedOn.localeCompare(b.reportedOn);
-  const urgentFirst = (a: Repair, b: Repair) => Number(b.urgent) - Number(a.urgent);
-  const fresh = open.filter((r) => r.status === 'new').sort((a, b) => urgentFirst(a, b) || oldest(a, b));
-  const groups: [string, Repair[]][] = [
-    [t('New, pass these on'), fresh],
-    [t('Call about these'), open.filter(needsCall).sort((a, b) => urgentFirst(a, b) || oldest(a, b))],
-    [t('Passed on#many'), open.filter((r) => r.status === 'scheduled' && !needsCall(r)).sort((a, b) => urgentFirst(a, b) || oldest(a, b))],
-    [t('Finished, to check this week'), open.filter((r) => r.status === 'review' && !unfixed(r)).sort(oldest)],
+  const urgentFirst = (a: Repair, b: Repair) => Number(b.urgent) - Number(a.urgent) || oldest(a, b);
+  const fresh = open.filter((r) => r.status === 'new').sort(urgentFirst);
+  const to = data.dispatchers?.[0];
+  const groups: { id: string; name: string; about: string; list: Repair[] }[] = [
+    { id: 'fresh', name: t('New requests'), about: to ? t('Nobody has these yet. Send them to {name}, who picks the worker.', { name: to.name }) : t('Nobody has these yet. Send them to a worker.'), list: fresh },
+    { id: 'held-up', name: t('Held up'), about: t('Something went wrong with these. Each one says who to call.'), list: open.filter(needsCall).sort(urgentFirst) },
+    { id: 'under-way', name: t('Being worked on'), about: t('Nothing to do here. When a worker calls to say it is done, press “It is finished”.'), list: open.filter((r) => r.status === 'scheduled' && !needsCall(r)).sort(urgentFirst) },
+    { id: 'finished', name: t('Finished#many'), about: t('These wait for the weekly check, where the manager confirms and they get closed.'), list: open.filter((r) => r.status === 'review' && !unfixed(r)).sort(oldest) },
   ];
+  const titles: Record<RepairsView, string> = { list: t('Open repairs'), workers: t('Who has what'), calendar: t('Visits'), closed: t('Closed repairs') };
   return (
-    <main className={at === 'list' || at === 'closed' ? 'column' : undefined}>
+    <main className={at === 'list' ? 'column' : 'repairs-wide'}>
       <div className="title">
-        <h1>{at === 'closed' ? t('Closed repairs') : t('Open repairs')}</h1>
+        <h1>{titles[at]}</h1>
         {at === 'workers' && <a className="button" href="#workers">{t('Add or edit workers')}</a>}
       </div>
       <div className="views">
@@ -58,35 +90,33 @@ export function Repairs({ data, view }: { data: Data; view: string }) {
           <a {...tab('calendar')}><CalendarDays /> {t('Calendar')}</a>
           <a {...tab('closed')}><CircleCheck /> {t('All closed')}</a>
         </nav>
-        <select aria-label={t('Building')} value={building} onChange={(e) => setBuilding(e.target.value)}>
-          <option value="">{t('All buildings')}</option>
-          {[...data.buildings].sort(byName).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-        </select>
+        <BuildingPicker data={data} value={building} closed={at === 'closed' ? closedRepairs(data, { ...pick, building: '' }) : undefined} onPick={(id) => change({ building: id })} />
       </div>
-      {at === 'closed' && <Closed data={data} building={building} />}
+      {at === 'closed' && <ClosedRepairs data={data} pick={pick} onPick={change} />}
       {at === 'workers' && <WorkerBoard data={data} repairs={open} />}
-      {at === 'calendar' && <VisitCalendar data={data} repairs={open} />}
+      {at === 'calendar' && <VisitCalendar data={data} repairs={open} finished={data.repairs.filter((r) => r.status === 'done' && (!building || r.buildingId === building))} />}
       {at === 'list' && !open.length && <p className="empty">{t('No open repairs here.')}</p>}
-      {at === 'list' && groups.filter(([, list]) => list.length).map(([name, list]) => (
-        <section className="year" key={name}>
+      {at === 'list' && groups.filter((g) => g.list.length).map(({ id, name, about, list }) => (
+        <section className="year repair-group" key={id}>
           <h3>{name}<small>{list.length}</small></h3>
-          {list === fresh && <PassOn data={data} repairs={fresh.filter((r) => !held.includes(r.id))} />}
-          {list.every((r) => r.status === 'review' && !unfixed(r)) && <p className="facts"><a href="#check">{t('Open the weekly check')}</a></p>}
+          <p className="facts">{about}{id === 'finished' && <> <a href="#check">{t('Open the weekly check')}</a></>}</p>
+          {id === 'fresh' && <PassOn data={data} repairs={fresh.filter((r) => !held.includes(r.id))} />}
           <ul className="rows">
             {list.map((r) => (
-              <li key={r.id} className={r.status === 'scheduled' ? 'loggable' : list === fresh && fresh.length > 1 ? 'pickable' : undefined}>
-                {list === fresh && fresh.length > 1 && <input type="checkbox" aria-label={t('Pass on {title}', { title: titleShown(r.title) })} checked={!held.includes(r.id)} onChange={(e) => setHeld(e.target.checked ? held.filter((x) => x !== r.id) : [...held, r.id])} />}
-                <a href={`#repair-${r.id}`}>
-                  <KindIcon title={r.title} type={r.type} hot={r.urgent} />
-                  <span className="grow">
-                    <b>{titleShown(r.title)}</b>
-                    <small>{data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}. {r.worker ? `${r.worker}. ` : r.status === 'scheduled' ? `${t('No worker yet')}. ` : ''}{r.status === 'review' ? reportLine(r) : t('Sent {when}#repair', { when: relative(r.reportedOn) })}</small>
-                    {r.status === 'scheduled' && r.stuck && <small className="why">{r.stuck}</small>}
-                    {unfixed(r) && <small className="why">{t('The manager says it is not fixed')}</small>}
-                    {r.status === 'review' && missingFrom(r).length > 0 && <small className="why">{t('Missing: {things}', { things: missingFrom(r).join(', ') })}</small>}
-                  </span>
-                  <Status repair={r} />
-                </a>
+              <li key={r.id} className={`${r.status === 'scheduled' ? 'loggable' : id === 'fresh' && fresh.length > 1 ? 'pickable' : ''}`}>
+                {id === 'fresh' && fresh.length > 1 && <input type="checkbox" aria-label={t('Send {title}', { title: titleShown(r.title) })} checked={!held.includes(r.id)} onChange={(e) => setHeld(e.target.checked ? held.filter((x) => x !== r.id) : [...held, r.id])} />}
+                <div className="job-line">
+                  <a href={`#repair-${r.id}`}>
+                    <KindIcon title={r.title} type={r.type} />
+                    <span className="grow">
+                      <b>{titleShown(r.title)}</b>
+                      <small><Where data={data} repair={r} />. {r.worker ? `${r.worker}. ` : r.status === 'scheduled' ? `${to ? t('{name} is picking a worker', { name: to.name }) : t('No worker yet')}. ` : ''}{r.status === 'review' ? reportLine(r) : t('Reported {when}#repair', { when: relative(r.reportedOn) })}</small>
+                      {r.status === 'review' && missingFrom(r).length > 0 && <small className="why">{t('Missing: {things}', { things: missingFrom(r).join(', ') })}</small>}
+                    </span>
+                    <Status repair={r} />
+                  </a>
+                  {id === 'held-up' && <CallAbout data={data} repair={r} />}
+                </div>
                 {r.status === 'scheduled' && <button aria-label={t('{name} is finished', { name: titleShown(r.title) })} onClick={() => setLogging(r.id)}>{t('It is finished#repair')}</button>}
               </li>
             ))}
@@ -98,11 +128,17 @@ export function Repairs({ data, view }: { data: Data; view: string }) {
   );
 }
 
+/** The building's code and name, and the apartment. */
+function Where({ data, repair: r }: { data: Data; repair: Repair }) {
+  const b = data.buildings.find((x) => x.id === r.buildingId);
+  return <><BuildingName building={b} />, {unitName(data, r.unitId)}</>;
+}
+
 const reportLine = (r: Repair) => [r.finishedOn ? t('Finished {when}', { when: relative(r.finishedOn) }) : t('Finished'), r.cost !== null && t('{cost} in material', { cost: money(r.cost) }), r.hours != null && plural(r.hours, 'hour')].filter(Boolean).join(', ');
 
 /** The office writes down what the worker said, and sees which building or apartment it is filed under. */
 function LogWork({ data, repair: r, onClose }: { data: Data; repair: Repair; onClose: () => void }) {
-  const place = `${data.buildings.find((b) => b.id === r.buildingId)?.name}, ${unitName(data, r.unitId)}`;
+  const place = `${codeName(data.buildings.find((b) => b.id === r.buildingId))}, ${unitName(data, r.unitId)}`;
   return (
     <Dialog title={r.status === 'review' ? t('Edit the report') : t('Finished: {title}#repair', { title: titleShown(r.title) })} onClose={onClose}>
       <p className="facts">{place}. {t('Fill this in when the worker calls or texts you instead of using the link.')}</p>
@@ -118,7 +154,7 @@ function LogWork({ data, repair: r, onClose }: { data: Data; repair: Repair; onC
 /** Not fixed, says the manager. That can't wait for the weekly check. */
 function PassAgain({ repair: r }: { repair: Repair }) {
   const [reason, setReason] = useKept<string | null>(`statewide-again-${r.id}`, null);
-  if (reason === null) return <div className="acts"><button className="primary" onClick={() => setReason('')}>{t('Pass it on again')}</button></div>;
+  if (reason === null) return <div className="acts"><button className="primary" onClick={() => setReason('')}>{t('Send it out again')}</button></div>;
   return (
     <Form submit={t('Put it with the new requests')} aside={<button type="button" className="quiet" onClick={() => setReason(null)}>{t('Cancel')}</button>}
       onSubmit={() => { setReason(null); sendBack(r.id, reason.trim()); toast(t('It is back with the new requests.')); }}>
@@ -127,43 +163,7 @@ function PassAgain({ repair: r }: { repair: Repair }) {
   );
 }
 
-const PAGE = 50;
-
-/** Everything that is finished, to look up what was done, when and by whom. */
-function Closed({ data, building }: { data: Data; building: string }) {
-  const [text, setText] = useState('');
-  const [shown, setShown] = useState(PAGE);
-  const words = text.toLowerCase().split(/\s+/).map((w) => w.replace(/^#(?=\d)/, '')).filter(Boolean);
-  const place = (r: Repair) => `${data.buildings.find((b) => b.id === r.buildingId)?.name}, ${unitName(data, r.unitId)}`;
-  const list = data.repairs
-    .filter((r) => r.status === 'done' && (!building || r.buildingId === building))
-    .filter((r) => {
-      const all = [r.number, r.title, titleShown(r.title), r.details, r.workDone, r.worker, place(r), showDay(r.doneOn!)].join(' ').toLowerCase();
-      // "7" is worker 7 or apartment 7, not every address with a 7 in it.
-      return words.every((w) => (/^\d+$/.test(w) ? new RegExp(`(^|\\D)${w}(\\D|$)`).test(all) : all.includes(w)));
-    })
-    .sort((a, b) => b.doneOn!.localeCompare(a.doneOn!) || b.number - a.number);
-  return (
-    <>
-      <input type="search" aria-label={t('Search closed repairs')} placeholder={t('Worker, problem, apartment or work order number')} value={text} onChange={(e) => { setText(e.target.value); setShown(PAGE); }} />
-      {!list.length && <p className="empty">{words.length ? t('Nothing matches.') : t('No closed repairs here yet.')}</p>}
-      <ul className="rows">
-        {list.slice(0, shown).map((r) => (
-          <li key={r.id}>
-            <a href={`#repair-${r.id}`}>
-              <KindIcon title={r.title} type={r.type} />
-              <span className="grow"><b>{titleShown(r.title)}</b><small>{place(r)}. {r.worker && `${r.worker}. `}{showDay(r.doneOn!)}. {t('Work order {n}', { n: r.number })}</small></span>
-              {r.cost !== null && <span className="num">{money(r.cost)}</span>}
-            </a>
-          </li>
-        ))}
-      </ul>
-      {list.length > shown && <button className="quiet" onClick={() => setShown(shown + PAGE)}>{t('Show more of {n}', { n: list.length })}</button>}
-    </>
-  );
-}
-
-const steps: [Repair['status'], string][] = [['new', say('Sent in')], ['scheduled', say('Passed on')], ['review', say('Finished')], ['done', say('Closed')]];
+const steps: [Repair['status'], string][] = [['new', say('Reported')], ['scheduled', say('Sent out')], ['review', say('Finished')], ['done', say('Closed')]];
 
 export function Steps({ repair }: { repair: Repair }) {
   const at = steps.findIndex(([s]) => s === repair.status);
@@ -183,7 +183,6 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
   const [note, setNote] = useKept(`statewide-office-note-${r.id}`, '');
   const building = data.buildings.find((b) => b.id === r.buildingId)!;
   const unit = data.units.find((u) => u.id === r.unitId);
-  const where = unitName(data, r.unitId);
   const before = data.repairs.filter((x) => x.id !== r.id && x.unitId === r.unitId && x.buildingId === r.buildingId && x.status === 'done').sort((a, b) => b.doneOn!.localeCompare(a.doneOn!));
   const to = data.dispatchers?.[0];
   const manager = data.managers.find((m) => m.buildingIds.includes(building.id));
@@ -194,12 +193,12 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
 
   return (
     <main className="column">
-      {r.status === 'new' || r.status === 'scheduled' ? <Back href="repairs">{t('Open repairs')}</Back> : <Back href={home}>{unit ? t('{building}, apt {label}', { building: building.name, label: unit.label }) : building.name}</Back>}
+      <CameFrom data={data} {...(r.status === 'done' ? { href: home, label: unit ? t('{building}, apt {label}', { building: building.name, label: unit.label }) : building.name } : { href: 'repairs', label: t('Open repairs') })} />
       <div className="title lead">
         <KindIcon title={r.title} type={r.type} hot={r.urgent && r.status !== 'done'} />
         <div className="grow">
           <h1>{titleShown(r.title)}</h1>
-          <p className="facts">{rich('{place}. Sent by {name} {when}. Work order {n}.', { place: <a href={`#${home}`}>{building.name}, {where}</a>, name: t(r.reportedBy), when: relative(r.reportedOn), n: r.number })}</p>
+          <p className="facts">{rich('{place}. Sent by {name} {when}. Work order {n}.', { place: <a href={`#${home}`}><Where data={data} repair={r} /></a>, name: t(r.reportedBy), when: relative(r.reportedOn), n: r.number })}</p>
         </div>
       </div>
       <Steps repair={r} />
@@ -215,7 +214,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
             </>
           ) : r.status === 'new' ? (
             <>
-              <h2>{r.sentBack ? t('Still open: pass it on again') : t('Next: pass it on')}</h2>
+              <h2>{r.sentBack ? t('Still open: send it out again') : t('Next: send it out')}</h2>
               <p>{r.sentBack || (to ? t('It goes to {name}, who picks the worker.', { name: to.name }) : t('Copies a ready message with a link where the worker reports back.'))}</p>
               <div className="acts">
                 <PassOn data={data} repairs={[r]} />
@@ -225,14 +224,15 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
             </>
           ) : r.status === 'scheduled' && (
             <>
-              <h2>{r.scheduledOn ? t(missed ? '{name} was due {day}' : '{name} is going {day}', { name: r.worker || t('Someone'), day: showDay(r.scheduledOn, false) }) : r.worker ? t('Passed on to {name}', { name: r.worker }) : t('Passed on#many')}</h2>
+              <h2>{r.scheduledOn ? t(missed ? '{name} was due {day}' : '{name} is going {day}', { name: r.worker || t('Someone'), day: showDay(r.scheduledOn, false) }) : r.worker ? t('{name} has this job', { name: r.worker }) : t('Waiting for a worker')}</h2>
               {r.stuck && <p className="note back-note"><b>{t('{name} can’t finish yet', { name: r.worker || t('The worker') })}</b><br />{r.stuck}</p>}
               <p>{missed ? t('The visit date has passed. Was it fixed?') : r.worker ? `${r.toldOn ? t('Sent to {who} {when}#repair', { who: r.worker, when: relative(r.toldOn) }) : t('Not sent to {who} yet#repair', { who: r.worker })}. ${t('You will see it here when it is finished.')}` : to ? t('{name} is picking a worker.', { name: to.name }) : t('You will see it here when the worker reports it finished.')}</p>
+              {r.worker && !r.toldOn && <SendJob key={`${r.worker}${r.workerPhone}`} data={data} repair={r} />}
               <div className="acts">
-                <button className="primary" onClick={() => setOpen('work')}><Check /> {t('It is finished#repair')}</button>
+                <button className={r.worker && !r.toldOn ? undefined : 'primary'} onClick={() => setOpen('work')}><Check /> {t('It is finished#repair')}</button>
                 {!to && <PassOn data={data} repairs={[r]} again />}
                 <button className="quiet" onClick={() => setOpen('assign')}>{t('Set who and when')}</button>
-                {!r.worker && <button className="quiet" onClick={() => updateRepair(r.id, { status: 'new' })}>{t('Not passed on after all')}</button>}
+                {!r.worker && <button className="quiet" onClick={() => updateRepair(r.id, { status: 'new' })}>{t('Not sent out after all')}</button>}
               </div>
             </>
           )}

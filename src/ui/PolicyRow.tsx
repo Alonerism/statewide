@@ -80,7 +80,7 @@ export function PolicyDetails({ data, policy: p, onTask }: { data: Data; policy:
         <section>
           <h3>{t('Who to call')}</h3>
           <p><b>{name || t('Not filled in')}</b>{reach && !phone && <><br />{reach}</>}</p>
-          {phone && <a className="button" href={callLink(phone)}><Phone aria-hidden /> {phone}</a>}
+          {phone && <a className="button" href={callLink(phone)}><Phone aria-hidden /> {reach.length < 32 ? reach : phone}</a>}
         </section>
         <section>
           <h3>{t('Policy')}</h3>
