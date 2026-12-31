@@ -78,7 +78,7 @@ function PasswordLink({ person, onClose }: { person: User; onClose: () => void }
   );
 }
 
-/** For managers: no email and no password, only a link to keep. */
+/** For managers and whoever sends the workers: no email and no password, only a link for their phone. */
 function EntryLink({ person, onClose }: { person: User; onClose: () => void }) {
   const [url, setUrl] = useState('');
   const [wrong, setWrong] = useState('');
@@ -88,13 +88,13 @@ function EntryLink({ person, onClose }: { person: User; onClose: () => void }) {
     <Dialog title={`Personal link for ${person.name}`} onClose={onClose}>
       {url ? (
         <>
-          <p>Text this to {person.name}. It opens their page every time, without a password. Whoever has it can send requests for their buildings.</p>
+          <p>Text this to {person.name}. It works on the first phone that opens it, and nowhere else. Send it within 7 days.</p>
           <input readOnly aria-label="Link" value={url} onFocus={(e) => e.target.select()} />
           <button className="primary" onClick={() => void navigator.clipboard.writeText(url).then(() => toast('Link copied'), () => setWrong('Select the link above and copy it.'))}><Copy /> Copy the link</button>
         </>
       ) : (
         <>
-          <p>{off ? `${person.name}’s links are off, and their devices are signed out.` : `${person.name} opens the link and can send requests right away. Links you sent before keep working.`}</p>
+          <p>{off ? `${person.name}’s links are off, and their devices are signed out.` : `${person.name} opens the link once on their phone and stays signed in there, without a password. For a new phone, make a new link: it takes the place of the old phone.`}</p>
           <button className="primary" onClick={() => { setWrong(''); void createEntryLink(person.id).then(setUrl, fail); }}>Make {off ? 'a new' : 'the'} link</button>
           {!off && <button className="quiet" onClick={() => { setWrong(''); void removeEntryLinks(person.id).then(() => setOff(true), fail); }}>Lost phone? Turn off their links</button>}
         </>
@@ -142,8 +142,10 @@ export function People({ data }: { data: Data }) {
 }
 
 export function SignOut() {
-  const { saving } = useSession();
+  const { saving, viewedBy } = useSession();
   const [wrong, setWrong] = useState('');
+  // It would sign out the owner, not the person on screen.
+  if (viewedBy) return null;
   return (
     <>
       <button className="quiet" disabled={saving} onClick={() => void signOut().catch((e: Error) => setWrong(e.message))}><LogOut /> {saving ? 'Saving…' : 'Sign out'}</button>

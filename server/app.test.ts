@@ -93,9 +93,9 @@ describe.skipIf(!base)('server', () => {
     expect(sorted(data.units)).toEqual(sorted(sample.units));
     expect(sorted(data.policies)).toEqual(sorted(sample.policies).map((p) => ({ ...p, files: [] })));
     expect(sorted(data.reminders)).toEqual(sorted(sample.reminders));
-    expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', hours: null, finishedOn: null, managerSays: '', ...r, photos: [] })));
+    expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', hours: null, finishedOn: null, managerSays: '', workerPhone: '', toldOn: null, ...r, photos: [] })));
     expect(me.role).toBe('office');
-    expect(users).toHaveLength(3);
+    expect(users).toHaveLength(3 + (sample.dispatchers ?? []).length);
     expect(JSON.stringify(users)).not.toContain('scrypt');
   });
 
@@ -379,41 +379,182 @@ describe.skipIf(!base)('server', () => {
   describe('a personal link for a manager', () => {
     const person = { name: 'Lee Link', email: '', phone: '555-0100', role: 'manager', buildingIds: ['b1'], active: true };
     const entry = async (id: string) => ((await (await office.ask('POST', `/users/${id}/entry`)).json()) as { url: string }).url.split('-').pop()!;
-    const open = async (token: string) => {
-      const p = new Person();
-      return { p, status: await p.status('POST', '/session/link', { token }) };
+    const open = async (token: string, p = new Person()) => ({ p, status: await p.status('POST', '/session/link', { token, open: true }) });
+    const look = async (token: string, p = new Person()) => {
+      const res = await p.ask('POST', '/session/link', { token, open: false });
+      return res.ok ? ((await res.json()) as { state: string; name?: string }) : res.status;
     };
-    it('opens only that manager\u2019s buildings, as often as needed, without an email or password', async () => {
+
+    it('opens only that manager\u2019s buildings, on the first phone only, without an email or password', async () => {
       expect(await office.status('PUT', '/users/u20', person)).toBe(200);
       expect(await office.status('PUT', '/users/u21', { ...person, name: 'No Email Either' })).toBe(200);
       expect(await office.status('PUT', '/users/u22', { ...person, role: 'office' })).toBe(400);
       expect(await office.status('POST', '/users/u20/link')).toBe(400);
       const token = await entry('u20');
+      // A messaging app that shows a preview only looks.
+      for (let i = 0; i < 2; i++) expect(await look(token)).toEqual({ state: 'ready', name: 'Lee Link' });
       const { p, status } = await open(token);
       expect(status).toBe(200);
       const seen = await p.data();
       expect(seen.me).toMatchObject({ name: 'Lee Link', phone: '555-0100', role: 'manager' });
       expect(seen.data.buildings.map((b) => b.id)).toEqual(['b1']);
-      await entry('u20');
-      expect((await open(token)).status).toBe(200);
+      expect((await open(token)).status).toBe(401);
+      expect(await look(token)).toBe(401);
+      // The same phone can use its old link for as long as it likes.
+      expect(await look(token, p)).toEqual({ state: 'in' });
       expect(await new Person().status('POST', '/session', { email: '', password: 'anything at all' })).toBe(401);
     });
-    it('stops at once when turned off, also on devices already in', async () => {
+    it('stays with one of two phones that open it at the same moment', async () => {
+      const token = await entry('u21');
+      expect((await Promise.all([open(token), open(token), open(token)])).map((x) => x.status).sort()).toEqual([200, 401, 401]);
+    });
+    it('moves to a new phone once the new link is opened, and not before', async () => {
+      const { p: old } = await open(await entry('u20'));
+      const unused = await entry('u20');
       const token = await entry('u20');
+      expect(await old.status('GET', '/data')).toBe(200);
+      expect((await open(unused)).status).toBe(401);
       const { p } = await open(token);
+      expect(await p.status('GET', '/data')).toBe(200);
+      expect(await old.status('GET', '/data')).toBe(401);
+    });
+    it('is used up when their own phone opens a new one, so it can not be passed on', async () => {
+      const { p } = await open(await entry('u20'));
+      const token = await entry('u20');
+      expect(await look(token, p)).toEqual({ state: 'in' });
+      expect((await open(token)).status).toBe(401);
+      expect(await p.status('GET', '/data')).toBe(200);
+    });
+    it('ends when nobody opens it for a week', async () => {
+      const token = await entry('u20');
+      await db.query("update links set expires_at = now() - interval '1 minute' where user_id = 'u20' and used_at is null");
+      expect((await open(token)).status).toBe(401);
+    });
+    it('gives the phone a second way in for its home screen, which leaves with the phone', async () => {
+      const home = async (p: Person) => ((await (await p.ask('POST', '/session/home-link')).json()) as { url: string }).url.split('-').pop()!;
+      const { p } = await open(await entry('u20'));
+      const token = await home(p);
+      expect(await look(token, p)).toEqual({ state: 'in' });
+      const { p: icon, status } = await open(token);
+      expect(status).toBe(200);
+      expect([await p.status('GET', '/data'), await icon.status('GET', '/data')]).toEqual([200, 200]);
+      expect(await look(token, icon)).toEqual({ state: 'in' });
+      expect((await open(token)).status).toBe(401);
+      const { p: second } = await open(await home(p));
+      expect([await icon.status('GET', '/data'), await second.status('GET', '/data')]).toEqual([401, 200]);
+      const left = await home(p);
+      const { p: newPhone } = await open(await entry('u20'));
+      expect([await p.status('GET', '/data'), await second.status('GET', '/data'), await newPhone.status('GET', '/data')]).toEqual([401, 401, 200]);
+      expect((await open(left)).status).toBe(401);
+      expect(await office.status('POST', '/session/home-link')).toBe(403);
+    });
+    it('keeps the phone signed in for a year from the last visit', async () => {
+      const { p } = await open(await entry('u20'));
+      await db.query("update sessions set expires_at = now() + interval '40 days' where user_id = 'u20'");
+      expect((await p.ask('GET', '/data')).headers.get('set-cookie')).toContain('Max-Age=31536000');
+      expect((await p.ask('GET', '/data')).headers.get('set-cookie')).toBeNull();
+    });
+    it('stops at once when turned off, also on devices already in', async () => {
+      const { p } = await open(await entry('u20'));
+      const token = await entry('u20');
       expect(await office.status('DELETE', '/users/u20/entry')).toBe(200);
       expect(await p.status('GET', '/data')).toBe(401);
       expect((await open(token)).status).toBe(401);
     });
     it('never opens the office', async () => {
       expect(await office.status('POST', '/users/o1/entry')).toBe(404);
-      expect(await office.status('POST', '/session/link', { token: await entry('u20') })).toBe(409);
+      expect(await office.status('POST', '/session/link', { token: await entry('u20'), open: true })).toBe(409);
       expect((await office.data()).me.role).toBe('office');
+      const { p } = await open(await entry('u20'));
       const token = await entry('u20');
-      const { p } = await open(token);
       expect(await office.status('PUT', '/users/u20', { ...person, email: 'lee@example.com', role: 'office' })).toBe(200);
       expect(await p.status('GET', '/data')).toBe(401);
       expect((await open(token)).status).toBe(401);
+    });
+  });
+
+  describe('the person who picks the workers', () => {
+    let sam: Person;
+    it('sees only passed-on jobs, with the tenant to call and nothing else from the office', async () => {
+      expect(await office.status('PUT', '/users/d1', { name: 'Sam Sender', email: '', phone: '', role: 'dispatcher', buildingIds: [], active: true })).toBe(200);
+      const { url } = (await (await office.ask('POST', '/users/d1/entry')).json()) as { url: string };
+      sam = new Person();
+      expect(await sam.status('POST', '/session/link', { token: url.split('-').pop(), open: true })).toBe(200);
+      await office.ask('POST', '/repairs', request('w1'));
+      expect(await sam.repair('w1')).toBeUndefined();
+      expect(await sam.status('PATCH', '/repairs/w1', { worker: 'Pete' })).toBe(404);
+      await office.ask('PATCH', '/repairs/w1', { status: 'scheduled' });
+      const { data, users } = await sam.data();
+      expect(data.repairs.length).toBeGreaterThan(0);
+      expect(data.repairs.every((r) => ['scheduled', 'review'].includes(r.status))).toBe(true);
+      const places = new Set(data.repairs.map((r) => r.unitId));
+      expect(data.units.every((u) => places.has(u.id) && u.rent === null && !u.notes && u.leaseEndsOn === null)).toBe(true);
+      expect(data.units.find((u) => u.id === 'b2-402')?.phone).toBeTruthy();
+      expect(data.buildings.every((b) => !b.notes)).toBe(true);
+      expect([users, data.managers, data.policies, data.reminders, data.dispatchers]).toEqual([[], [], [], [], []]);
+      expect((await office.data()).data.dispatchers).toContainEqual({ id: 'd1', name: 'Sam Sender', phone: '' });
+    });
+    it('gives the job to someone on the list, or to someone else', async () => {
+      expect(await sam.status('PUT', '/workers/k1', { name: 'Pete', phone: '555-0111', email: '' })).toBe(200);
+      expect((await office.data()).data.workers).toContainEqual({ id: 'k1', name: 'Pete', phone: '555-0111', email: '' });
+      expect(await sam.status('PATCH', '/repairs/w1', { worker: 'Pete', workerPhone: '555-0111', scheduledOn: '2027-01-02', toldOn: '2026-12-31' })).toBe(200);
+      expect(await office.repair('w1')).toMatchObject({ status: 'scheduled', worker: 'Pete', workerPhone: '555-0111', scheduledOn: '2027-01-02', toldOn: '2026-12-31' });
+      expect(await ramon.repair('w1')).toMatchObject({ worker: 'Pete', workerPhone: '', toldOn: null });
+      expect(await sam.status('PATCH', '/repairs/w1', { worker: 'Someone Once' })).toBe(200);
+      expect(await office.repair('w1')).toMatchObject({ worker: 'Someone Once', workerPhone: '', toldOn: null });
+      expect(await sam.status('DELETE', '/workers/k1')).toBe(200);
+      expect((await sam.data()).data.workers!.some((w) => w.id === 'k1')).toBe(false);
+      expect((await sam.ask('POST', '/repairs/w1/link')).status).toBe(200);
+      expect(await sam.status('PUT', '/repairs/w1/photos/w1p?on=2026-12-31', JPEG)).toBe(200);
+      expect(await sam.status('GET', '/photos/w1p')).toBe(200);
+    });
+    it('reports for a worker who only calls, but can not close or change the request', async () => {
+      const report = { status: 'review', worker: 'Someone Once', workDone: 'New glass', cost: 20, hours: 1, finishedOn: '2026-12-31' };
+      for (const no of [{ status: 'done', doneOn: '2026-12-31' }, { status: 'new' }, { title: 'x' }, { ...report, type: 'door' }]) expect(await sam.status('PATCH', '/repairs/w1', no)).toBe(403);
+      expect(await sam.status('PATCH', '/repairs/w1', { cost: -1 })).toBe(400);
+      expect(await sam.status('PATCH', '/repairs/w1', report)).toBe(200);
+      expect(await office.repair('w1')).toMatchObject(report);
+      const tries: [string, string, unknown?][] = [
+        ['POST', '/repairs', request('w2')], ['PUT', '/repairs/w1/manager-says', { says: 'yes' }], ['POST', '/repairs/w1/send-back', { reason: 'x' }], ['DELETE', '/repairs/w1'],
+        ['PUT', '/units/b2-402', {}], ['PUT', '/users/d1', {}], ['POST', '/users/m1/entry'], ['GET', '/files/x'], ['GET', '/imports'],
+      ];
+      for (const [method, url, b] of tries) expect([url, await sam.status(method, url, b)]).toEqual([url, 403]);
+      for (const [method, url] of [['PUT', '/workers/k2'], ['DELETE', '/workers/k1'], ['POST', '/repairs/w1/link'], ['DELETE', '/repairs/w1/link']]) expect([url, await ramon.status(method, url, { name: 'x', phone: '', email: '' })]).toEqual([url, 403]);
+      await office.ask('POST', '/repairs/w1/send-back', { reason: 'Still loose' });
+      expect(await office.repair('w1')).toMatchObject({ status: 'new', worker: '', workerPhone: '', toldOn: null });
+      expect(await sam.status('GET', '/photos/w1p')).toBe(404);
+    });
+  });
+
+  describe('the owner', () => {
+    const as = (id: string) => ({ 'x-statewide': '1', 'x-view-as': id });
+    const view = async (p: Person, id: string) => (await (await p.ask('GET', '/data', undefined, as(id))).json()) as { me: User; viewedBy: { id: string; name: string } | null; users: User[]; data: Data };
+    it('is the only one who can look as someone else, and sees exactly what they see', async () => {
+      expect((await office.ask('GET', '/data', undefined, as('m1'))).status).toBe(403);
+      expect((await ramon.ask('GET', '/data', undefined, as('o1'))).status).toBe(403);
+      await db.query("update users set owner = true where id = 'o1'");
+      const seen = await view(office, 'm1');
+      expect(seen.data).toEqual((await ramon.data()).data);
+      expect(seen).toMatchObject({ me: { id: 'm1', role: 'manager', owner: false }, viewedBy: { id: 'o1', name: 'Olive Office' } });
+      expect((await office.data()) as unknown).toMatchObject({ me: { id: 'o1', owner: true }, viewedBy: null });
+      expect((await office.ask('GET', '/data', undefined, as('nobody'))).status).toBe(404);
+    });
+    it('has that person\u2019s rights meanwhile, under their own name', async () => {
+      expect((await office.ask('DELETE', '/repairs/w1', undefined, as('m1'))).status).toBe(403);
+      expect((await office.ask('POST', '/repairs', request('v1', { buildingId: 'b1', unitId: null }), as('m1'))).status).toBe(403);
+      expect((await office.ask('POST', '/repairs', request('v1'), as('m1'))).status).toBe(200);
+      expect((await office.repair('v1'))?.reportedBy).toBe('Olive Office');
+      expect((await office.ask('POST', '/session/home-link', undefined, as('m1'))).status).toBe(403);
+    });
+    it('can not be made or taken over from inside the app', async () => {
+      const maya = { name: 'Maya May', email: 'maya@example.com', role: 'office', buildingIds: [], active: true, opensOn: 'check', owner: true };
+      expect(await office.status('PUT', '/users/o2', maya)).toBe(200);
+      const p = await enter('o2');
+      expect((await p.data()).me).toMatchObject({ owner: false, opensOn: 'check' });
+      expect(await p.status('POST', '/users/o1/link')).toBe(403);
+      expect(await p.status('PUT', '/users/o1', { ...maya, email: 'mine@example.com' })).toBe(403);
+      expect((await p.ask('GET', '/data', undefined, as('m1'))).status).toBe(403);
+      expect(await office.status('POST', '/users/o1/link')).toBe(200);
     });
   });
   describe('files from Yardi', () => {

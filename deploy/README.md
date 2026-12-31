@@ -19,7 +19,7 @@ updates and a nightly backup. It holds no passwords. One server with 2 GB of mem
 4. The setup takes a few minutes. Then open the Droplet's **Console** and add the first person. It prints a link for choosing a
    password:
    ```sh
-   statewide office "Full Name" name@example.com
+   statewide owner "Full Name" name@example.com
    ```
 
 If something looks wrong, run `statewide status`. What the setup did is in `/var/log/cloud-init-output.log`, and running

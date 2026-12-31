@@ -157,9 +157,9 @@ healthy() {
 switch_to() { ln -sfn "$1" current.new && mv -T current.new current && systemctl restart statewide; }
 
 case ${1:-} in
-  office)
-    [ $# = 3 ] || { echo 'statewide office "Full Name" name@example.com'; exit 1; }
-    app office "$2" "$3" ;;
+  office|owner)
+    [ $# = 3 ] || { echo "statewide $1 \"Full Name\" name@example.com"; exit 1; }
+    app "$1" "$2" "$3" ;;
   backup) app backup /var/backups/statewide ;;
   update)
     . ./choices
@@ -211,7 +211,7 @@ case ${1:-} in
     curl -fsS -m 10 "https://$SITE/api/health" >/dev/null 2>&1 && echo "https://$SITE works." || echo "https://$SITE does not answer yet. The address has to point at this server first. See: journalctl -u caddy -n 50"
     ls -1t /var/backups/statewide/*.dump 2>/dev/null | head -1 | sed 's/^/Newest backup: /' | grep . || echo 'No backup yet. One is made every night.'
     df -h / | awk 'NR==2 { print "Disk: " $5 " of " $2 " used" }' ;;
-  *) printf 'statewide office "Full Name" name@example.com   Adds someone to the office and prints their password link\nstatewide status                                Says whether everything works\nstatewide update                                Installs the newest version\nstatewide backup                                Makes a backup now\nstatewide restore <backup file>                 Goes back to a backup, and keeps the data from before\n'; exit 1 ;;
+  *) printf 'statewide office "Full Name" name@example.com   Adds someone to the office and prints their password link\nstatewide owner "Full Name" name@example.com    The same, for the one person who can switch between all views\nstatewide status                                Says whether everything works\nstatewide update                                Installs the newest version\nstatewide backup                                Makes a backup now\nstatewide restore <backup file>                 Goes back to a backup, and keeps the data from before\n'; exit 1 ;;
 esac
 EOF
 chmod 755 /usr/local/bin/statewide
@@ -225,4 +225,4 @@ systemctl start statewide-backup.timer
 systemctl enable caddy >/dev/null 2>&1
 systemctl restart caddy
 
-step "Ready. Point $SITE at this server, then add the first person: statewide office \"Full Name\" name@example.com"
+step "Ready. Point $SITE at this server, then add the first person: statewide owner \"Full Name\" name@example.com"

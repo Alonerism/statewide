@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CircleUserRound, ClipboardCheck, DoorOpen, FileUp, House, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
-import { LIVE, finishWork, resetSample, setViewer, useData, useSession, useViewer } from '@/data/store';
+import { LIVE, finishWork, resetSample, setViewer, useData, useSession, useViewer, viewAs } from '@/data/store';
 import { addressLine, search, unitName } from '@/lib/logic';
 import { useRoute } from '@/lib/route';
 import { ChoosePassword, EnterWithLink, Loading, SignIn } from '@/screens/Account';
@@ -23,7 +23,7 @@ import { Toasts } from '@/ui/toast';
 import { AddWorker, WorkerList } from '@/ui/Assign';
 import { ViewBar, type View } from '@/ui/ViewBar';
 import { Back } from '@/ui/bits';
-import type { Data } from '@/data/types';
+import type { Data, User } from '@/data/types';
 
 function Screen({ data, route }: { data: Data; route: string }) {
   const [page, id = '', ...rest] = route.split('-');
@@ -47,6 +47,7 @@ function Screen({ data, route }: { data: Data; route: string }) {
     const r = data.repairs.find((x) => x.id === id);
     if (r) return <RepairPage key={r.id} data={data} repair={r} />;
   }
+  if (page === 'worker') return <main className="column"><h1>No open jobs</h1><p>A worker’s page shows one job, and nothing is open right now.</p></main>;
   if (page !== 'home') return <main className="column"><h1>Not found</h1><p>This may have been deleted. <a href="#home">Go to all buildings</a></p></main>;
   return <Home data={data} />;
 }
@@ -82,7 +83,7 @@ export function App() {
 
 /** Everything behind the sign-in: the office's screens, or a building manager's. */
 function Office({ route }: { route: string }) {
-  const { me } = useSession();
+  const { me, viewedBy, users } = useSession();
   const files = useWaitingFiles(route, me?.role === 'office');
   const data = useData();
   const viewer = useViewer();
@@ -97,8 +98,11 @@ function Office({ route }: { route: string }) {
   const count = (status: string) => data.repairs.filter((r) => r.status === status).length;
   const fresh = count('new');
   const waiting = count('review');
-  /** What a worker's link opens, shown from here. A real link has its own page. */
-  const job = page === 'worker' || page === 'job' ? data.repairs.find((r) => r.id === shown) : undefined;
+  const canSwitch = !LIVE || Boolean(viewedBy || me?.owner);
+  /** What a worker's link opens, shown from here. A real link has its own page. Without a job in the address, one is picked. */
+  const job = !canSwitch || (page !== 'worker' && page !== 'job') ? undefined
+    : shown ? data.repairs.find((r) => r.id === shown)
+      : data.repairs.find((r) => r.status === 'scheduled' && r.worker) ?? data.repairs.find((r) => r.status !== 'done');
   useEffect(() => {
     scrollTo(0, 0);
   }, [route]);
@@ -108,20 +112,34 @@ function Office({ route }: { route: string }) {
     if (startsAtCheck && !location.hash) location.replace('#check');
   }, [startsAtCheck]);
   const tab = (id: string, on: string[]) => ({ href: `#${id}`, 'aria-current': on.includes(page) ? ('page' as const) : undefined });
-  const views: View[] = [
+  const worker = { id: 'worker', does: 'Worker', name: 'Worker' };
+  const self = viewedBy?.id ?? me?.id;
+  const does = (u: User) => (u.role === 'manager' ? 'Manager' : u.role === 'dispatcher' ? 'Sends workers' : u.opensOn === 'check' && u.id !== self ? 'Weekly check' : 'Office');
+  const views: View[] = LIVE ? [
+    // The owner's own view leads its group, so a click on Office always comes back to it.
+    ...['Office', 'Manager', 'Sends workers'].flatMap((d) => users.filter((u) => u.active && does(u) === d).sort((a, b) => Number(b.id === self) - Number(a.id === self))
+      .map((u) => ({ id: u.id, does: d, name: u.id === self ? `${u.name} (you)` : u.name }))),
+    worker,
+    ...users.filter((u) => u.active && does(u) === 'Weekly check').map((u) => ({ id: u.id, does: 'Weekly check', name: u.name })),
+  ] : [
     { id: 'office', does: 'Office', name: 'Office' },
     ...data.managers.map((m) => ({ id: m.id, does: 'Manager', name: m.name })),
     { id: 'dispatch', does: 'Sends workers', name: 'Sends workers' },
-    { id: 'worker', does: 'Worker', name: 'Worker' },
+    worker,
     { id: 'check', does: 'Weekly check', name: 'Weekly check' },
   ];
-  const bar = (!LIVE || me?.owner) && (
-    <ViewBar views={views} at={job ? 'worker' : viewer === 'office' && page === 'check' ? 'check' : viewer} onPick={(to) => {
+  const pickLive = async (to: string) => {
+    await viewAs(to === 'worker' ? null : to);
+    location.hash = to === 'worker' ? 'worker' : users.find((u) => u.id === to)?.opensOn === 'check' ? 'check' : 'home';
+  };
+  const bar = canSwitch && (
+    <ViewBar views={views} at={job ? 'worker' : LIVE ? me?.id ?? '' : viewer === 'office' && page === 'check' ? 'check' : viewer} onPick={(to) => {
+      if (LIVE) return void pickLive(to);
       const next = data.repairs.find((r) => r.status === 'scheduled' && r.worker) ?? data.repairs.find((r) => r.status !== 'done');
       setViewer(to === 'worker' || to === 'check' ? 'office' : to);
       location.hash = to === 'check' ? 'check' : to === 'worker' && next ? `worker-${next.id}` : 'home';
     }}>
-      {LIVE ? <small>Saved under your name</small> : sure ? <span><button onClick={() => { resetSample(); setSure(false); }}>Erase my changes</button><button className="quiet" onClick={() => setSure(false)}>Keep them</button></span> : <button className="quiet" onClick={() => setSure(true)}>Made-up data. Start over</button>}
+      {LIVE ? (viewedBy || job) && <small>Changes are saved under your name</small> : sure ? <span><button onClick={() => { resetSample(); setSure(false); }}>Erase my changes</button><button className="quiet" onClick={() => setSure(false)}>Keep them</button></span> : <button className="quiet" onClick={() => setSure(true)}>Made-up data. Start over</button>}
     </ViewBar>
   );
   if (job) {

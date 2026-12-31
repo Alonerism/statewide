@@ -1,4 +1,4 @@
-import { call, toBlob } from './sync';
+import { request, toBlob } from './sync';
 import type { Day, Photo, RepairStatus } from './types';
 
 /** One repair as the worker sees it through a link. No tenant details. */
@@ -42,7 +42,7 @@ export function openJob(token: string) {
     const photos = await Promise.all(job.photos.map(async (p) => {
       let url = pictures.get(p.id);
       if (!url) {
-        url = await call('GET', `/job/photos/${p.id}`, undefined, headers).then((r) => r.blob()).then((b) => URL.createObjectURL(b), () => '');
+        url = await request('GET', `/job/photos/${p.id}`, undefined, headers).then((r) => r.blob()).then((b) => URL.createObjectURL(b), () => '');
         if (url) pictures.set(p.id, url);
       }
       return { ...p, url };
@@ -51,14 +51,14 @@ export function openJob(token: string) {
   }
 
   return {
-    load: async () => read(await call('GET', '/job', undefined, headers)),
+    load: async () => read(await request('GET', '/job', undefined, headers)),
     /** Photos go first, so the office never sees a report without them. Sending again after a lost connection adds nothing twice. */
     async report(report: JobReport, added: Photo[]): Promise<Job> {
       for (const p of added) {
-        await call('PUT', `/job/photos/${p.id}?on=${p.on}&after=${p.after ? 1 : 0}`, toBlob(p.url), headers);
+        await request('PUT', `/job/photos/${p.id}?on=${p.on}&after=${p.after ? 1 : 0}`, toBlob(p.url), headers);
         pictures.set(p.id, p.url);
       }
-      return read(await call('POST', '/job/report', report, headers));
+      return read(await request('POST', '/job/report', report, headers));
     },
   };
 }

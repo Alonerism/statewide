@@ -26,21 +26,21 @@ async function matches(password: string, stored: string): Promise<boolean> {
 // Checked when the email is unknown, so the answer takes as long and gives nothing away.
 const decoy = hashPassword(newToken());
 
-const USER = `u.id, u.name, u.email, u.phone, u.role, u.active,
+const USER = `u.id, u.name, u.email, u.phone, u.role, u.active, u.owner, u.opens_on as "opensOn",
   array(select building_id from user_buildings b where b.user_id = u.id order by 1) as buildings`;
 
-interface UserRow { id: string; name: string; email: string; phone: string; role: Role; active: boolean; buildings: string[] }
-const toUser = (r: UserRow): User => ({ id: r.id, name: r.name, email: r.email, phone: r.phone, role: r.role, active: r.active, buildingIds: r.buildings });
+interface UserRow { id: string; name: string; email: string; phone: string; role: Role; active: boolean; owner: boolean; opensOn: 'home' | 'check'; buildings: string[] }
+const toUser = (r: UserRow): User => ({ id: r.id, name: r.name, email: r.email, phone: r.phone, role: r.role, active: r.active, owner: r.owner, opensOn: r.opensOn, buildingIds: r.buildings });
 
 export async function listUsers(db: Pick<Db, 'query'>, id?: string): Promise<User[]> {
   const { rows } = await db.query(`select ${USER} from users u where $1::text is null or u.id = $1 order by u.name`, [id ?? null]);
   return rows.map(toUser);
 }
 
-export async function startSession(db: Pick<Db, 'query'>, userId: string): Promise<string> {
+export async function startSession(db: Pick<Db, 'query'>, userId: string, days = SESSION_DAYS, home = false): Promise<string> {
   const token = newToken();
   await db.query('delete from sessions where expires_at < now()');
-  await db.query('insert into sessions (token_hash, user_id, expires_at) values ($1, $2, now() + make_interval(days => $3))', [fingerprint(token), userId, SESSION_DAYS]);
+  await db.query('insert into sessions (token_hash, user_id, days, home, expires_at) values ($1, $2, $3, $4, now() + make_interval(days => $3))', [fingerprint(token), userId, days, home]);
   return token;
 }
 
@@ -51,15 +51,16 @@ export async function signIn(db: Db, email: string, password: string): Promise<s
   return good && rows[0]?.password_hash ? startSession(db, rows[0].id) : null;
 }
 
-export async function userFor(db: Db, token: string): Promise<User | null> {
+/** `renew` is how many days the browser should keep its cookie from now, once a day. Zero means it is fresh enough. */
+export async function sessionFor(db: Db, token: string): Promise<{ user: User; renew: number } | null> {
   const { rows } = await db.query(
-    `select ${USER}, s.expires_at < now() + make_interval(days => $2) as aging
+    `select ${USER}, s.days, s.expires_at < now() + make_interval(days => s.days - 1) as aging
      from sessions s join users u on u.id = s.user_id where s.token_hash = $1 and s.expires_at > now() and u.active`,
-    [fingerprint(token), SESSION_DAYS - 1],
+    [fingerprint(token)],
   );
   if (!rows[0]) return null;
-  if (rows[0].aging) await db.query('update sessions set expires_at = now() + make_interval(days => $2) where token_hash = $1', [fingerprint(token), SESSION_DAYS]);
-  return toUser(rows[0]);
+  if (rows[0].aging) await db.query('update sessions set expires_at = now() + make_interval(days => days) where token_hash = $1', [fingerprint(token)]);
+  return { user: toUser(rows[0]), renew: rows[0].aging ? rows[0].days : 0 };
 }
 
 export const signOut = (db: Db, token: string) => db.query('delete from sessions where token_hash = $1', [fingerprint(token)]);

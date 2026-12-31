@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, DoorOpen, Droplets, Flame, Lightbulb, Plus, Refrigerator, X, type LucideIcon } from 'lucide-react';
 import { LIVE, addNote, addPhotos, addRepair, answerFixed, useSession } from '@/data/store';
 import { SignOut } from './People';
+import { KeepOnPhone } from '@/ui/KeepOnPhone';
 import type { Data, Manager, Photo, Repair } from '@/data/types';
 import { relative, showDay, today } from '@/lib/dates';
 import { byLabel, floors, unitName } from '@/lib/logic';
@@ -91,6 +92,7 @@ function Requests({ data, repairs, manager }: { data: Data; repairs: Repair[]; m
       {open.length ? list(open) : <p className="empty">Nothing is open right now.</p>}
       {done.length > 0 && <><h2>Done</h2>{list(older ? done : done.slice(0, 3))}</>}
       {done.length > 3 && <button className="quiet" onClick={() => setOlder(!older)}>{older ? 'Show fewer' : `Show all ${done.length}`}</button>}
+      <KeepOnPhone />
     </main>
   );
 }

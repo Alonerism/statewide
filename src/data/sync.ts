@@ -11,6 +11,8 @@ export interface Session {
   /** 'loading' until the first answer, 'ready' once `useData` holds this person's data. */
   status: 'loading' | 'signed-out' | 'ready';
   me: User | null;
+  /** Who is really signed in, while the owner looks at StateWide as `me`. Changes are saved under this name. */
+  viewedBy: { id: string; name: string } | null;
   /** Everyone who can sign in, and people who no longer can. Empty for managers. */
   users: User[];
   /** Changes are on their way to the server. */
@@ -37,7 +39,10 @@ export class Refused extends Error {
 }
 export class Unreachable extends Error {}
 
-export async function call(method: string, path: string, body?: object, headers?: Record<string, string>): Promise<Response> {
+/** Which person's view the owner picked. Kept for this tab, so a reload stays there. */
+const VIEW = 'statewide-view';
+
+export async function request(method: string, path: string, body?: object, headers?: Record<string, string>): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
@@ -70,13 +75,23 @@ export function toBlob(dataUrl: string): Blob {
  * a time in the order they were made. A bad connection only delays them, for as long as the page stays open.
  */
 export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) => void, changed: () => void) {
-  let session: Session = { status: 'loading', me: null, users: [], saving: false, offline: false, error: '' };
-  const queue: (Request & { sent?: boolean; settle?: (saved: boolean) => void })[] = [];
+  let session: Session = { status: 'loading', me: null, viewedBy: null, users: [], saving: false, offline: false, error: '' };
+  let view = sessionStorage.getItem(VIEW) ?? '';
+  const queue: (Request & { as: string; sent?: boolean; settle?: (saved: boolean) => void })[] = [];
+  /** One link for each job while the page is open, however often it is shown. */
+  const jobLinks = new Map<string, Promise<string>>();
   let running = false;
   let edits = 0;
   let last = '';
   /** A refresh was asked for while changes were on their way. */
   let owed = false;
+
+  const call = (method: string, path: string, body?: object, as = view) => request(method, path, body, as ? { 'x-view-as': as } : undefined);
+  const setView = (id: string) => {
+    view = id;
+    if (id) sessionStorage.setItem(VIEW, id);
+    else sessionStorage.removeItem(VIEW);
+  };
 
   const update = (next: Partial<Session>) => {
     session = { ...session, ...next };
@@ -95,21 +110,26 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
       // Something was changed here meanwhile, so this answer is already old.
       if (edits !== before) return;
       if (text !== last || session.status !== 'ready') {
-        const { me, users, data } = JSON.parse(text) as { me: User; users: User[]; data: Data };
+        const { me, viewedBy, users, data } = JSON.parse(text) as { me: User; viewedBy: Session['viewedBy']; users: User[]; data: Data };
         last = text;
         show(data);
-        update({ status: 'ready', me, users, offline: false });
+        update({ status: 'ready', me, viewedBy, users, offline: false });
       } else if (session.offline) update({ offline: false });
     } catch (e) {
       if (e instanceof Refused && e.status === 401) signedOut();
       else if (e instanceof Unreachable) {
         update({ offline: true });
         if (session.status === 'loading') setTimeout(refresh, RETRY_MS);
+      } else if (view) {
+        // That person is gone, or this isn't the owner. Back to their own view.
+        setView('');
+        await refresh();
       } else update({ error: (e as Error).message });
     }
   }
 
   function signedOut() {
+    setView('');
     last = '';
     update({ status: 'signed-out', saving: false });
   }
@@ -125,7 +145,7 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
       if (next.method === 'PATCH') await wait(TYPING_MS);
       next.sent = true;
       try {
-        const result: Saved = await (await call(next.method, next.path, next.body)).json();
+        const result: Saved = await (await call(next.method, next.path, next.body, next.as)).json();
         saved.push(result);
         queue.shift();
         if (next.settle) {
@@ -191,16 +211,16 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
       edits++;
       for (const r of requests) {
         const waiting = queue[queue.length - 1];
-        if (r.method === 'PATCH' && waiting?.method === 'PATCH' && waiting.path === r.path && !waiting.sent) waiting.body = { ...waiting.body, ...r.body };
-        else queue.push({ ...r });
+        if (r.method === 'PATCH' && waiting?.method === 'PATCH' && waiting.path === r.path && waiting.as === view && !waiting.sent) waiting.body = { ...waiting.body, ...r.body };
+        else queue.push({ ...r, as: view });
       }
       update({ saving: true });
       void run();
     },
     /** For one request that must not show as done until it is. True once the server has it, however long that takes, and false if it was refused. */
-    deliver(request: Request): Promise<boolean> {
+    deliver(req: Request): Promise<boolean> {
       edits++;
-      const delivered = new Promise<boolean>((settle) => queue.push({ ...request, settle }));
+      const delivered = new Promise<boolean>((settle) => queue.push({ ...req, as: view, settle }));
       update({ saving: true });
       void run();
       return delivered;
@@ -208,12 +228,32 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
     dismissError: () => update({ error: '' }),
     signIn: (email: string, password: string) => enter('/session', { email, password }),
     choosePassword: (token: string, password: string) => enter('/password', { token, password }),
-    /** A manager's personal link. */
-    enterWithLink: (token: string) => enter('/session/link', { token }),
+    /**
+     * A personal link, which belongs to the first device that opens it. Without `open` nothing is used up: 'ready' then asks
+     * for a tap, with the name to show, and 'in' means that this device was in already.
+     */
+    async enterWithLink(token: string, open: boolean): Promise<{ state: 'in' } | { state: 'ready'; name: string }> {
+      if (open) await enter('/session/link', { token, open });
+      else {
+        const answer = await (await call('POST', '/session/link', { token, open })).json();
+        if (answer.state === 'ready') return answer;
+        await refresh();
+      }
+      return { state: 'in' };
+    },
+    /** An address for the icon on this phone's home screen. Put it in the address bar before the page is saved. It lasts an hour until its first use. */
+    createHomeLink: async (): Promise<string> => (await (await call('POST', '/session/home-link')).json()).url,
+    /** Owner only. Shows StateWide with exactly the rights of this person, or as the owner again with null. */
+    async viewAs(userId: string | null) {
+      setView(userId && userId !== (session.viewedBy ?? session.me)?.id ? userId : '');
+      edits++;
+      last = '';
+      await refresh();
+    },
     async signOut() {
       await call('DELETE', '/session');
       queue.splice(0).forEach((r) => r.settle?.(false));
-      session = { ...session, me: null, users: [] };
+      session = { ...session, me: null, viewedBy: null, users: [] };
       signedOut();
     },
     async saveUser(user: User) {
@@ -239,17 +279,26 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
       setAutomatic: async (id: string, automatic: boolean) => void (await call('PUT', `/send-keys/${id}`, { automatic })),
       revokeKey: async (id: string) => void (await call('DELETE', `/send-keys/${id}`)),
     },
-    /** A link that opens this manager's page. Makes another one each time, and the earlier ones keep working. */
+    /** A link that opens this person's page on one device. A new one ends the last unopened one, and takes the old device's place once it is opened. */
     async createEntryLink(userId: string): Promise<string> {
       return (await (await call('POST', `/users/${userId}/entry`)).json()).url;
     },
-    /** Turns off every link of this manager, and signs out their devices. */
+    /** Turns off every link of this person, and signs out their devices. */
     removeEntryLinks: async (userId: string) => void (await call('DELETE', `/users/${userId}/entry`)),
     /** A link that opens this repair for the worker, for 60 days or until the office closes it. */
-    async createJobLink(repairId: string): Promise<string> {
-      return (await (await call('POST', `/repairs/${repairId}/link`)).json()).url;
+    createJobLink(repairId: string): Promise<string> {
+      let link = jobLinks.get(repairId);
+      if (!link) {
+        link = call('POST', `/repairs/${repairId}/link`).then(async (res) => (await res.json()).url as string);
+        link.catch(() => jobLinks.delete(repairId));
+        jobLinks.set(repairId, link);
+      }
+      return link;
     },
-    removeJobLinks: async (repairId: string) => void (await call('DELETE', `/repairs/${repairId}/link`)),
+    async removeJobLinks(repairId: string) {
+      jobLinks.delete(repairId);
+      await call('DELETE', `/repairs/${repairId}/link`);
+    },
     async createPasswordLink(userId: string): Promise<string> {
       return (await (await call('POST', `/users/${userId}/link`)).json()).url;
     },
