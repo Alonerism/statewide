@@ -22,7 +22,8 @@ function load(): Data {
   if (phone) return sampleData();
   try {
     const saved = localStorage.getItem(KEY);
-    if (saved) return JSON.parse(saved) as Data;
+    // Nobody can change the dispatcher in the sample, so a kept copy takes the name of this build.
+    if (saved) return { ...(JSON.parse(saved) as Data), dispatchers: sampleData().dispatchers };
   } catch {
     // Storage is blocked or unreadable: start from the sample.
   }
