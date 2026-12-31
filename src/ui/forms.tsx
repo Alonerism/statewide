@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { LIVE, addRepair, deleteReminder, finishReminder, hasHistory, saveBuilding, saveReminder, saveUnit, updateRepair, type Work } from '@/data/store';
+import { LIVE, addRepair, deleteReminder, finishReminder, hasHistory, newId, saveBuilding, saveReminder, saveUnit, updateRepair, type Work } from '@/data/store';
 import type { Building, Data, Photo, Reminder, Repair, Unit } from '@/data/types';
 import { plural, showDay, today, yearOf } from '@/lib/dates';
 import { PhotoInput } from './Photos';
@@ -7,13 +7,13 @@ import { byLabel, nextDue, parseUnits, workersOf } from '@/lib/logic';
 import { go } from '@/lib/route';
 import { toast } from './toast';
 import { forget, useKept } from './useKept';
-import { DeleteButton, Dialog, Field, Form } from './bits';
+import { DeleteButton, Dialog, Field, Form, num } from './bits';
 
 type Close = { onClose: () => void };
 const noPhotos: Photo[] = [];
-const num = (s: string) => (s.trim() === '' ? null : Number(s));
 
 export function RepairForm({ data, buildingId, unitId, history = false, onClose }: Close & { data: Data; buildingId?: string; unitId?: string; history?: boolean }) {
+  const [repairId] = useState(newId);
   const [building, setBuilding] = useState(buildingId ?? '');
   const [unit, setUnit] = useState(unitId ?? '');
   const [title, setTitle] = useState('');
@@ -27,13 +27,15 @@ export function RepairForm({ data, buildingId, unitId, history = false, onClose 
   const units = data.units.filter((u) => u.buildingId === building).sort(byLabel);
 
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const save = async () => {
+    setFailed(false);
     const id = await addRepair({
-      buildingId: building, unitId: unit || null, title: title.trim(), details: past ? '' : details.trim(),
+      id: repairId, buildingId: building, unitId: unit || null, title: title.trim(), details: past ? '' : details.trim(),
       urgent: !past && urgent, status: past ? 'done' : 'new', worker: past ? worker.trim() : '', scheduledOn: null,
       reportedOn: past ? on : today(), doneOn: past ? on : null, workDone: past ? details.trim() : '', cost: past ? num(cost) : null, reportedBy: 'Office', photos,
     });
-    if (!id) return;
+    if (!id) return setFailed(true);
     onClose();
     if (past) toast(`Added to ${data.buildings.find((b) => b.id === building)?.name}, ${yearOf(on)}`);
     else go(`repair-${id}`);
@@ -64,6 +66,7 @@ export function RepairForm({ data, buildingId, unitId, history = false, onClose 
         ) : (
           <label className="check"><input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} /> Urgent, needs someone today</label>
         )}
+        {failed && <p role="alert" className="bad">Not everything was saved. What you wrote is still here. Try again, or remove a photo.</p>}
       </Form>
     </Dialog>
   );
@@ -71,8 +74,9 @@ export function RepairForm({ data, buildingId, unitId, history = false, onClose 
 
 /** What a worker reports about a finished job. The worker fills it in from the link, or the office does it for them. */
 export function WorkForm({ repair, submit, store, suggestions, aside, onSend }: {
-  repair: Pick<Repair, 'worker' | 'workDone' | 'cost' | 'hours'>; submit: string; store?: string; suggestions?: string[]; aside?: ReactNode; onSend: (work: Work, photos: Photo[]) => Promise<boolean>;
+  repair: Pick<Repair, 'worker' | 'workDone' | 'cost' | 'hours'>; submit: string; store?: string; suggestions?: string[]; aside?: ReactNode; /** `was` is the repair as this form showed it at first. */ onSend: (work: Work, photos: Photo[], was: Partial<Repair>) => Promise<boolean>;
 }) {
+  const [was] = useState<Partial<Repair>>(repair);
   const first = { worker: repair.worker, workDone: repair.workDone, cost: repair.cost?.toString() ?? '', hours: repair.hours?.toString() ?? '' };
   const keys = store ? [store, `${store}-before`, `${store}-after`] : ['', '', ''];
   const [text, setText] = useKept(keys[0], first);
@@ -86,7 +90,7 @@ export function WorkForm({ repair, submit, store, suggestions, aside, onSend }: 
       setFailed(false);
       // In the sample, the kept copy makes room first. It comes back if sending fails.
       if (!LIVE && store) forget(keys[1], keys[2]);
-      const ok = await onSend({ worker: text.worker.trim(), workDone: text.workDone.trim(), cost: num(text.cost), hours: num(text.hours) }, [...before, ...after]);
+      const ok = await onSend({ worker: text.worker.trim(), workDone: text.workDone.trim(), cost: num(text.cost), hours: num(text.hours) }, [...before, ...after], was);
       if (ok) {
         if (store) forget(...keys);
         return;
@@ -118,10 +122,11 @@ export function FinishForm({ data, repair, onClose }: Close & { data: Data; repa
   const [cost, setCost] = useState(repair.cost?.toString() ?? '');
   const [hours, setHours] = useState(repair.hours?.toString() ?? '');
   const [on, setOn] = useState(repair.doneOn ?? today());
+  const [was] = useState(repair);
   return (
     <Dialog title="Edit this repair" onClose={onClose}>
       <Form submit="Save changes" onSubmit={() => {
-        const ok = updateRepair(repair.id, { status: 'done', workDone: workDone.trim(), worker: worker.trim(), cost: num(cost), doneOn: on, hours: num(hours) });
+        const ok = updateRepair(repair.id, { status: 'done', workDone: workDone.trim(), worker: worker.trim(), cost: num(cost), doneOn: on, hours: num(hours) }, was);
         if (ok) { onClose(); toast('Saved'); }
       }}>
         <Field label="What was done?" rows={3} required value={workDone} onChange={setWorkDone} autoFocus />
@@ -143,6 +148,7 @@ export function BuildingForm({ data, building, onClose }: Close & { data: Data; 
   const [address, setAddress] = useState(building?.address ?? '');
   const [notes, setNotes] = useState(building?.notes ?? '');
   const [text, setText] = useState(mine.map((u) => u.label).join(', '));
+  const [was] = useState(building && { ...building, units: mine.map((u) => u.label) });
   const labels = parseUnits(text, mine.map((u) => u.label));
   const gone = mine.filter((u) => !labels.includes(u.label));
   const kept = gone.filter((u) => hasHistory(u.id));
@@ -158,7 +164,7 @@ export function BuildingForm({ data, building, onClose }: Close & { data: Data; 
         const id = saveBuilding({
           id: building?.id, name: name.trim(), code: code.trim(), address: address.trim(), notes: notes.trim(),
           color: building?.color ?? data.buildings.length,
-        }, labels);
+        }, labels, was);
         onClose();
         if (!building) go(`building-${id}`);
       }}>
@@ -175,6 +181,7 @@ export function BuildingForm({ data, building, onClose }: Close & { data: Data; 
 }
 
 export function UnitForm({ unit, onClose }: Close & { unit: Unit }) {
+  const [was] = useState(unit);
   const [tenant, setTenant] = useState(unit.tenant);
   const [phone, setPhone] = useState(unit.phone);
   const [notes, setNotes] = useState(unit.notes);
@@ -183,7 +190,7 @@ export function UnitForm({ unit, onClose }: Close & { unit: Unit }) {
   return (
     <Dialog title={`Apartment ${unit.label}`} onClose={onClose}>
       <Form submit="Save changes" onSubmit={() => {
-        saveUnit({ ...unit, tenant: tenant.trim(), phone: phone.trim(), notes: notes.trim(), rent: num(rent), leaseEndsOn: lease || null });
+        saveUnit({ ...unit, tenant: tenant.trim(), phone: phone.trim(), notes: notes.trim(), rent: num(rent), leaseEndsOn: lease || null }, was);
         onClose();
       }}>
         <div className="two">
@@ -199,6 +206,7 @@ export function UnitForm({ unit, onClose }: Close & { unit: Unit }) {
 }
 
 export function ReminderForm({ buildingId, reminder, onClose }: Close & { buildingId: string; reminder?: Reminder }) {
+  const [was] = useState(reminder);
   const [title, setTitle] = useState(reminder?.title ?? '');
   const [dueOn, setDueOn] = useState(reminder?.dueOn ?? today());
   const [every, setEvery] = useState(String(reminder ? reminder.everyMonths ?? '' : 12));
@@ -210,7 +218,7 @@ export function ReminderForm({ buildingId, reminder, onClose }: Close & { buildi
           saveReminder({
             id: reminder?.id, buildingId, title: title.trim(), dueOn, everyMonths: every ? Number(every) : null,
             doneOn: reminder?.doneOn ?? [], closed: false,
-          });
+          }, was);
           onClose();
         }}>
         <Field label="What is due?" required value={title} onChange={setTitle} hint="Such as an elevator inspection or a permit." autoFocus />

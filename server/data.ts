@@ -20,7 +20,8 @@ export const readBuildings = (db: Queryable, only: Only = {}) =>
   rows<Building>(db, `select id, code, name, address, notes, color from buildings where ${limit('id', 'id')} order by name, id`, only);
 
 export const readUnits = (db: Queryable, only: Only = {}) =>
-  rows<Unit>(db, `select id, building_id as "buildingId", label, tenant, phone, notes, rent, lease_ends_on as "leaseEndsOn"
+  rows<Unit>(db, `select id, building_id as "buildingId", label, tenant, phone, notes, rent, lease_ends_on as "leaseEndsOn",
+    coalesce((select json_agg(json_build_object('name', t.name, 'until', t.until) order by t.until desc, t.id desc) from past_tenants t where t.unit_id = units.id), '[]') as past
     from units where removed_at is null and ${limit('building_id', 'id')} order by building_id, label`, only);
 
 export async function readPolicies(db: Queryable, only: Only = {}): Promise<Policy[]> {
@@ -43,7 +44,7 @@ export const readReminders = (db: Queryable, only: Only = {}) =>
 export async function readRepairs(db: Queryable, only: Only = {}): Promise<Repair[]> {
   const repairs = await rows<Repair>(db, `select id, number, building_id as "buildingId", unit_id as "unitId", title, details, urgent, type, status, worker,
     scheduled_on as "scheduledOn", reported_on as "reportedOn", done_on as "doneOn", work_done as "workDone", cost, hours, finished_on as "finishedOn", manager_says as "managerSays", worker_phone as "workerPhone", told_on as "toldOn", sent_back as "sentBack",
-    reported_by as "reportedBy", approved_by as "approvedBy"
+    reported_by as "reportedBy", approved_by as "approvedBy", earlier, tenant, stuck
     from repairs where deleted_at is null and ${limit('building_id', 'id')} order by number`, only);
   const child = `join repairs r on r.id = x.repair_id where r.deleted_at is null and ${limit('r.building_id', 'r.id')} order by x.created_at, x.id`;
   const notes = await rows<Note & { repairId: string }>(db, `select x.id, x.repair_id as "repairId", x.written_on as "on", x.text, x.written_by as "by" from notes x ${child}`, only);
@@ -57,14 +58,15 @@ export async function readRepairs(db: Queryable, only: Only = {}): Promise<Repai
 /** What a manager may know about records in their own buildings. Tenants, money and office notes stay in the office. */
 const forManager = {
   building: (b: Building): Building => ({ ...b, notes: '' }),
-  unit: (u: Unit): Unit => ({ ...u, tenant: '', phone: '', notes: '', rent: null, leaseEndsOn: null }),
-  repair: (r: Repair): Repair => ({ ...r, cost: null, hours: null, workerPhone: '', toldOn: null }),
+  unit: (u: Unit): Unit => ({ ...u, tenant: '', phone: '', notes: '', rent: null, leaseEndsOn: null, past: [] }),
+  repair: (r: Repair): Repair => ({ ...r, cost: null, hours: null, workerPhone: '', toldOn: null, tenant: '', earlier: r.earlier?.map((v) => ({ ...v, cost: null, hours: null })) }),
 };
 
 /** What the person who picks the workers may know: passed-on jobs, and how to reach the tenant for those. */
-const forDispatcher = {
+export const forDispatcher = {
   building: (b: Building): Building => ({ ...b, notes: '' }),
-  unit: (u: Unit): Unit => ({ ...u, notes: '', rent: null, leaseEndsOn: null }),
+  unit: (u: Unit): Unit => ({ ...u, notes: '', rent: null, leaseEndsOn: null, past: [] }),
+  repair: (r: Repair): Repair => ({ ...r, tenant: '' }),
 };
 export const isPassedOn = (status: string) => status === 'scheduled' || status === 'review';
 
@@ -73,9 +75,11 @@ export const readWorkers = (db: Queryable, only: Only = {}) =>
 
 export async function readRepairFor(db: Queryable, me: User, id: string): Promise<Repair[]> {
   const found = await readRepairs(db, { ids: [id], buildings: me.role === 'manager' ? me.buildingIds : undefined });
-  if (me.role === 'dispatcher') return found.filter((r) => isPassedOn(r.status));
+  if (me.role === 'dispatcher') return found.filter((r) => isPassedOn(r.status)).map(forDispatcher.repair);
   return me.role === 'office' ? found : found.map(forManager.repair);
 }
+
+const readUrgentPhone = async (db: Queryable): Promise<string> => (await db.query('select urgent_phone from office')).rows[0]?.urgent_phone ?? '';
 
 /** Everything this person may see, and nothing else. */
 export async function readAll(db: Queryable, me: User, users: User[]): Promise<Data> {
@@ -83,23 +87,27 @@ export async function readAll(db: Queryable, me: User, users: User[]): Promise<D
   if (me.role === 'office') {
     return {
       managers: managers(users), buildings: await readBuildings(db), units: await readUnits(db), repairs: await readRepairs(db),
-      policies: await readPolicies(db), reminders: await readReminders(db), workers: await readWorkers(db),
+      policies: await readPolicies(db), reminders: await readReminders(db), workers: await readWorkers(db), urgentPhone: await readUrgentPhone(db),
       dispatchers: users.filter((u) => u.role === 'dispatcher' && u.active).map(({ id, name, phone }) => ({ id, name, phone })),
     };
   }
   if (me.role === 'dispatcher') {
     const jobs = (await db.query("select id, building_id, unit_id from repairs where deleted_at is null and status in ('scheduled', 'review')")).rows;
     const ids = (field: string) => [...new Set(jobs.map((j) => j[field]).filter(Boolean))] as string[];
+    const here = ids('building_id');
     return {
-      managers: [], dispatchers: [], policies: [], reminders: [], workers: await readWorkers(db),
-      buildings: (await readBuildings(db, { ids: ids('building_id') })).map(forDispatcher.building),
+      // Whom to call when the tenant's phone is not known.
+      managers: managers(users).map((m) => ({ ...m, buildingIds: m.buildingIds.filter((b) => here.includes(b)) })).filter((m) => m.buildingIds.length),
+      dispatchers: [], policies: [], reminders: [], workers: await readWorkers(db),
+      buildings: (await readBuildings(db, { ids: here })).map(forDispatcher.building),
       units: (await readUnits(db, { ids: ids('unit_id') })).map(forDispatcher.unit),
-      repairs: (await readRepairs(db, { ids: ids('id') })).filter((r) => isPassedOn(r.status)),
+      repairs: (await readRepairs(db, { ids: ids('id') })).filter((r) => isPassedOn(r.status)).map(forDispatcher.repair),
     };
   }
   const only = { buildings: me.buildingIds };
   return {
     managers: managers([me]),
+    urgentPhone: await readUrgentPhone(db),
     buildings: (await readBuildings(db, only)).map(forManager.building),
     units: (await readUnits(db, only)).map(forManager.unit),
     repairs: (await readRepairs(db, only)).map(forManager.repair),

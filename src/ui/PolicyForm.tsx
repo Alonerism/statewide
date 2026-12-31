@@ -3,14 +3,13 @@ import { deletePolicy, savePolicy } from '@/data/store';
 import type { Data, Policy } from '@/data/types';
 import { addMonths, today } from '@/lib/dates';
 import { changes, earlierDraft, POLICY_KINDS, renewalDraft } from '@/lib/insurance';
-import { DeleteButton, Dialog, Field, Form } from './bits';
+import { DeleteButton, Dialog, Field, Form, num } from './bits';
 import { DocumentInput } from './Documents';
 
 export type PolicyTask =
   | { do: 'add'; kind?: string }
   | { do: 'edit' | 'renew' | 'earlier'; policy: Policy };
 
-const num = (s: string) => (s.trim() === '' ? null : Number(s));
 
 /** Adds, edits or renews a policy, or fills in the year before it. Renewing keeps the old one in the history. */
 export function PolicyForm({ data, buildingId, task, onClose }: { data: Data; buildingId?: string; task: PolicyTask; onClose: () => void }) {
@@ -28,6 +27,7 @@ export function PolicyForm({ data, buildingId, task, onClose }: { data: Data; bu
   const [endsOn, setEndsOn] = useState(start?.endsOn ?? addMonths(today(), 12));
   const [notes, setNotes] = useState(start?.notes ?? '');
   const [files, setFiles] = useState(start?.files ?? []);
+  const [was] = useState(task.do === 'edit' ? task.policy : undefined);
 
   const agents = [...new Set(data.policies.map((p) => p.contact).filter(Boolean))].sort();
 
@@ -45,7 +45,7 @@ export function PolicyForm({ data, buildingId, task, onClose }: { data: Data; bu
       ...terms, id: task.do === 'edit' ? task.policy.id : undefined, buildingId: building, kind: kind.trim(), company: company.trim(),
       policyNumber: policyNumber.trim(), contact: contact.trim(), endsOn, notes: notes.trim(), files,
       renewedById: start?.renewedById ?? null, renewalStartedOn: start?.renewalStartedOn ?? null, closedOn: start?.closedOn ?? null,
-    }, task.do === 'renew' ? task.policy.id : undefined);
+    }, task.do === 'renew' ? task.policy.id : undefined, was);
     onClose();
   };
 

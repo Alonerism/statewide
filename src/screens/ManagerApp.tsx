@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, DoorOpen, Droplets, Flame, Lightbulb, Plus, Refrigerator, X, type LucideIcon } from 'lucide-react';
-import { LIVE, addNote, addPhotos, addRepair, answerFixed, useSession } from '@/data/store';
+import { LIVE, addNote, addPhotos, addRepair, answerFixed, newId, useSession } from '@/data/store';
 import { SignOut } from './People';
 import { KeepOnPhone } from '@/ui/KeepOnPhone';
 import type { Data, Manager, Photo, Repair } from '@/data/types';
@@ -102,7 +102,7 @@ const problems: [string, LucideIcon][] = [
 ];
 
 /** An unsent report stays on the phone, so a locked screen or a closed page loses nothing. */
-interface Draft { building: string; unit: string | null; title: string; details: string; urgent: boolean }
+interface Draft { /** Picked when it is first sent, and kept, so sending again never makes a second report. */ id?: string; building: string; unit: string | null; title: string; details: string; urgent: boolean }
 const blank: Draft = { building: '', unit: null, title: '', details: '', urgent: false };
 const noPhotos: Photo[] = [];
 const draftKeys = (managerId: string) => [`statewide-draft-${managerId}`, `statewide-draft-${managerId}-photos`];
@@ -119,7 +119,9 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
   const { unit, title, details, urgent } = draft;
   const change = (part: Partial<Draft>) => setDraft({ ...draft, ...part });
   const b = mine.find((x) => x.id === draft.building) ?? mine[0];
-  const step = asked === 3 && title.trim() ? 3 : asked >= 2 && draft.building ? 2 : 1;
+  // A building that is no longer theirs is asked for again, or the report would go to another one.
+  const placed = mine.some((x) => x.id === draft.building);
+  const step = asked === 3 && title.trim() && placed ? 3 : asked >= 2 && placed ? 2 : 1;
   if (!b) return <main className="phone"><p className="empty">No building is assigned to you yet. Ask the office to add one.</p></main>;
 
   const pick = (id: string | null) => { change({ building: b.id, unit: id }); go('report-2'); };
@@ -129,8 +131,10 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
     setFailed(false);
     // In the sample, the kept copy makes room first. It comes back if sending fails.
     if (!LIVE) forget(photosKey);
+    const own = draft.id ?? newId();
+    change({ id: own });
     const id = await addRepair({
-      buildingId: b.id, unitId: unit, title: title.trim(), details: details.trim(), urgent, status: 'new', worker: '',
+      id: own, buildingId: b.id, unitId: unit, title: title.trim(), details: details.trim(), urgent, status: 'new', worker: '',
       scheduledOn: null, reportedOn: today(), doneOn: null, workDone: '', cost: null, reportedBy: manager.name, photos,
     });
     if (!id) {
@@ -189,7 +193,7 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
             <PhotoInput photos={photos} onChange={setPhotos} onBusy={setBusy} />
             {!photosKept && <p className="bad">There is no room to keep these photos. Send the report before you close this page.</p>}
             <Field label="Your report" rows={4} value={details} onChange={(v) => change({ details: v })} hint="When it started, how bad it is, when someone can come in." />
-            {failed && <p role="alert" className="bad">Not sent. Your report is still here. Try again, or remove a photo.</p>}
+            {failed && <p role="alert" className="bad">Not everything was sent. Your report is still here. Try again, or remove a photo. It will not be sent twice.</p>}
           </Form>
         </>
       )}
@@ -237,7 +241,7 @@ function Request({ data, repair: r, sent }: { data: Data; repair: Repair; sent: 
       {r.notes.length > 0 && <ul className="rows">{r.notes.map((n) => <li key={n.id}><div><time dateTime={n.on}>{showDay(n.on, false)}</time><span className="grow">{n.text}{n.by && <small>{n.by}</small>}</span></div></li>)}</ul>}
       {open && (
         <>
-          <Form submit="Add note" onSubmit={() => { if (note.trim()) addNote(r.id, note.trim()); setNote(''); }}>
+          <Form submit="Add note" onSubmit={async () => { if (note.trim() && await addNote(r.id, note.trim())) setNote(''); }}>
             <Field label="Tell the office something new" required value={note} onChange={setNote} />
           </Form>
           <PhotoInput photos={[]} onChange={async (p) => { if (await addPhotos(r.id, p)) toast('Photos sent to the office'); }} />

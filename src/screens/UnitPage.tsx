@@ -54,6 +54,7 @@ export function UnitPage({ data, building, unit, compare }: { data: Data; buildi
           <div><dt>Repairs so far</dt><dd>{items.length ? `${plural(items.length, 'repair')}${spent ? `, ${money(spent)}` : ''}` : 'None'}</dd></div>
         </dl>
         {unit.notes && <p>{unit.notes}</p>}
+        {!!unit.past?.length && <details><summary>Who lived here before</summary>{unit.past.map((t) => <p key={`${t.name}${t.until}`}>{t.name}, until {showDay(t.until)}</p>)}</details>}
       </div>
       <nav className="tabs" aria-label={`Apartment ${unit.label}`}>
         <a href={`#unit-${unit.id}`} aria-current={compare ? undefined : 'page'}>History</a>

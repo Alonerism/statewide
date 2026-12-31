@@ -28,7 +28,7 @@ export function LinkedJob({ token }: { token: string }) {
     <JobPage job={{ ...job, id: String(job.number), unit: job.unit ? `Apt ${job.unit}` : 'Whole building', address: job.address === job.building ? '' : job.address }}
       onSend={async (work, photos) => {
         try {
-          setJob(await link.report({ ...work, on: job.status === 'review' && job.finishedOn ? job.finishedOn : today() }, photos));
+          setJob(await link.report({ ...work, on: job.status === 'review' && job.finishedOn ? job.finishedOn : today(), knew: job.status }, photos));
           return true;
         } catch (e) {
           // Closed or turned off meanwhile. Anything else can be tried again.

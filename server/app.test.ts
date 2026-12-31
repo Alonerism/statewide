@@ -90,10 +90,10 @@ describe.skipIf(!base)('server', () => {
     const { data, me, users } = await office.data();
     const sample = sampleData();
     const sorted = <T extends { id: string }>(l: T[]) => [...l].sort((a, b) => a.id.localeCompare(b.id));
-    expect(sorted(data.units)).toEqual(sorted(sample.units));
+    expect(sorted(data.units)).toEqual(sorted(sample.units).map((u) => ({ ...u, past: [] })));
     expect(sorted(data.policies)).toEqual(sorted(sample.policies).map((p) => ({ ...p, files: [] })));
     expect(sorted(data.reminders)).toEqual(sorted(sample.reminders));
-    expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', hours: null, finishedOn: null, managerSays: '', workerPhone: '', toldOn: null, ...r, photos: [] })));
+    expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', hours: null, finishedOn: null, managerSays: '', workerPhone: '', toldOn: null, earlier: [], tenant: '', stuck: '', ...r, photos: [] })));
     expect(me.role).toBe('office');
     expect(users).toHaveLength(3 + (sample.dispatchers ?? []).length);
     expect(JSON.stringify(users)).not.toContain('scrypt');
@@ -491,7 +491,8 @@ describe.skipIf(!base)('server', () => {
       expect(data.units.every((u) => places.has(u.id) && u.rent === null && !u.notes && u.leaseEndsOn === null)).toBe(true);
       expect(data.units.find((u) => u.id === 'b2-402')?.phone).toBeTruthy();
       expect(data.buildings.every((b) => !b.notes)).toBe(true);
-      expect([users, data.managers, data.policies, data.reminders, data.dispatchers]).toEqual([[], [], [], [], []]);
+      expect(data.managers.flatMap((m) => m.buildingIds).every((b) => data.buildings.some((x) => x.id === b))).toBe(true);
+      expect([users, [], data.policies, data.reminders, data.dispatchers]).toEqual([[], [], [], [], []]);
       expect((await office.data()).data.dispatchers).toContainEqual({ id: 'd1', name: 'Sam Sender', phone: '' });
     });
     it('gives the job to someone on the list, or to someone else', async () => {
@@ -557,6 +558,130 @@ describe.skipIf(!base)('server', () => {
       expect(await office.status('POST', '/users/o1/link')).toBe(200);
     });
   });
+  describe('nothing gets lost, doubled or filed wrong', () => {
+    const jpeg = (n: number) => Uint8Array.from([...JPEG, n]);
+    const linkFor = async (id: string) => ((await (await office.ask('POST', `/repairs/${id}/link`)).json()) as { url: string }).url.split('#job-')[1];
+    const viaJob = (token: string, method: string, url: string, body?: unknown) => nobody.ask(method, url, body, { 'x-statewide': '1', 'x-job': token });
+    const report = { workDone: 'New washer', cost: 80, hours: 2, worker: '', on: '2026-12-30' };
+
+    it('keeps one report when it is sent again, with what was corrected and each photo once', async () => {
+      for (let i = 0; i < 2; i++) {
+        expect(await ramon.status('POST', '/repairs', request('n1', i ? { title: 'Broken door', unitId: 'b2-401' } : {}))).toBe(200);
+        expect(await ramon.status('PUT', '/repairs/n1/photos/n1p?on=2026-12-30', jpeg(1))).toBe(200);
+      }
+      expect(await office.repair('n1')).toMatchObject({ title: 'Broken door', unitId: 'b2-401', photos: [{ id: 'n1p' }] });
+      expect(await office.status('POST', '/repairs', request('n1'))).toBe(409);
+      await office.ask('PATCH', '/repairs/n1', { status: 'scheduled' });
+      expect(await ramon.status('POST', '/repairs', request('n1', { title: 'Too late' }))).toBe(200);
+      expect((await office.repair('n1'))?.title).toBe('Broken door');
+    });
+    it('stops the first worker\u2019s link when the job goes to another, but not when a name is corrected', async () => {
+      await office.ask('PATCH', '/repairs/n1', { worker: 'Jose Perez', workerPhone: '(818) 555-0101' });
+      const first = await linkFor('n1');
+      await office.ask('PATCH', '/repairs/n1', { worker: 'Jos\u00e9 P\u00e9rez Jr', workerPhone: '(818) 555-0101' });
+      expect((await viaJob(first, 'GET', '/job')).status).toBe(200);
+      await office.ask('PATCH', '/repairs/n1', { worker: 'Ana Cruz', workerPhone: '(818) 555-0202' });
+      expect((await viaJob(first, 'POST', '/job/report', report)).status).toBe(401);
+      expect(await office.repair('n1')).toMatchObject({ status: 'scheduled', worker: 'Ana Cruz', workDone: '' });
+    });
+    it('tells the office why a worker can not finish yet, until that changes', async () => {
+      const token = await linkFor('n1');
+      expect((await viaJob(token, 'POST', '/job/stuck', { reason: 'Part is missing', on: '2026-12-30', note: 'n1s' })).status).toBe(200);
+      expect(await office.repair('n1')).toMatchObject({ stuck: 'Part is missing', status: 'scheduled', notes: [{ text: 'Not finished yet: Part is missing', by: 'Ana Cruz' }] });
+      await office.ask('PATCH', '/repairs/n1', { urgent: true });
+      expect((await office.repair('n1'))?.stuck).toBe('Part is missing');
+      await office.ask('PATCH', '/repairs/n1', { scheduledOn: '2027-01-05' });
+      expect((await office.repair('n1'))?.stuck).toBe('');
+    });
+    it('keeps the first visit and its cost when the work has to be done again', async () => {
+      const token = await linkFor('n1');
+      expect((await viaJob(token, 'POST', '/job/report', report)).status).toBe(200);
+      for (let i = 0; i < 2; i++) expect(await office.status('POST', '/repairs/n1/send-back', { reason: 'Still drips' })).toBe(200);
+      expect(await office.repair('n1')).toMatchObject({ workDone: '', cost: null, earlier: [{ worker: 'Ana Cruz', workDone: 'New washer', cost: 80, hours: 2, why: 'Still drips', on: '2026-12-30' }] });
+      expect((await office.repair('n1'))?.earlier).toHaveLength(1);
+      expect(JSON.stringify((await ramon.repair('n1'))?.earlier)).toContain('"cost":null');
+      // Sent back by mistake.
+      await office.ask('PATCH', '/repairs/n1', { status: 'review', worker: 'Ana Cruz', workDone: 'New washer', cost: 80, hours: 2 });
+      expect(await office.repair('n1')).toMatchObject({ status: 'review', earlier: [], cost: 80 });
+      await office.ask('PATCH', '/repairs/n1', { status: 'done', doneOn: '2026-12-31' });
+      await office.ask('PATCH', '/repairs/n1', { status: 'review', doneOn: null });
+      expect(await office.repair('n1')).toMatchObject({ status: 'review', earlier: [], cost: 80 });
+      await office.ask('PATCH', '/repairs/n1', { status: 'done', doneOn: '2026-12-31' });
+      await office.ask('PATCH', '/repairs/n1', { status: 'new', doneOn: null });
+      expect(await office.repair('n1')).toMatchObject({ status: 'new', cost: null, worker: '', earlier: [{ cost: 80 }] });
+    });
+    it('does not let an old screen undo what someone else just did', async () => {
+      const before = await office.repair('n1');
+      await office.ask('PATCH', '/repairs/n1', { status: 'scheduled', worker: 'Ana Cruz' });
+      expect(await office.status('PATCH', '/repairs/n1', { worker: 'Bo Li', was: { worker: before!.worker } })).toBe(409);
+      expect(await office.status('PATCH', '/repairs/n1', { title: 'Front door', was: { title: before!.title } })).toBe(200);
+      expect(await office.repair('n1')).toMatchObject({ worker: 'Ana Cruz', title: 'Front door' });
+      await office.ask('PATCH', '/repairs/n1', { status: 'done', doneOn: '2026-12-31' });
+      expect(await office.status('PATCH', '/repairs/n1', { status: 'scheduled', was: { status: 'new' } })).toBe(409);
+      const was = (await office.data()).data.units.find((u) => u.id === 'b2-401')!;
+      await office.ask('PUT', '/units/b2-401', { ...was, phone: '818 555 0199' });
+      expect(await office.status('PUT', '/units/b2-401', { ...was, notes: 'Has a dog', was })).toBe(200);
+      expect((await office.data()).data.units.find((u) => u.id === 'b2-401')).toMatchObject({ phone: '818 555 0199', notes: 'Has a dog' });
+      expect(await office.status('PUT', '/units/b2-401', { ...was, phone: '1', was })).toBe(409);
+      const b = (await office.data()).data.buildings.find((x) => x.id === 'b2')!;
+      const units = (await office.data()).data.units.filter((u) => u.buildingId === 'b2').map(({ id, label }) => ({ id, label }));
+      const seen = { ...b, units: units.map((u) => u.label) };
+      await office.ask('PUT', '/buildings/b2', { ...b, units: [...units, { id: 'b2-new', label: '998' }] });
+      await office.ask('PUT', '/buildings/b2', { ...b, notes: 'New gate code', units, was: seen });
+      expect((await office.data()).data.units.some((u) => u.label === '998')).toBe(true);
+    });
+    it('moves a request that was sent in for the wrong apartment', async () => {
+      await ramon.ask('POST', '/repairs', request('n2'));
+      await ramon.ask('PUT', '/repairs/n2/photos/n2p?on=2026-12-30', jpeg(2));
+      expect(await office.status('PATCH', '/repairs/n2', { buildingId: 'b3', unitId: 'b2-402' })).toBe(409);
+      expect(await office.status('PATCH', '/repairs/n2', { buildingId: 'b3', unitId: 'b3-1A' })).toBe(200);
+      expect(await office.repair('n2')).toMatchObject({ buildingId: 'b3', unitId: 'b3-1A', photos: [{ id: 'n2p' }] });
+      expect(await ramon.status('PATCH', '/repairs/n2', { unitId: 'b3-1B' })).toBe(403);
+    });
+    it('remembers who lived there, for the office only', async () => {
+      const home = async (p: Person) => (await p.data()).data.units.find((u) => u.id === 'b2-402')!;
+      const u = await home(office);
+      await office.ask('PUT', '/units/b2-402', { ...u, tenant: 'Dana Whitfield', phone: '' });
+      await ramon.ask('POST', '/repairs', request('n3'));
+      await office.ask('PUT', '/units/b2-402', { ...u, tenant: 'Dana Whitfeild', phone: '' });
+      const past = (await home(office)).past!.length;
+      await office.ask('PUT', '/units/b2-402', { ...u, tenant: 'Omar Reyes', phone: '' });
+      expect((await home(office)).past).toHaveLength(past + 1);
+      expect((await home(office)).past![0].name).toBe('Dana Whitfeild');
+      expect((await office.repair('n3'))?.tenant).toBe('Dana Whitfield');
+      expect(JSON.stringify(await ramon.data())).not.toMatch(/Whitf/);
+    });
+    it('gives a corrected phone number to the jobs that worker still has', async () => {
+      await office.ask('PUT', '/workers/n9', { name: 'Bo Li', phone: '818 555 0100', email: '' });
+      await office.ask('PATCH', '/repairs/n3', { status: 'scheduled', worker: 'Bo Li', workerPhone: '818 555 0100' });
+      const token = await linkFor('n3');
+      await office.ask('PUT', '/workers/n9', { name: 'Robert Lee', phone: '818 555 0111', email: '' });
+      expect(await office.repair('n3')).toMatchObject({ worker: 'Robert Lee', workerPhone: '818 555 0111' });
+      expect((await viaJob(token, 'GET', '/job')).status).toBe(200);
+      expect(await office.status('PUT', '/workers/n9', { name: 'Robert Lee', phone: 'abc 12', email: '' })).toBe(400);
+    });
+    it('lets a manager take back a request until the office acts on it', async () => {
+      await ramon.ask('POST', '/repairs', request('n5'));
+      const celia = await enter('m2');
+      expect(await celia.status('POST', '/repairs/n5/cancel')).toBe(404);
+      for (let i = 0; i < 2; i++) expect(await ramon.status('POST', '/repairs/n5/cancel')).toBe(200);
+      expect(await office.repair('n5')).toBeUndefined();
+      expect((await db.query("select user_id from changes where record_id = 'n5' and after ->> 'deleted_at' is not null")).rows[0].user_id).toBe('m1');
+      expect(await ramon.status('POST', '/repairs/n3/cancel')).toBe(409);
+    });
+    it('shows managers the number for urgent calls, which only the office sets', async () => {
+      expect(await ramon.status('PUT', '/office', { urgentPhone: '818 555 0100' })).toBe(403);
+      expect((await ramon.data()).data.urgentPhone).toBe('');
+      expect(await office.status('PUT', '/office', { urgentPhone: '818 555 0100' })).toBe(200);
+      expect((await ramon.data()).data.urgentPhone).toBe('818 555 0100');
+    });
+    it('refuses a year or a cost that can only be a slip', async () => {
+      expect(await ramon.status('POST', '/repairs', request('n4', { reportedOn: '0202-12-30' }))).toBe(400);
+      expect(await office.status('PATCH', '/repairs/n3', { cost: 99_999_999 })).toBe(400);
+      expect(await office.status('PATCH', '/repairs/n3', { hours: 5000 })).toBe(400);
+    });
+  });
+
   describe('files from Yardi', () => {
     const file = (rows: string) => new TextEncoder().encode(`Prop Code,Name,Unit,Resident,Rent\n${rows}`);
     const add = async (rows: string) => ((await (await office.ask('POST', '/imports?name=roll.csv', file(rows))).json()) as { id: string }).id;
@@ -641,6 +766,30 @@ describe.skipIf(!base)('server', () => {
       await post('999,Unknown,1,X,1\n');
       expect(await newest()).toMatchObject({ status: 'waiting', held: 'It has a building that StateWide does not know.' });
       expect((await office.data()).data.buildings.some((b) => b.name === 'Unknown')).toBe(false);
+    });
+    it('notices an older report, and what was typed in after the day of a report', async () => {
+      const roll = async (on: string, tenant: string) => ((await (await office.ask('POST', '/imports?name=roll.csv', new TextEncoder().encode(`Rent Roll\nAs of Date: ${on}\n${new TextDecoder().decode(file(`9,Juniper,1A,${tenant},\n`))}`))).json()) as { id: string }).id;
+      const day = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('en-US');
+      const id = await roll(day(2), 'Newest Tenant');
+      const before = await open(id);
+      const [c] = before.changes.filter((x) => x.kind === 'changed');
+      expect(before.newerSaved).toBeNull();
+      expect(c.byHand).toBeUndefined();
+      expect(await office.status('POST', `/imports/${id}/approve`, { changes: [c.id] })).toBe(200);
+      expect(await unit('b3-1A')).toMatchObject({ tenant: 'Newest Tenant', past: [{ name: 'By itself' }, { name: 'Before' }, { name: 'Andre Lewis' }] });
+      const old = await open(await roll(day(-30), 'Old Tenant'));
+      expect(old.newerSaved).toBe(before.asOf);
+      expect(old.changes.find((x) => x.kind === 'changed')?.byHand).toMatch(/^2/);
+    });
+    it('keeps repairs on their apartment when the tenant moves out', async () => {
+      const here = async () => (await office.data()).data.repairs.filter((r) => r.unitId === 'b3-1A').map((r) => r.id);
+      await ramon.ask('POST', '/repairs', request('y1', { buildingId: 'b3', unitId: 'b3-1A' }));
+      const kept = await here();
+      const id = await add('9,Juniper,1A,VACANT,\n');
+      await office.ask('POST', `/imports/${id}/approve`, { changes: (await open(id)).changes.filter((c) => c.kind === 'changed').map((c) => c.id) });
+      expect((await unit('b3-1A'))?.tenant).toBe('');
+      expect(await here()).toEqual(kept);
+      expect((await office.repair('y1'))?.tenant).toBe('Newest Tenant');
     });
     it('is closed to managers', async () => {
       expect(await ramon.status('GET', '/imports')).toBe(403);

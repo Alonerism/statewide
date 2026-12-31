@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { Camera, X } from 'lucide-react';
+import { newId } from '@/data/store';
 import type { Photo } from '@/data/types';
 import { showDay, today } from '@/lib/dates';
 import { Dialog } from './bits';
@@ -30,7 +31,7 @@ export function PhotoInput({ photos, onChange, onBusy, after = false, label = 'A
     const bad: string[] = [];
     for (const f of files) {
       try {
-        added.push({ id: Math.random().toString(36).slice(2, 10), url: await shrink(f), on: today(), after });
+        added.push({ id: newId(), url: await shrink(f), on: today(), after });
       } catch {
         bad.push(f.name);
       }

@@ -4,7 +4,8 @@ import { z } from 'zod';
 import type { ImportColumns, ImportFile, ImportReview, SendKey } from '../src/data/types';
 import { body, key, stop, type Env } from './app';
 import { transaction, type Db, type Tx } from './db';
-import { compare, doubts, guess, hasTitleRows, headingsOf, readTable, readUnits, TOP, UnreadableFile, type KnownBuilding } from './yardi';
+import { rememberTenant } from './keep';
+import { asOf, compare, doubts, guess, hasTitleRows, headingsOf, readTable, readUnits, TOP, UnreadableFile, type KnownBuilding } from './yardi';
 
 const KEEP_DAYS = 30;
 const MAX_WAITING = 50;
@@ -90,11 +91,30 @@ async function look(q: Pick<Db, 'query'>, id: string) {
   const confirmed = at >= 0 && (plan.columns.property !== undefined || property !== '' || titled);
   const { buildings, warnings } = confirmed ? readUnits(table, plan.headingRow, plan.columns, property) : { buildings: [], warnings: [] };
   const result = compare(buildings, confirmed ? await knownBuildings(q) : []);
-  const review: ImportReview = { file, rows: top, ...plan, property, titled, confirmed, changes: result.changes.map((x) => x.shown), same: result.same, warnings };
+  const day = asOf(table, plan.headingRow);
+  // Only a file with apartments counts. A property list says nothing about who lives where.
+  const newest = (await q.query("select max(as_of) as on from imports where status = 'approved'")).rows[0].on as string | null;
+  const hand = confirmed && day ? await changedByHand(q, day) : new Map<string, string>();
+  const changes = result.changes.map(({ shown, step }) => {
+    const on = step?.do === 'change' ? hand.get(step.unitId) : undefined;
+    return on ? { ...shown, byHand: on } : shown;
+  });
+  const review: ImportReview = { file, rows: top, ...plan, property, titled, confirmed, changes, same: result.same, warnings, asOf: day, newerSaved: day && plan.columns.unit !== undefined && newest && newest > day ? newest : null };
   return { review, result, table };
 }
 
-async function save(tx: Tx, result: ReturnType<typeof compare>, accept: Set<string>): Promise<number> {
+/** Apartments whose tenant or rent someone typed in after the day of the file, with the day they did. The file can't know about that. */
+async function changedByHand(q: Pick<Db, 'query'>, since: string): Promise<Map<string, string>> {
+  const { rows } = await q.query(
+    `select record_id as id, max(at)::date as on from changes c
+     where record = 'units' and action = 'update' and user_id is not null and at::date > $1
+       and (before -> 'tenant', before -> 'phone', before -> 'rent', before -> 'lease_ends_on') is distinct from (after -> 'tenant', after -> 'phone', after -> 'rent', after -> 'lease_ends_on')
+       and user_id not like 'import %' and not exists (select from imports i where i.decided_at = c.at)
+     group by record_id`, [since]);
+  return new Map(rows.map((r) => [r.id, r.on]));
+}
+
+async function save(tx: Tx, result: ReturnType<typeof compare>, accept: Set<string>, on: string | null): Promise<number> {
   for (const l of result.links) await tx.query(`update ${l.table} set yardi_code = $2 where id = $1`, [l.id, l.code]);
   const addUnit = (buildingId: string, u: { code: string; tenant?: string; phone?: string; rent?: number; leaseEndsOn?: string }) =>
     // An apartment that was taken off the building earlier comes back with its history.
@@ -113,12 +133,19 @@ async function save(tx: Tx, result: ReturnType<typeof compare>, accept: Set<stri
         [id, step.building.code, step.building.name, step.building.address]);
       for (const u of step.building.units) await addUnit(id, u);
     } else {
+      if (step.to.tenant !== undefined) {
+        const { rows } = await tx.query('select id, tenant, phone from units where id = $1', [step.unitId]);
+        await rememberTenant(tx, rows[0], step.to.tenant, on);
+      }
       const names = Object.keys(step.to) as (keyof typeof step.to)[];
       await tx.query(`update units set ${names.map((n, i) => `${n} = $${i + 2}`).join(', ')} where id = $1`, [step.unitId, ...names.map((n) => step.to[n])]);
     }
   }
   return saved;
 }
+
+/** The day to remember for a rent roll. A property list has none, because it says nothing about who lives where. */
+const about = (review: ImportReview) => (review.columns.unit === undefined ? null : review.asOf);
 
 /** Saves the whole file or nothing of it. Whatever goes wrong, the file is still there for the office. */
 async function saveByItself(db: Db, id: string, sender: string) {
@@ -127,10 +154,10 @@ async function saveByItself(db: Db, id: string, sender: string) {
     held = await transaction(db, `import ${id}`, async (tx) => {
       await tx.query('lock table buildings, units in share row exclusive mode');
       const { result, review } = await look(tx, id);
-      const doubt = review.confirmed ? doubts(result, review.warnings.length) : 'Someone has to check the columns of this kind of report once.';
+      const doubt = review.newerSaved ? 'A newer report was already saved.' : review.changes.some((x) => x.byHand) ? 'Someone changed some of these apartments by hand after the day of this report.' : review.confirmed ? doubts(result, review.warnings.length) : 'Someone has to check the columns of this kind of report once.';
       if (doubt) return doubt;
-      const count = await save(tx, result, new Set(result.changes.map((x) => x.shown.id)));
-      await tx.query(`update imports set status = 'approved', content = null, decided_by = $2, decided_at = now(), saved = $3 where id = $1`, [id, `${sender}, automatically`, count]);
+      const count = await save(tx, result, new Set(result.changes.map((x) => x.shown.id)), review.asOf);
+      await tx.query(`update imports set status = 'approved', content = null, decided_by = $2, decided_at = now(), saved = $3, as_of = $4 where id = $1`, [id, `${sender}, automatically`, count, about(review)]);
       return '';
     });
   } catch (e) {
@@ -179,8 +206,8 @@ export function addImports(api: Hono<Env>, db: Db) {
       if (!review.confirmed) throw stop(400, 'Check the columns first.');
       const now = new Set(result.changes.filter((x) => x.step).map((x) => x.shown.id));
       if (changes.some((x) => !now.has(x))) throw stop(409, 'Something changed in StateWide since you opened this. Look at the list again.');
-      const count = await save(tx, result, new Set(changes));
-      await tx.query(`update imports set status = 'approved', content = null, decided_by = $2, decided_at = now(), saved = $3 where id = $1`, [id, c.get('me').name, count]);
+      const count = await save(tx, result, new Set(changes), review.asOf);
+      await tx.query(`update imports set status = 'approved', content = null, decided_by = $2, decided_at = now(), saved = $3, as_of = $4 where id = $1`, [id, c.get('me').name, count, about(review)]);
       return count;
     });
     return c.json({ saved });

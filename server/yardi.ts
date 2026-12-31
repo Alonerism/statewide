@@ -341,6 +341,17 @@ export function compare(file: FileBuilding[], known: KnownBuilding[]): Compariso
   return out;
 }
 
+/** The day a report is about, from the lines above its headings, such as As of Date: 12/30/2026. */
+export function asOf(table: Table, headingRow: number): string | null {
+  for (const row of table.slice(0, headingRow + 1))
+    for (const cell of row) {
+      const found = cell.match(/\bas of\b[^\d]{0,12}(\d.*)$/i);
+      const on = found && day(found[1]);
+      if (on) return on;
+    }
+  return null;
+}
+
 /** Why a file should not be saved without a person looking at it, or empty when it only holds ordinary changes. */
 export function doubts(result: Comparison, warnings: number): string {
   const count = (test: (c: ImportChange) => boolean) => result.changes.filter((x) => test(x.shown)).length;

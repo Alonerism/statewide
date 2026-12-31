@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cp, mkdir, readdir, rename, rm } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { sampleData } from '../src/data/sample';
@@ -29,13 +29,32 @@ async function backup(folder: string) {
       .on('error', () => fail(new Error('pg_dump did not start. It comes with Postgres and has to be on the PATH.')))
       .on('exit', (code) => (code === 0 ? ok() : fail(new Error('pg_dump failed, so there is no new backup.')))),
   );
+  // Reads it back in full, so a damaged backup is found now and not on the day it is needed.
+  await new Promise<void>((ok, fail) =>
+    spawn('pg_restore', ['--file=-', `${file}.part`], { stdio: ['ignore', 'ignore', 'inherit'] })
+      .on('error', () => fail(new Error('pg_restore did not start. It comes with Postgres and has to be on the PATH.')))
+      .on('exit', (code) => (code === 0 ? ok() : fail(new Error('The new backup can not be read back, so it was not kept.')))),
+  );
   await rename(`${file}.part`, file);
-  // A stored file never changes, so only new ones are copied.
   await mkdir(s.filesFolder, { recursive: true });
-  await cp(s.filesFolder, path.join(folder, 'files'), { recursive: true, force: false, filter: (f) => !f.endsWith('.part') });
+  await copyNew(s.filesFolder, path.join(folder, 'files'));
   const dumps = (await readdir(folder)).filter((f) => /^statewide-\d{4}-\d\d-\d\d\.dump$/.test(f)).sort();
   for (const old of dumps.slice(0, -KEEP)) await rm(path.join(folder, old));
   return file;
+}
+
+/** A stored file never changes, so only new ones are copied. One that was cut off by a full disk or a restart is copied again. */
+async function copyNew(from: string, to: string) {
+  const size = (f: string) => stat(f).then((x) => x.size, () => -1);
+  for (const e of await readdir(from, { recursive: true, withFileTypes: true })) {
+    if (!e.isFile() || e.name.endsWith('.part')) continue;
+    const source = path.join(e.parentPath, e.name);
+    const copy = path.join(to, path.relative(from, source));
+    if ((await size(copy)) === (await size(source))) continue;
+    await mkdir(path.dirname(copy), { recursive: true });
+    await copyFile(source, `${copy}.part`);
+    await rename(`${copy}.part`, copy);
+  }
 }
 
 function pgEnv(address: string) {

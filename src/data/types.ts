@@ -19,6 +19,8 @@ export interface Unit {
   notes: string;
   rent: number | null;
   leaseEndsOn: Day | null;
+  /** Who lived here before, newest first. Office only. */
+  past?: { name: string; until: Day }[];
 }
 
 /** A manager who looks after buildings and sends in requests. */
@@ -88,6 +90,17 @@ export interface Note {
   by: string;
 }
 
+/** Work that did not fix it, or that was done before the repair was opened again. */
+export interface Visit {
+  on: Day;
+  worker: string;
+  workDone: string;
+  cost: number | null;
+  hours: number | null;
+  /** What was still wrong afterwards. */
+  why: string;
+}
+
 export interface Repair {
   id: string;
   number: number;
@@ -116,10 +129,16 @@ export interface Repair {
   /** What the building manager answered to "Is it fixed?". */
   managerSays?: '' | 'yes' | 'no';
   reportedBy: string;
+  /** Why the worker could not finish yet. Empty or left out otherwise. */
+  stuck?: string;
   /** Why it is still open after it was reported finished. Empty otherwise. */
   sentBack: string;
   /** Who in the office closed it. Empty while it is open. */
   approvedBy: string;
+  /** Earlier tries, oldest first. `cost` and `hours` are only the latest one's. costOf() in lib/logic.ts adds them up. */
+  earlier?: Visit[];
+  /** Who lived in the apartment when it was sent in. Office only, and empty when that is not known. */
+  tenant?: string;
   photos: Photo[];
   notes: Note[];
 }
@@ -170,6 +189,8 @@ export interface Data {
   managers: Manager[];
   dispatchers?: Dispatcher[];
   workers?: Worker[];
+  /** Whom managers call when something can't wait. Empty until the office fills it in. */
+  urgentPhone?: string;
   buildings: Building[];
   units: Unit[];
   repairs: Repair[];
@@ -207,6 +228,8 @@ export interface ImportChange {
   label: string;
   /** What would change. For a new building or apartment, `from` is empty. Dates are 'YYYY-MM-DD'. */
   fields: { field: 'address' | 'apartments' | 'tenant' | 'phone' | 'rent' | 'leaseEndsOn'; from: string; to: string }[];
+  /** The day someone typed in something newer than this file. Leave it out unless the person ticks it. */
+  byHand?: Day;
 }
 
 export interface ImportReview {
@@ -225,6 +248,10 @@ export interface ImportReview {
   changes: ImportChange[];
   /** Apartments that are the same in both. */
   same: number;
+  /** The day the report is about, when it says so. */
+  asOf: Day | null;
+  /** The day of a newer report that is already saved, or null. This file would then bring back old tenants. */
+  newerSaved: Day | null;
   /** Rows that could not be read in full, in words to show. */
   warnings: string[];
 }

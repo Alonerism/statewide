@@ -207,7 +207,8 @@ const shown = (field: keyof typeof names, value: string) => (!value ? 'empty' : 
 function Changes({ review, onColumns, onStale }: { review: ImportReview; onColumns: () => void; onStale: () => void }) {
   const real = review.changes.filter((c) => c.kind !== 'missing');
   const missing = review.changes.filter((c) => c.kind === 'missing');
-  const [off, setOff] = useState<string[]>([]);
+  // What someone typed in after the day of this report is probably right, so the file doesn't replace it by itself.
+  const [off, setOff] = useState<string[]>(() => real.filter((c) => c.byHand).map((c) => c.id));
   const [wrong, setWrong] = useState('');
   const [sure, setSure] = useState(false);
   const ticked = real.filter((c) => !off.includes(c.id)).map((c) => c.id);
@@ -232,13 +233,15 @@ function Changes({ review, onColumns, onStale }: { review: ImportReview; onColum
           {c.fields.filter((f) => !(c.kind === 'building' && f.field === 'address' && f.to === c.buildingName)).map((f) => (
             <small key={f.field}>{names[f.field]}: {c.kind === 'changed' && <><s>{shown(f.field, f.from)}</s> <ArrowRight aria-label="becomes" /> </>}<b>{shown(f.field, f.to)}</b></small>
           ))}
+          {c.byHand && <small className="bad">Someone changed this apartment in StateWide on {showDay(c.byHand)}, after this report. Tick it only if the report is right.</small>}
         </span>
       </label>
     </li>
   );
   return (
     <>
-      <p className="facts">{real.length ? `${plural(real.length, 'change')} to look over. ` : 'Nothing to change. '}{review.same > 0 && `${plural(review.same, 'apartment')} the same in both.`}</p>
+      <p className="facts">{real.length ? `${plural(real.length, 'change')} to look over. ` : 'Nothing to change. '}{review.same > 0 && `${plural(review.same, 'apartment')} the same in both.`}{review.asOf && ` The report is from ${showDay(review.asOf)}.`}</p>
+      {review.newerSaved && <p className="note back-note" role="alert"><b>This report is older than one you already saved, from {showDay(review.newerSaved)}.</b> Saving it would bring back earlier tenants and rents.</p>}
       {review.warnings.length > 0 && (
         <div className="note back-note"><b>Not everything could be read</b><ul>{review.warnings.map((w) => <li key={w}>{w}</li>)}</ul></div>
       )}
