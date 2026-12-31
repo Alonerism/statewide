@@ -1,0 +1,78 @@
+import { useEffect, useRef, useState } from 'react';
+import { BellRing, Siren } from 'lucide-react';
+import { LIVE, markSeen } from '@/data/store';
+import type { Data } from '@/data/types';
+import { relative } from '@/lib/dates';
+import { unitName, waitingUrgent } from '@/lib/logic';
+
+const AGAIN_MS = 120_000;
+/** Enough to be heard after lunch, and not all night in an empty office. */
+const TIMES = 10;
+
+/** Two short tones. Browsers stay silent until the person has clicked something on the page. */
+function chime() {
+  try {
+    const audio = new AudioContext();
+    [0, 0.25].forEach((at, i) => {
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      tone.frequency.value = i ? 880 : 660;
+      volume.gain.setValueAtTime(0.2, audio.currentTime + at);
+      volume.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + at + 0.4);
+      tone.connect(volume).connect(audio.destination);
+      tone.start(audio.currentTime + at);
+      tone.stop(audio.currentTime + at + 0.45);
+    });
+    setTimeout(() => void audio.close(), 1500);
+  } catch {
+    // No sound here. The banner is still there.
+  }
+}
+
+const canNotify = LIVE && 'Notification' in window;
+
+/** A message can wait on a screen that nobody looks at, so an urgent request stays on top of every page until someone takes it. */
+export function UrgentNow({ data }: { data: Data }) {
+  const waiting = waitingUrgent(data);
+  const first = waiting[0];
+  const place = first && `${data.buildings.find((b) => b.id === first.buildingId)?.name}, ${unitName(data, first.unitId)}`;
+  const ids = waiting.map((r) => r.id).join();
+  const known = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    const now = ids ? ids.split(',') : [];
+    const fresh = known.current ? now.filter((id) => !known.current!.has(id)) : [];
+    known.current = new Set([...(known.current ?? []), ...now]);
+    if (!now.length) return;
+    if (fresh.length) {
+      chime();
+      if (canNotify && Notification.permission === 'granted') {
+        const note = new Notification(`Urgent: ${first.title}`, { body: place, tag: fresh[0], requireInteraction: true });
+        note.onclick = () => { window.focus(); location.hash = `repair-${fresh[0]}`; note.close(); };
+      }
+    }
+    const before = document.title;
+    document.title = `(${now.length}) Urgent request`;
+    let left = LIVE ? TIMES : 0;
+    const again = setInterval(() => { if (left-- > 0) chime(); }, AGAIN_MS);
+    return () => { document.title = before; clearInterval(again); };
+    // Only a change in which requests wait matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids]);
+
+  if (!first) return null;
+  return (
+    <aside className="urgent-now" role="alert">
+      <Siren aria-hidden />
+      <a href={`#repair-${first.id}`}><b>Urgent: {first.title}</b><small>{place}. Sent {relative(first.reportedOn)} by {first.reportedBy}{waiting.length > 1 && `. ${waiting.length - 1} more waiting`}</small></a>
+      <button onClick={() => { markSeen(first.id); location.hash = `repair-${first.id}`; }}>I’m on it</button>
+    </aside>
+  );
+}
+
+/** Asked once for each computer, on the home page and not in the middle of an emergency. */
+export function NotifyMe() {
+  const [state, setState] = useState(canNotify ? Notification.permission : 'denied');
+  if (state !== 'default') return null;
+  return <p className="notify"><button className="quiet" onClick={() => void Notification.requestPermission().then(setState)}><BellRing /> Show urgent requests on this computer, even over other windows</button></p>;
+}

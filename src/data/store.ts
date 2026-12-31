@@ -75,6 +75,7 @@ function merge(saved: Saved[]) {
       workers: s.workers ? upsertAll(data.workers ?? [], s.workers) : data.workers,
       policies: upsertAll(data.policies, s.policies),
       reminders: upsertAll(data.reminders, s.reminders),
+      managers: upsertAll(data.managers, s.managers),
       urgentPhone: s.urgentPhone ?? data.urgentPhone,
     };
   }
@@ -155,7 +156,7 @@ const upload = (repairId: string, photos: Photo[]) =>
 export async function addRepair(draft: Omit<Repair, 'number' | 'notes' | 'approvedBy' | 'sentBack'>): Promise<string | null> {
   const { id, photos } = draft;
   const number = Math.max(1000, ...data.repairs.map((r) => r.number)) + 1;
-  if (!LIVE && !set({ ...data, repairs: [...data.repairs, { ...draft, number, notes: [], sentBack: '', approvedBy: draft.status === 'done' ? byMe() : '' }] })) return null;
+  if (!LIVE && !set({ ...data, repairs: [...data.repairs, { ...draft, number, notes: [], sentBack: '', seenBy: currentViewer() === 'office' ? byMe() : '', approvedBy: draft.status === 'done' ? byMe() : '' }] })) return null;
   const saved = deliver({ method: 'POST', path: '/repairs', body: { ...draft, photos: undefined } }, true);
   const sent = await Promise.all(upload(id, photos).map((p) => deliver(p, true)));
   return (await saved) && sent.every(Boolean) ? id : null;
@@ -168,9 +169,21 @@ const before = (r: Partial<Repair> | undefined, c: RepairChange) => r && Object.
 
 /** False when the sample had no room for it. `was` is the repair as the form showed it, if there was a form. */
 export function updateRepair(id: string, c: RepairChange, was = data.repairs.find((r) => r.id === id)): boolean {
-  const shown = change(id, (r) => ({ ...c, ...undone(r, c), ...((c.status ?? r.status) !== 'scheduled' || (c.worker ?? r.worker) !== r.worker || (c.scheduledOn !== undefined && c.scheduledOn !== r.scheduledOn) ? { stuck: '' } : {}), ...((c.status ?? r.status) === 'done' ? { approvedBy: r.approvedBy || byMe(), sentBack: '' } : { approvedBy: '' }) }));
+  const shown = change(id, (r) => ({ ...c, ...undone(r, c), ...((c.status ?? r.status) !== 'scheduled' || (c.worker ?? r.worker) !== r.worker || (c.scheduledOn !== undefined && c.scheduledOn !== r.scheduledOn) ? { stuck: '' } : {}), ...((c.status ?? r.status) === 'done' ? { approvedBy: r.approvedBy || byMe(), sentBack: '' } : { approvedBy: '' }), ...(c.urgent && { seenBy: r.seenBy || byMe() }) }));
   send({ method: 'PATCH', path: `/repairs/${id}`, body: { ...c, was: before(was, c) } });
   return shown;
+}
+
+/** The banner goes away on every office screen, and the manager sees that someone has it. */
+export function markSeen(id: string) {
+  change(id, (r) => ({ seenBy: r.seenBy || byMe() }));
+  send({ method: 'POST', path: `/repairs/${id}/seen` });
+}
+
+/** This manager did not pick up. Everyone who makes the weekly calls sees it. */
+export function markMissed(managerId: string) {
+  set({ ...data, managers: data.managers.map((m) => (m.id === managerId ? { ...m, missedAt: new Date().toISOString() } : m)) });
+  send({ method: 'PUT', path: `/managers/${managerId}/missed` });
 }
 
 /** The manager's answer to "Is it fixed?", for the office's weekly check. */

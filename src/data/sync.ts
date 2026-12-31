@@ -232,8 +232,9 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
   }
 
   void refresh();
+  // The office also hears of urgent requests while StateWide is behind another window.
   setInterval(() => {
-    if (session.status === 'ready' && document.visibilityState === 'visible') void refresh();
+    if (session.status === 'ready' && (document.visibilityState === 'visible' || session.me?.role === 'office')) void refresh();
   }, REFRESH_MS);
   addEventListener('focus', () => {
     if (session.status === 'ready') void refresh();

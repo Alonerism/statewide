@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { Data, User } from '../src/data/types';
 import { choosePassword, fingerprint, createPasswordLink, Limiter, listUsers, PASSWORD_MIN, sessionFor, signIn, signOut } from './auth';
-import { forDispatcher, isPassedOn, readAll, readBuildings, readPolicies, readReminders, readRepairFor, readRepairs, readUnits, readWorkers } from './data';
+import { forDispatcher, isPassedOn, readAll, readBuildings, readManagers, readPolicies, readReminders, readRepairFor, readRepairs, readUnits, readWorkers } from './data';
 import { createEntryLink, createHomeLink, createJobLink, enterWithLink, jobFor, readJob, removeEntry, removeJobLinks } from './links';
 import { transaction, type Db, type Tx } from './db';
 import { fileType, type FileStore } from './files';
@@ -372,11 +372,11 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
       }
       await tx.query(
         `insert into repairs (id, building_id, unit_id, title, details, urgent, status, worker, scheduled_on, reported_on, done_on, work_done, cost,
-           reported_by, reported_by_id, approved_by, approved_by_id, type, hours, finished_on, worker_phone, told_on, tenant)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22,
+           reported_by, reported_by_id, approved_by, approved_by_id, type, hours, finished_on, worker_phone, told_on, seen_by, tenant)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
            case when $7 = 'done' then '' else coalesce((select tenant from units where id = $3), '') end)`,
         [r.id, r.buildingId, r.unitId, r.title, r.details, r.urgent, r.status, r.worker, r.scheduledOn, r.reportedOn, doneOn, r.workDone, r.cost,
-          me.name, me.id, doneOn ? me.name : '', doneOn ? me.id : null, r.type ?? '', r.hours ?? null, r.finishedOn ?? null, r.workerPhone ?? '', r.toldOn ?? null],
+          me.name, me.id, doneOn ? me.name : '', doneOn ? me.id : null, r.type ?? '', r.hours ?? null, r.finishedOn ?? null, r.workerPhone ?? '', r.toldOn ?? null, me.role === 'office' ? me.name : ''],
       );
     });
     return sendRepair(c, r.id);
@@ -466,6 +466,8 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
           sent.workerPhone ?? (has('worker', r.worker) === r.worker ? r.worker_phone : ''), sent.toldOn === undefined && has('worker', r.worker) !== r.worker ? null : has('toldOn', r.told_on),
           // Sent in for the wrong place. Another building without an apartment means the whole building.
           has('buildingId', r.building_id), sent.unitId === undefined ? (has('buildingId', r.building_id) === r.building_id ? r.unit_id : null) : sent.unitId]);
+      // Whoever marks it as urgent has seen it.
+      if (sent.urgent && me.role === 'office') await tx.query("update repairs set seen_by = $2 where id = $1 and seen_by = ''", [repairId, me.name]);
     });
     return sendRepair(c, repairId);
   });
@@ -552,6 +554,25 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     const { urgentPhone } = await body(c, z.object({ urgentPhone: phoneNumber }));
     await change(c, (tx) => tx.query('update office set urgent_phone = $1', [urgentPhone]));
     return send(c, { urgentPhone });
+  });
+
+  /** The first one who takes it keeps it, so two people don't both start calling. */
+  api.post('/repairs/:id/seen', async (c) => {
+    const repairId = key(c);
+    await change(c, async (tx) => {
+      await repairFor(tx, c.get('me'), repairId);
+      await tx.query("update repairs set seen_by = $2 where id = $1 and seen_by = ''", [repairId, c.get('me').name]);
+    });
+    return sendRepair(c, repairId);
+  });
+
+  api.put('/managers/:id/missed', async (c) => {
+    const managerId = key(c);
+    await change(c, async (tx) => {
+      const { rowCount } = await tx.query("update users set missed_at = now() where id = $1 and role = 'manager' and active", [managerId]);
+      if (!rowCount) throw stop(404, 'That manager is no longer there.');
+    });
+    return send(c, { managers: await readManagers(db, await listUsers(db, managerId)) });
   });
 
   api.post('/repairs/:id/send-back', async (c) => {

@@ -1,4 +1,4 @@
-import type { Building, Data, Note, Photo, Policy, PolicyFile, Reminder, Repair, Unit, User, Worker } from '../src/data/types';
+import type { Building, Data, Manager, Note, Photo, Policy, PolicyFile, Reminder, Repair, Unit, User, Worker } from '../src/data/types';
 import type { Db } from './db';
 
 type Queryable = Pick<Db, 'query'>;
@@ -44,7 +44,7 @@ export const readReminders = (db: Queryable, only: Only = {}) =>
 export async function readRepairs(db: Queryable, only: Only = {}): Promise<Repair[]> {
   const repairs = await rows<Repair>(db, `select id, number, building_id as "buildingId", unit_id as "unitId", title, details, urgent, type, status, worker,
     scheduled_on as "scheduledOn", reported_on as "reportedOn", done_on as "doneOn", work_done as "workDone", cost, hours, finished_on as "finishedOn", manager_says as "managerSays", worker_phone as "workerPhone", told_on as "toldOn", sent_back as "sentBack",
-    reported_by as "reportedBy", approved_by as "approvedBy", earlier, tenant, stuck
+    reported_by as "reportedBy", approved_by as "approvedBy", earlier, tenant, stuck, seen_by as "seenBy"
     from repairs where deleted_at is null and ${limit('building_id', 'id')} order by number`, only);
   const child = `join repairs r on r.id = x.repair_id where r.deleted_at is null and ${limit('r.building_id', 'r.id')} order by x.created_at, x.id`;
   const notes = await rows<Note & { repairId: string }>(db, `select x.id, x.repair_id as "repairId", x.written_on as "on", x.text, x.written_by as "by" from notes x ${child}`, only);
@@ -81,12 +81,19 @@ export async function readRepairFor(db: Queryable, me: User, id: string): Promis
 
 const readUrgentPhone = async (db: Queryable): Promise<string> => (await db.query('select urgent_phone from office')).rows[0]?.urgent_phone ?? '';
 
+/** For the office's weekly calls, with who did not pick up. */
+export async function readManagers(db: Queryable, users: User[]): Promise<Manager[]> {
+  const missed = new Map((await db.query('select id, missed_at from users where missed_at is not null')).rows.map((r) => [r.id, new Date(r.missed_at).toISOString()]));
+  return managers(users).map((m) => (missed.has(m.id) ? { ...m, missedAt: missed.get(m.id) } : m));
+}
+
+const managers = (list: User[]): Manager[] => list.filter((u) => u.role === 'manager' && u.active).map(({ id, name, phone, buildingIds }) => ({ id, name, phone, buildingIds }));
+
 /** Everything this person may see, and nothing else. */
 export async function readAll(db: Queryable, me: User, users: User[]): Promise<Data> {
-  const managers = (list: User[]) => list.filter((u) => u.role === 'manager' && u.active).map(({ id, name, phone, buildingIds }) => ({ id, name, phone, buildingIds }));
   if (me.role === 'office') {
     return {
-      managers: managers(users), buildings: await readBuildings(db), units: await readUnits(db), repairs: await readRepairs(db),
+      managers: await readManagers(db, users), buildings: await readBuildings(db), units: await readUnits(db), repairs: await readRepairs(db),
       policies: await readPolicies(db), reminders: await readReminders(db), workers: await readWorkers(db), urgentPhone: await readUrgentPhone(db),
       dispatchers: users.filter((u) => u.role === 'dispatcher' && u.active).map(({ id, name, phone }) => ({ id, name, phone })),
     };

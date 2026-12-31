@@ -5,6 +5,7 @@ import { plural } from '@/lib/dates';
 import { byName, getAlerts, groupChecks, groupUninsured, leaseEnding } from '@/lib/logic';
 import { AlertList } from '@/ui/bits';
 import { Facade, Sky } from '@/ui/Facade';
+import { NotifyMe } from '@/ui/UrgentNow';
 import { BuildingForm } from '@/ui/forms';
 
 const SHOWN = 5;
@@ -60,6 +61,7 @@ export function Home({ data }: { data: Data }) {
 
       <section className="todo">
         <h2>What needs you</h2>
+        <NotifyMe />
         {alerts.length ? <AlertList alerts={all ? alerts : alerts.slice(0, SHOWN)} where={(id) => data.buildings.find((b) => b.id === id)?.name ?? ''} /> : <p className="empty">You are all caught up.</p>}
         {alerts.length > SHOWN && <button className="quiet" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${alerts.length}`}</button>}
       </section>

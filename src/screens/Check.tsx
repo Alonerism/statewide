@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check as Tick, ChevronDown, Phone, PhoneMissed } from 'lucide-react';
-import { LIVE, closeRepair, sendBack, updateRepair } from '@/data/store';
+import { LIVE, closeRepair, markMissed, sendBack, updateRepair } from '@/data/store';
 import type { Data, Repair } from '@/data/types';
 import { addDays, money, plural, relative, showDay, today } from '@/lib/dates';
 import { unitName } from '@/lib/logic';
@@ -52,7 +52,7 @@ export function Verdict({ repair: r, onDone }: { repair: Repair; onDone?: () => 
 }
 
 /** Missed calls only matter for the round they were made in, so they fade after this many days. */
-const ROUND = 5;
+const ROUND_MS = 5 * 86_400_000;
 const CLOSED_SHOWN = 14;
 
 /** One call per manager: everything reported finished in their buildings, closed or kept open while talking. */
@@ -60,9 +60,10 @@ export function Check({ data }: { data: Data }) {
   /** Jobs answered in this visit stay where they are, so a second click never lands on the next job. */
   const [handled, setHandled] = useState<string[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
-  const [missed, setMissed] = useKept<Record<string, string>>('statewide-no-answer', {});
-  const since = addDays(today(), -ROUND);
-  const missedOn = (id: string) => (missed[id]?.slice(0, 10) > since ? missed[id].slice(11) : '');
+  const missedOn = (id: string) => {
+    const at = data.managers.find((m) => m.id === id)?.missedAt;
+    return at && Date.now() - Date.parse(at) < ROUND_MS ? new Date(at).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+  };
 
   const finished = data.repairs.filter((r) => r.status === 'review');
   const managersOf = (r: Repair) => data.managers.filter((m) => m.buildingIds.includes(r.buildingId));
@@ -83,8 +84,7 @@ export function Check({ data }: { data: Data }) {
   const place = (r: Repair) => `${data.buildings.find((b) => b.id === r.buildingId)?.name}, ${unitName(data, r.unitId)}`;
   const done = (group: string, ids: string[]) => { setPicked(group); setHandled((all) => [...new Set([...all, ...ids])]); };
   const noAnswer = (id: string) => {
-    const time = new Date().toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-    setMissed({ ...missed, [id]: `${today()} ${time}` });
+    markMissed(id);
     setPicked(null);
   };
 

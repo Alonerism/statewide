@@ -21,6 +21,7 @@ import { RepairForm } from '@/ui/forms';
 import { Logo } from '@/ui/Logo';
 import { Toasts } from '@/ui/toast';
 import { AddWorker, WorkerList } from '@/ui/Assign';
+import { UrgentNow } from '@/ui/UrgentNow';
 import { ViewBar, type View } from '@/ui/ViewBar';
 import { Back } from '@/ui/bits';
 import type { Data, User } from '@/data/types';
@@ -166,6 +167,7 @@ function Office({ route }: { route: string }) {
           </nav>
         </header>
         <div className="page">
+          <UrgentNow data={data} />
           <div className="bar">
             <SearchBox data={data} />
             {me && (

@@ -93,7 +93,7 @@ describe.skipIf(!base)('server', () => {
     expect(sorted(data.units)).toEqual(sorted(sample.units).map((u) => ({ ...u, past: [] })));
     expect(sorted(data.policies)).toEqual(sorted(sample.policies).map((p) => ({ ...p, files: [] })));
     expect(sorted(data.reminders)).toEqual(sorted(sample.reminders));
-    expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', hours: null, finishedOn: null, managerSays: '', workerPhone: '', toldOn: null, earlier: [], tenant: '', stuck: '', ...r, photos: [] })));
+    expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', hours: null, finishedOn: null, managerSays: '', workerPhone: '', toldOn: null, earlier: [], tenant: '', stuck: '', seenBy: '', ...r, photos: [] })));
     expect(me.role).toBe('office');
     expect(users).toHaveLength(3 + (sample.dispatchers ?? []).length);
     expect(JSON.stringify(users)).not.toContain('scrypt');
@@ -674,6 +674,23 @@ describe.skipIf(!base)('server', () => {
       expect((await ramon.data()).data.urgentPhone).toBe('');
       expect(await office.status('PUT', '/office', { urgentPhone: '818 555 0100' })).toBe(200);
       expect((await ramon.data()).data.urgentPhone).toBe('818 555 0100');
+    });
+    it('tells the manager who took an urgent request, and only the office can take it', async () => {
+      await ramon.ask('POST', '/repairs', request('n6', { urgent: true }));
+      expect((await office.repair('n6'))!.seenBy).toBe('');
+      expect(await ramon.status('POST', '/repairs/n6/seen')).toBe(403);
+      expect(await office.status('POST', '/repairs/n6/seen')).toBe(200);
+      expect((await ramon.repair('n6'))!.seenBy).toBe('Olive Office');
+      await office.ask('POST', '/repairs', request('n7', { urgent: true }));
+      expect((await office.repair('n7'))!.seenBy).toBe('Olive Office');
+    });
+    it('keeps who did not pick up for the whole office, and not for managers', async () => {
+      expect(await ramon.status('PUT', '/managers/m1/missed')).toBe(403);
+      expect(await office.status('PUT', '/managers/nobody/missed')).toBe(404);
+      expect(await office.status('PUT', '/managers/m1/missed')).toBe(200);
+      const at = (await office.data()).data.managers.find((m) => m.id === 'm1')!.missedAt!;
+      expect(Date.now() - Date.parse(at)).toBeLessThan(60_000);
+      expect((await ramon.data()).data.managers[0]).not.toHaveProperty('missedAt');
     });
     it('refuses a year or a cost that can only be a slip', async () => {
       expect(await ramon.status('POST', '/repairs', request('n4', { reportedOn: '0202-12-30' }))).toBe(400);

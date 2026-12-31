@@ -29,6 +29,8 @@ export interface Manager {
   name: string;
   phone?: string;
   buildingIds: string[];
+  /** The exact moment they did not pick up during the weekly calls, as an ISO time. Office only. */
+  missedAt?: string | null;
 }
 
 /** Someone who does the repairs. They never sign in: each job reaches them as a link. */
@@ -129,6 +131,8 @@ export interface Repair {
   /** What the building manager answered to "Is it fixed?". */
   managerSays?: '' | 'yes' | 'no';
   reportedBy: string;
+  /** Who in the office took on this urgent request. Empty until someone did. */
+  seenBy?: string;
   /** Why the worker could not finish yet. Empty or left out otherwise. */
   stuck?: string;
   /** Why it is still open after it was reported finished. Empty otherwise. */
