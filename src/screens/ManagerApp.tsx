@@ -14,6 +14,11 @@ import { OpenHere } from '@/ui/OpenHere';
 import { toast } from '@/ui/toast';
 import { forget, useKept } from '@/ui/useKept';
 import { PhotoInput, Photos } from '@/ui/Photos';
+import './manager.css';
+
+/** Most managers have one building. Naming it on every line would only be noise. */
+const placeOf = (data: Data, manager: Manager, buildingId: string, unitId: string | null) =>
+  manager.buildingIds.length === 1 ? unitName(data, unitId) : `${data.buildings.find((b) => b.id === buildingId)?.name}, ${unitName(data, unitId)}`;
 
 /** What a manager needs to know, in their words rather than the office's. */
 function progress(r: Repair): [string, string] {
@@ -54,8 +59,9 @@ function Requests({ data, repairs, manager }: { data: Data; repairs: Repair[]; m
   const { saving } = useSession();
   const [older, setOlder] = useState(false);
   const newest = (a: Repair, b: Repair) => b.reportedOn.localeCompare(a.reportedOn) || b.number - a.number;
-  const asked = (r: Repair) => Number(r.status === 'review' && !r.managerSays);
-  const open = repairs.filter((r) => r.status !== 'done').sort((a, b) => asked(b) - asked(a) || newest(a, b));
+  const asked = (r: Repair) => r.status === 'review' && !r.managerSays;
+  const waiting = repairs.filter(asked).sort(newest);
+  const open = repairs.filter((r) => r.status !== 'done' && !asked(r)).sort(newest);
   const done = repairs.filter((r) => r.status === 'done').sort((a, b) => b.doneOn!.localeCompare(a.doneOn!));
   const list = (items: Repair[]) => (
     <ul className="rows">
@@ -63,7 +69,7 @@ function Requests({ data, repairs, manager }: { data: Data; repairs: Repair[]; m
         <li key={r.id}>
           <a href={`#repair-${r.id}`}>
             <KindIcon title={r.title} type={r.type} hot={r.urgent && r.status !== 'done'} />
-            <span className="grow"><b>{r.title}</b><small>{data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}</small></span>
+            <span className="grow"><b>{r.title}</b><small>{placeOf(data, manager, r.buildingId, r.unitId)}</small></span>
             <Progress repair={r} />
           </a>
         </li>
@@ -89,8 +95,16 @@ function Requests({ data, repairs, manager }: { data: Data; repairs: Repair[]; m
           </>
         )}
       </section>
-      <h2>Your requests</h2>
-      {open.length ? list(open) : <p className="empty">Nothing is open right now.</p>}
+      {waiting.length > 0 && <h2>Is it fixed?</h2>}
+      {waiting.map((r) => (
+        <div key={r.id} className="card next ask">
+          <a href={`#repair-${r.id}`}><b>{r.title}</b><small>{placeOf(data, manager, r.buildingId, r.unitId)}</small></a>
+          {r.workDone && <p>{r.workDone}</p>}
+          <YesNo repair={r} />
+        </div>
+      ))}
+      {(open.length > 0 || !waiting.length) && <h2>Your requests</h2>}
+      {open.length ? list(open) : !waiting.length && <p className="empty">Nothing is open right now.</p>}
       {done.length > 0 && <><h2>Done</h2>{list(older ? done : done.slice(0, 3))}</>}
       {done.length > 3 && <button className="quiet" onClick={() => setOlder(!older)}>{older ? 'Show fewer' : `Show all ${done.length}`}</button>}
       <KeepOnPhone />
@@ -116,6 +130,8 @@ const problems: [string, LucideIcon][] = [
 interface Draft { /** Picked when it is first sent, and kept, so sending again never makes a second report. */ id?: string; building: string; unit: string | null; title: string; details: string; urgent: boolean }
 const blank: Draft = { building: '', unit: null, title: '', details: '', urgent: false };
 const noPhotos: Photo[] = [];
+/** From this many apartments on, typing the number beats scrolling. */
+const MANY = 24;
 const draftKeys = (managerId: string) => [`statewide-draft-${managerId}`, `statewide-draft-${managerId}-photos`];
 
 /** Three short steps, so each phone screen asks one thing. Each has its own address, so Back goes one step back. */
@@ -126,6 +142,9 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
   const [photos, setPhotos, photosKept] = useKept(photosKey, noPhotos);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [find, setFind] = useState('');
+  /** Pressed Send without a photo once. The second press sends it. */
+  const [bare, setBare] = useState(false);
   const { saving } = useSession();
   // Back from a report that was just sent would show an empty one, as if nothing had been sent.
   useEffect(() => {
@@ -143,8 +162,13 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
 
   const pick = (id: string | null) => { change({ building: b.id, unit: id }); go('report-2'); };
   const units = data.units.filter((u) => u.buildingId === b.id);
-  const where = `${b.name}, ${unitName(data, unit)}`;
+  const where = placeOf(data, manager, b.id, unit);
+  const wanted = find.trim().toLowerCase();
+  const found = wanted ? [...units].sort(byLabel).filter((u) => u.label.toLowerCase().includes(wanted)) : [];
+  const exact = found.find((u) => u.label.toLowerCase() === wanted) ?? (found.length === 1 ? found[0] : undefined);
+  const rows = wanted ? [found] : floors(units) ?? [[...units].sort(byLabel)];
   const send = async () => {
+    if (!photos.length && !bare) return setBare(true);
     setFailed(false);
     // In the sample, the kept copy makes room first. It comes back if sending fails.
     if (!LIVE) forget(photosKey);
@@ -173,15 +197,21 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
       {step === 1 && (
         <>
           <h1>Where is it?</h1>
-          {mine.length > 6 && <Field label="Building" value={b.id} onChange={(id) => change({ building: id, unit: null })} options={mine.map((x) => ({ value: x.id, label: x.name }))} />}
+          {mine.length > 6 && <Field label="Building" value={b.id} onChange={(id) => { setFind(''); change({ building: id, unit: null }); }} options={mine.map((x) => ({ value: x.id, label: x.name }))} />}
           {mine.length > 1 && mine.length <= 6 && (
             <div className="chips" role="group" aria-label="Building">
-              {mine.map((x) => <button key={x.id} type="button" aria-pressed={b.id === x.id} onClick={() => change({ building: x.id, unit: null })}>{x.name}</button>)}
+              {mine.map((x) => <button key={x.id} type="button" aria-pressed={b.id === x.id} onClick={() => { setFind(''); change({ building: x.id, unit: null }); }}>{x.name}</button>)}
             </div>
           )}
+          {units.length > MANY && (
+            <form className="find-unit" onSubmit={(e) => { e.preventDefault(); if (exact) pick(exact.id); }}>
+              <input type="search" enterKeyHint="go" autoComplete="off" placeholder="Type the apartment number" aria-label="Apartment number" value={find} onChange={(e) => setFind(e.target.value)} />
+            </form>
+          )}
           <div className={`pick paint-${b.color % 5}`} role="group" aria-label="Apartment">
-            <div><button type="button" className="shared" onClick={() => pick(null)}>Whole building or shared area</button></div>
-            {(floors(units) ?? [[...units].sort(byLabel)]).map((row, i, rows) => (
+            {!wanted && <div><button type="button" className="shared" onClick={() => pick(null)}>Whole building or shared area</button></div>}
+            {wanted && !found.length && <p role="status">No apartment matches “{find.trim()}”.</p>}
+            {rows.map((row, i) => (
               <div key={i} className={rows.length === 1 ? 'flow' : ''}>{row.map((u) => <button key={u.id} type="button" aria-label={`Apartment ${u.label}`} aria-pressed={unit === u.id} onClick={() => pick(u.id)}>{u.label}</button>)}</div>
             ))}
           </div>
@@ -208,15 +238,26 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
         <>
           <h1>Add photos</h1>
           <p className="facts">{urgent && <span className="tag urgent">Urgent</span>} {title}. {where}</p>
-          <Form submit="Send to the office" onSubmit={send} busy={busy ? 'Adding photos…' : saving ? 'Sending…' : ''}>
+          <Form submit={bare && !photos.length ? 'Send without photos' : 'Send to the office'} onSubmit={send} busy={busy ? 'Adding photos…' : saving ? 'Sending…' : ''}>
             <PhotoInput photos={photos} onChange={setPhotos} onBusy={setBusy} />
             {!photosKept && <p className="bad">There is no room to keep these photos. Send the report before you close this page.</p>}
             <Field label="Your report" rows={4} value={details} onChange={(v) => change({ details: v })} hint="When it started, how bad it is, when someone can come in. If another apartment has it too, write that here." />
+            {bare && !photos.length && <p role="alert" className="note back-note">There is no photo yet. One photo helps the worker bring the right parts.</p>}
             {failed && <p role="alert" className="bad">Not everything was sent. Your report is still here. Try again, or remove a photo. It will not be sent twice.</p>}
           </Form>
         </>
       )}
     </main>
+  );
+}
+
+/** No leads to the page of the repair, which asks what is still wrong. */
+function YesNo({ repair: r }: { repair: Repair }) {
+  return (
+    <div className="acts even" role="group" aria-label={`Is it fixed? ${r.title}`}>
+      <button className="primary big" onClick={() => { answerFixed(r.id, 'yes'); toast('Thank you', () => answerFixed(r.id, '')); }}><Check /> Yes</button>
+      <button className="big" onClick={() => { answerFixed(r.id, 'no'); go(`repair-${r.id}`); }}><X /> No</button>
+    </div>
   );
 }
 
@@ -231,10 +272,7 @@ function IsItFixed({ repair: r }: { repair: Repair }) {
   return (
     <div className="card next">
       <h2>Is it fixed?</h2>
-      <div className="acts even">
-        <button className="primary big" onClick={() => answerFixed(r.id, 'yes')}><Check /> Yes</button>
-        <button className="big" onClick={() => answerFixed(r.id, 'no')}><X /> No</button>
-      </div>
+      <YesNo repair={r} />
     </div>
   );
 }
@@ -266,7 +304,7 @@ function Request({ data, manager, repair: r, sent }: { data: Data; manager: Mana
       {sent && r.status === 'new' && !r.sentBack && !r.urgent && <p className="note"><b>The office has your request.</b> You can follow it here.</p>}
       {r.urgent && r.status === 'new' && !r.sentBack && (r.seenBy ? <p className="note"><b>{r.seenBy} is on it.</b></p> : <><p className="note"><b>Sent to the office.</b> Nobody there has answered yet. You will see here who takes it.</p><CallNow data={data} /></>)}
       <h1>{r.title}</h1>
-      <p className="facts"><Progress repair={r} />{r.urgent && r.status !== 'done' && <> <span className="tag urgent">Urgent</span></>} {data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}. Sent {relative(r.reportedOn)}.</p>
+      <p className="facts"><Progress repair={r} />{r.urgent && r.status !== 'done' && <> <span className="tag urgent">Urgent</span></>} {placeOf(data, manager, r.buildingId, r.unitId)}. Sent {relative(r.reportedOn)}.</p>
       {r.status === 'review' && <IsItFixed repair={r} />}
       {open && r.sentBack && <p className="note back-note"><b>Still open</b><br />{r.sentBack}</p>}
       {!open && r.workDone && <div className="card"><b>What was done</b><p>{r.workDone}</p></div>}
