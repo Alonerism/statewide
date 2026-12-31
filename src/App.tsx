@@ -205,7 +205,7 @@ function Office({ route }: { route: string }) {
           </nav>
         </header>
         <div className="page">
-          <UrgentNow data={data} />
+          {page !== 'home' && <UrgentNow data={data} />}
           <div className="bar">
             <SearchBox data={data} />
             <nav aria-label={t('Office')}>

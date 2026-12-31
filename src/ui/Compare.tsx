@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react';
-import type { Building, Data, Unit } from '@/data/types';
+import type { Building, Data } from '@/data/types';
 import { plural } from '@/lib/dates';
-import { compareBuildings, compareUnits, compared, PER_APARTMENTS, showValue, type Measure } from '@/lib/compare';
+import { compareBuildings, compared, PER_APARTMENTS, showValue, type Measure } from '@/lib/compare';
 import { typeIcons } from './kind';
 import './charts.css';
 import { say, t } from '@/lib/language';
@@ -13,22 +13,21 @@ const FEW = 5;
 
 const size = (value: number | null, top: number): CSSProperties => ({ width: `${top && value ? Math.max(1, (value / top) * 100) : 0}%` });
 
-/** One question at a time: this building beside the others, or this apartment beside the rest of its building. */
-export function Compare({ data, building, unit }: { data: Data; building: Building; unit?: Unit }) {
+/** One question at a time: this building beside the others. */
+export function Compare({ data, building }: { data: Data; building: Building }) {
   const [measure, setMeasure] = useState<Measure>('cost');
   const [months, setMonths] = useState(12);
   const [against, setAgainst] = useState('');
   const [all, setAll] = useState(false);
-  const c = unit ? compareUnits(data, unit.id, measure, months) : compareBuildings(data, building.id, measure, months, against);
+  const c = compareBuildings(data, building.id, measure, months, against);
   if (c.rows.length < 2)
-    return <p className="empty">{unit ? t('Add another apartment to this building to compare them.') : t('Add another building to compare them.')}</p>;
+    return <p className="empty">{t('Add another building to compare them.')}</p>;
 
-  const id = unit?.id ?? building.id;
-  const name = unit ? t('Apartment {label}', { label: unit.label }) : building.name;
-  const picked = unit ? undefined : data.buildings.find((b) => b.id === against);
-  const others = picked?.name ?? (unit ? t('the average of the other apartments') : t('the average of the other buildings'));
+  const { id, name } = building;
+  const picked = data.buildings.find((b) => b.id === against);
+  const others = picked?.name ?? t('the average of the other buildings');
   const show = (n: number | null) => showValue(n, measure);
-  const unitOf = measure === 'days' ? t('From report to finish.') : unit ? '' : measure === 'cost' ? t('Per apartment.') : t('For every {n} apartments.', { n: PER_APARTMENTS });
+  const unitOf = measure === 'days' ? t('From report to finish.') : measure === 'cost' ? t('Per apartment.') : t('For every {n} apartments.', { n: PER_APARTMENTS });
   const period = t(periods.find(([m]) => m === months)![1]).toLowerCase();
 
   const verdict = () => {
@@ -37,7 +36,7 @@ export function Compare({ data, building, unit }: { data: Data; building: Buildi
     if (c.other === null) return t('Nothing to compare {name} with in the {period}', { name, period });
     if (!c.mine) return t(measure === 'cost' ? 'Nothing was spent on {name} in the {period}' : 'No repairs for {name} in the {period}', { name, period });
     if (Math.min(c.mineRepairs, c.otherRepairs) < FEW) return t('Too few repairs in the {period} to compare yet', { period });
-    return `${compared(c.mine, c.other, measure, { name, others, at: unit ? say('in') : say('at') })}${unit ? '' : measure === 'cost' ? t(', per apartment') : measure === 'count' ? t(', for its size') : ''}`;
+    return `${compared(c.mine, c.other, measure, { name, others, at: say('at') })}${measure === 'cost' ? t(', per apartment') : measure === 'count' ? t(', for its size') : ''}`;
   };
 
   const top = Math.max(c.average ?? 0, ...c.rows.map((r) => r.value ?? 0));
@@ -50,12 +49,10 @@ export function Compare({ data, building, unit }: { data: Data; building: Buildi
         {measures.map(([m, label]) => <button key={m} aria-pressed={measure === m} onClick={() => setMeasure(m)}>{t(label)}</button>)}
       </div>
       <div className="picks">
-        {!unit && (
           <select aria-label={t('Compare with')} value={picked ? against : ''} onChange={(e) => setAgainst(e.target.value)}>
             <option value="">{t('With the average building')}</option>
             {data.buildings.filter((b) => b.id !== id).map((b) => <option key={b.id} value={b.id}>{t('With {name}', { name: b.name })}</option>)}
           </select>
-        )}
         <select aria-label={t('Period')} value={months} onChange={(e) => setMonths(Number(e.target.value))}>
           {periods.map(([m, label]) => <option key={m} value={m}>{t(label)}</option>)}
         </select>
@@ -64,27 +61,26 @@ export function Compare({ data, building, unit }: { data: Data; building: Buildi
       <div className="verdict" aria-live="polite">
         <h2>{verdict()}</h2>
         <dl>
-          <div className="mine"><dt>{unit ? t('Apt {label}', { label: unit.label }) : name}</dt><dd>{show(c.mine)}</dd></div>
+          <div className="mine"><dt>{name}</dt><dd>{show(c.mine)}</dd></div>
           <div><dt>{picked?.name ?? t('Average')}</dt><dd>{show(c.other)}</dd></div>
         </dl>
         <p className="facts">
           {[unitOf,
-            t('Based on {repairs} here and {n} in {place}', { repairs: plural(c.mineRepairs, 'repair'), n: c.otherRepairs, place: picked?.name ?? (unit ? t('the other apartments') : t('the other buildings')) })
+            t('Based on {repairs} here and {n} in {place}', { repairs: plural(c.mineRepairs, 'repair'), n: c.otherRepairs, place: picked?.name ?? t('the other buildings') })
               + (c.mineRepairs > 0 && c.mineRepairs < FEW ? t(', so one repair can change this a lot.') : '.'),
             measure === 'cost' && c.noCost > 0 && t('{repairs} had no cost written down.', { repairs: plural(c.noCost, 'finished repair') }),
-            measure === 'days' && t('Repairs reported and finished on the same date are left out.'),
-            unit && t('Work on the whole building is not counted.')].filter(Boolean).join(' ')}
+            measure === 'days' && t('Repairs reported and finished on the same date are left out.')].filter(Boolean).join(' ')}
         </p>
       </div>
 
       {top > 0 && (
         <section>
-          <h3>{unit ? t('All apartments here') : t('All buildings')}</h3>
+          <h3>{t('All buildings')}</h3>
           <ul className="bars">
             {listed.map((r) => (
               <li key={r.id} className={r.id === id ? 'mine' : r.id === against ? 'picked' : ''}>
                 <a href={`#${r.href}`} aria-current={r.id === id ? 'page' : undefined}>
-                  <span className="who" title={r.name}>{r.name}{!unit && <small>{plural(r.repairs, 'repair')}</small>}</span>
+                  <span className="who" title={r.name}>{r.name}<small>{plural(r.repairs, 'repair')}</small></span>
                   <span className="rail">
                     <i style={size(r.value, top)} />
                     <b>{show(r.value)}</b>
@@ -105,7 +101,7 @@ export function Compare({ data, building, unit }: { data: Data; building: Buildi
         <section>
           <h3>{t('By type of repair')}</h3>
           <p className="key">
-            <span><i className="block" /> {unit ? t('Apt {label}', { label: unit.label }) : name}</span>
+            <span><i className="block" /> {name}</span>
             <span><i className="block other" /> {picked?.name ?? t('Average of the others')}</span>
           </p>
           <ul className="bars pairs">

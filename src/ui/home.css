@@ -1,0 +1,53 @@
+/* Home: one large picture with the greeting in the sky and every building on its street. */
+.skyline { position: relative; isolation: isolate; overflow: hidden; border-radius: 28px; background: linear-gradient(#b9d5ff, #dce9ff 230px, #edf4ff 420px); }
+.skyline > .sky { inset: 0 0 auto; height: 300px; }
+.skyline > .sky g:last-of-type { display: none; }
+.skyline > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 32px; padding: 26px 32px 22px; }
+.skyline > header p { margin-top: 5px; font-size: 17px; color: #29406e; }
+.glance { display: flex; gap: 10px; }
+.glance a { display: grid; align-content: start; min-width: 124px; padding: 12px 16px; border-radius: 18px; background: #fff; color: var(--soft); font-size: 14.5px; line-height: 1.25; text-decoration: none; transition: transform .15s ease-out; }
+.glance a:hover { background: #fff; color: var(--blue-dark); transform: translateY(-2px); }
+.glance b { font-size: 30px; line-height: 1.1; font-weight: 800; color: var(--blue); }
+.skyline > .urgent-now { margin: 0 32px 14px; }
+
+.avenue { display: grid; grid-template-columns: repeat(var(--across), minmax(0, 1fr)); }
+.avenue > a { display: grid; grid-template-rows: 1fr auto; grid-template-rows: subgrid; grid-row: span 2; justify-items: center; color: inherit; text-decoration: none; }
+.avenue > a > div:first-child { grid-row: 1; align-self: end; display: grid; justify-items: center; width: 100%; padding-top: 14px; }
+.avenue .pin { z-index: 1; min-width: 30px; height: 30px; border-width: 2px; }
+.avenue .facade { --h: 10px; --gap: 3px; width: clamp(64px, calc(var(--columns) * 15px + 16px), calc(100% - 18px)); max-width: none; transform-origin: bottom; transition: transform .18s ease-out; }
+.avenue .floor { grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); }
+.avenue .wall { padding: 9px 8px 0; }
+.avenue .roof { margin-top: 12px; }
+.avenue > a:hover .facade { transform: scale(1.06); }
+.house-sign { grid-row: 2; align-self: stretch; justify-self: stretch; display: grid; align-content: start; justify-items: center; gap: 1px; padding: 9px 6px 16px; border-top: 6px solid #9dbdf3; background: #fff; text-align: center; }
+.house-sign .b-name { justify-items: center; font-size: 15px; font-weight: 650; line-height: 1.25; text-wrap: balance; }
+.house-sign .b-code { font-size: 17px; }
+.house-sign small { font-size: 14px; }
+.house-sign .vacant { justify-self: center; margin-top: 3px; padding: 0 9px; border-radius: 10px; font-weight: 600; }
+.avenue > a:hover .b-name { color: var(--blue); }
+.park { position: relative; display: grid; grid-row: span 2; grid-template-rows: subgrid; }
+.park > span { grid-row: 1; display: flex; align-items: flex-end; justify-content: center; gap: 14px; }
+.park::after { content: ''; grid-row: 2; border-top: 6px solid #9dbdf3; background: #fff; }
+.park i { position: relative; width: 36px; height: 44px; margin-bottom: 16px; border-radius: 50% 50% 46% 46%; background: #8fb8f7; }
+.park i:nth-child(2) { width: 46px; height: 60px; background: #6f9ff0; }
+.park i::after { content: ''; position: absolute; left: calc(50% - 3px); top: 62%; bottom: -16px; width: 6px; border-radius: 3px; background: #2f66d6; }
+
+.under-street { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 10px; }
+.under-street .legend { justify-content: flex-start; margin: 0; }
+.under-street button { flex: none; font-size: 15px; font-weight: 600; }
+.needs { margin-top: 34px; }
+.needs h2 { margin-bottom: 8px; }
+@media (min-width: 1000px) {
+  .needs .rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 36px; }
+  .needs .rows > li + li { border-top: 0; }
+  .needs .rows > li { border-bottom: 1px solid var(--line); }
+}
+@media (max-width: 900px) {
+  .avenue { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+  .park { display: none; }
+  .glance { flex-wrap: wrap; }
+  .glance a { flex: 1 1 124px; }
+  .skyline > header, .under-street { padding-inline: 0; }
+  .skyline > header { padding: 20px 18px; }
+  .skyline > .urgent-now { margin-inline: 14px; }
+}
