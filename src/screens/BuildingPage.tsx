@@ -6,7 +6,7 @@ import { addressLine, getAlerts, getHistory, REMINDER_WARNING_DAYS } from '@/lib
 import { AlertList, Back } from '@/ui/bits';
 import { BuildingInsurance } from '@/ui/BuildingInsurance';
 import { Compare } from '@/ui/Compare';
-import { Front, Sky } from '@/ui/Facade';
+import { Front, Key, Sky } from '@/ui/Facade';
 import { BuildingForm, ReminderDoneForm, ReminderForm, RepairForm } from '@/ui/forms';
 import { KindIcon } from '@/ui/kind';
 import { UnitRows, rentOf } from '@/ui/UnitRows';
@@ -43,7 +43,7 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
         {/* The front is for the first tab. The others keep their content near the top. */}
         {!tab && <div className="stand"><Front data={data} building={b} /></div>}
       </section>
-      {!tab && units.length > 0 && <p className="legend">Pick a window to open that apartment. <span><i className="open" /> open repair</span> <span><i className="urgent" /> urgent</span></p>}
+      {!tab && units.length > 0 && <Key>Pick a window to open that apartment. </Key>}
       <div className="column">
         <nav className="tabs" aria-label={b.name}>
           <a href={`#building-${b.id}`} aria-current={tab === '' ? 'page' : undefined}>Overview</a>
@@ -52,7 +52,7 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
           <a href={`#building-${b.id}-compare`} aria-current={tab === 'compare' ? 'page' : undefined}>Compare</a>
         </nav>
 
-        {tab === 'apartments' ? <><p className="facts">{money(rentOf(units))} in rent a month</p><UnitRows units={units} /></> : tab === 'compare' ? <Compare data={data} building={b} /> : tab !== 'insurance' ? (
+        {tab === 'apartments' ? <><p className="facts">{money(rentOf(units))} in rent a month</p><Key /><UnitRows data={data} units={units} /></> : tab === 'compare' ? <Compare data={data} building={b} /> : tab !== 'insurance' ? (
           <>
             {b.notes && <p className="note">{b.notes}</p>}
             {alerts.length > 0 && <section className="todo"><h2>What needs you</h2><AlertList alerts={alerts} /></section>}

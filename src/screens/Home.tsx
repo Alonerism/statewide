@@ -4,7 +4,7 @@ import type { Data } from '@/data/types';
 import { plural } from '@/lib/dates';
 import { byName, getAlerts, groupChecks, groupUninsured, leaseEnding } from '@/lib/logic';
 import { AlertList } from '@/ui/bits';
-import { Facade, Sky } from '@/ui/Facade';
+import { Facade, Key, Sky } from '@/ui/Facade';
 import { NotifyMe } from '@/ui/UrgentNow';
 import { BuildingForm } from '@/ui/forms';
 
@@ -59,6 +59,7 @@ export function Home({ data }: { data: Data }) {
             );
           })}
         </div>
+        <Key />
       </section>
 
       <section className="todo">

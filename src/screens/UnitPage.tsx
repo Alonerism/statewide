@@ -44,7 +44,7 @@ export function UnitPage({ data, building, unit, compare }: { data: Data; buildi
       <div className="card tenant">
         <span className="kind" aria-hidden><User /></span>
         <div className="grow">
-          <b>{unit.tenant || 'Vacant'}</b>
+          {unit.tenant ? <b>{unit.tenant}</b> : <b className="vacant">Vacant</b>}
           {unit.phone && <a href={`tel:${unit.phone}`}>{unit.phone}</a>}
         </div>
         <button onClick={() => setOpen('unit')}><Pencil /> Edit</button>
