@@ -18,7 +18,7 @@ export interface Find {
   to?: Day;
   by?: GroupBy;
 }
-export const STATES = ['open', 'closed', 'urgent', 'late'] as const;
+export const STATES = ['open', 'closed', 'urgent', 'late', 'unassigned'] as const;
 export type FindState = (typeof STATES)[number];
 export const GROUPS = ['building', 'unit', 'worker', 'type', 'year'] as const;
 export type GroupBy = (typeof GROUPS)[number];
@@ -74,7 +74,7 @@ export function findRepairs(data: Data, f: Find, now: Day = today()): Repair[] {
   return data.repairs
     .filter((r) => (!f.buildings || f.buildings.includes(r.buildingId)) && (!f.unit || r.unitId === f.unit) && (!f.type || typeOf(r) === f.type)
       && (!worker || r.worker.toLowerCase() === worker || Boolean(r.earlier?.some((v) => v.worker.toLowerCase() === worker)))
-      && (!f.state || (f.state === 'closed' ? r.status === 'done' : f.state === 'open' ? r.status !== 'done' : f.state === 'urgent' ? r.urgent && r.status !== 'done' : late(r, now)))
+      && (!f.state || (f.state === 'closed' ? r.status === 'done' : f.state === 'open' ? r.status !== 'done' : f.state === 'urgent' ? r.urgent && r.status !== 'done' : f.state === 'late' ? late(r, now) : r.status !== 'done' && !r.worker.trim()))
       && (!f.from || repairDay(r) >= f.from) && (!f.to || repairDay(r) <= f.to)
       && words.every((w) => hasWord(`${r.title} ${r.details}`, w)))
     .sort((a, b) => repairDay(b).localeCompare(repairDay(a)) || b.number - a.number);
@@ -102,7 +102,7 @@ export const place = (data: Data, r: Pick<Repair, 'unitId'>) => (r.unitId ? t('A
 /** What each part of the search says, so a screen can show it and take it away again. */
 export function partsOf(data: Data, f: Find): { key: 'buildings' | 'unit' | 'type' | 'words' | 'worker' | 'state' | 'dates'; text: string }[] {
   const names = f.buildings?.map((id) => data.buildings.find((b) => b.id === id)?.name ?? '?') ?? [];
-  const states: Record<FindState, string> = { open: t('Still open'), closed: t('All closed'), urgent: t('Urgent'), late: t('Running late') };
+  const states: Record<FindState, string> = { open: t('Still open'), closed: t('All closed'), urgent: t('Urgent'), late: t('Running late'), unassigned: t('Nobody assigned') };
   const parts: ReturnType<typeof partsOf> = [];
   if (f.words) parts.push({ key: 'words', text: `“${f.words}”` });
   if (f.type) parts.push({ key: 'type', text: typeName(f.type) });
@@ -113,7 +113,8 @@ export function partsOf(data: Data, f: Find): { key: 'buildings' | 'unit' | 'typ
   }
   if (f.worker) parts.push({ key: 'worker', text: f.worker });
   if (f.state) parts.push({ key: 'state', text: states[f.state] });
-  if (f.from && f.to) parts.push({ key: 'dates', text: t('{from} to {to}', { from: showDay(f.from), to: showDay(f.to) }) });
+  if (f.from && f.from === f.to) parts.push({ key: 'dates', text: showDay(f.from) });
+  else if (f.from && f.to) parts.push({ key: 'dates', text: t('{from} to {to}', { from: showDay(f.from), to: showDay(f.to) }) });
   else if (f.from) parts.push({ key: 'dates', text: t('Since {day}', { day: showDay(f.from) }) });
   else if (f.to) parts.push({ key: 'dates', text: t('Until {day}', { day: showDay(f.to) }) });
   return parts;
