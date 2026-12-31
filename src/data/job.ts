@@ -33,7 +33,7 @@ export interface JobReport {
 
 /** Talks to the server for whoever holds the link. Nothing is kept in the browser. */
 export function openJob(token: string) {
-  const headers = { 'x-job': token };
+  const headers: Record<string, string> = { 'x-job': token };
   /** Photos need the link's secret, so an address alone can't show them. Each is loaded once. */
   const pictures = new Map<string, string>();
 

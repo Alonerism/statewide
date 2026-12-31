@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Copy, LogOut, Plus } from 'lucide-react';
-import { createPasswordLink, saveUser, signOut, useSession } from '@/data/store';
+import { createEntryLink, createPasswordLink, removeEntryLinks, saveUser, signOut, useSession } from '@/data/store';
 import type { Data, Role, User } from '@/data/types';
 import { Dialog, Field, Form } from '@/ui/bits';
 import { toast } from '@/ui/toast';
 
-function PersonForm({ data, person, isMe, onClose, onAdded }: { data: Data; person?: User; isMe: boolean; onClose: () => void; onAdded: (id: string) => void }) {
+function PersonForm({ data, person, isMe, onClose, onAdded }: { data: Data; person?: User; isMe: boolean; onClose: () => void; onAdded: (id: string, role: Role) => void }) {
   const [name, setName] = useState(person?.name ?? '');
   const [email, setEmail] = useState(person?.email ?? '');
+  const [phone, setPhone] = useState(person?.phone ?? '');
   const [role, setRole] = useState<Role>(person?.role ?? 'manager');
   const [buildingIds, setBuildingIds] = useState(person?.buildingIds ?? []);
   const [active, setActive] = useState(person?.active ?? true);
@@ -18,24 +19,25 @@ function PersonForm({ data, person, isMe, onClose, onAdded }: { data: Data; pers
       <Form submit={person ? 'Save changes' : 'Add person'} onSubmit={async () => {
         setWrong('');
         try {
-          const id = await saveUser({ id: person?.id, name: name.trim(), email: email.trim(), role, buildingIds: role === 'manager' ? buildingIds : [], active });
+          const id = await saveUser({ id: person?.id, name: name.trim(), email: email.trim(), phone: phone.trim(), role, buildingIds: role === 'manager' ? buildingIds : [], active });
           onClose();
           if (person) toast('Saved');
-          else onAdded(id);
+          else onAdded(id, role);
         } catch (e) {
           setWrong((e as Error).message);
         }
       }}>
-        <div className="two">
-          <Field label="Name" required value={name} onChange={setName} autoFocus />
-          <Field label="Email" type="email" required value={email} onChange={setEmail} />
-        </div>
+        <Field label="Name" required value={name} onChange={setName} autoFocus />
         {!isMe && (
           <div className="chips" role="group" aria-label="What they do">
             <button type="button" aria-pressed={role === 'manager'} onClick={() => setRole('manager')}>Building manager</button>
             <button type="button" aria-pressed={role === 'office'} onClick={() => setRole('office')}>Office</button>
           </div>
         )}
+        <div className="two">
+          <Field label="Phone" type="tel" value={phone} onChange={setPhone} />
+          <Field label="Email" type="email" required={role === 'office'} value={email} onChange={setEmail} hint={role === 'manager' ? 'Not needed. They open StateWide with a link.' : undefined} />
+        </div>
         {role === 'manager' ? (
           <fieldset>
             <legend>Their buildings</legend>
@@ -72,10 +74,36 @@ function PasswordLink({ person, onClose }: { person: User; onClose: () => void }
   );
 }
 
+/** For managers: no email and no password, only a link to keep. */
+function EntryLink({ person, onClose }: { person: User; onClose: () => void }) {
+  const [url, setUrl] = useState('');
+  const [wrong, setWrong] = useState('');
+  const [off, setOff] = useState(false);
+  const fail = (e: Error) => setWrong(e.message);
+  return (
+    <Dialog title={`Personal link for ${person.name}`} onClose={onClose}>
+      {url ? (
+        <>
+          <p>Text this to {person.name}. It opens their page every time, without a password. Whoever has it can send requests for their buildings.</p>
+          <input readOnly aria-label="Link" value={url} onFocus={(e) => e.target.select()} />
+          <button className="primary" onClick={() => void navigator.clipboard.writeText(url).then(() => toast('Link copied'), () => setWrong('Select the link above and copy it.'))}><Copy /> Copy the link</button>
+        </>
+      ) : (
+        <>
+          <p>{off ? `${person.name}’s links are off, and their devices are signed out.` : `${person.name} opens the link and can send requests right away. Links you sent before keep working.`}</p>
+          <button className="primary" onClick={() => { setWrong(''); void createEntryLink(person.id).then(setUrl, fail); }}>Make {off ? 'a new' : 'the'} link</button>
+          {!off && <button className="quiet" onClick={() => { setWrong(''); void removeEntryLinks(person.id).then(() => setOff(true), fail); }}>Lost phone? Turn off their links</button>}
+        </>
+      )}
+      {wrong && <p role="alert" className="bad">{wrong}</p>}
+    </Dialog>
+  );
+}
+
 /** Who can sign in. Office only. */
 export function People({ data }: { data: Data }) {
   const { me, users } = useSession();
-  const [open, setOpen] = useState<{ what: 'edit' | 'link'; id?: string } | null>(null);
+  const [open, setOpen] = useState<{ what: 'edit' | 'link' | 'entry'; id?: string } | null>(null);
   const close = () => setOpen(null);
   const person = users.find((u) => u.id === open?.id);
   const does = (u: User) => {
@@ -91,15 +119,18 @@ export function People({ data }: { data: Data }) {
         {sorted.map((u) => (
           <li key={u.id}>
             <div>
-              <span className="grow"><b>{u.name}{u.id === me?.id && ' (you)'}</b><small>{does(u)}. {u.email}</small></span>
-              {u.active && <button className="quiet" onClick={() => setOpen({ what: 'link', id: u.id })}>Password link</button>}
+              <span className="grow"><b>{u.name}{u.id === me?.id && ' (you)'}</b><small>{[does(u), u.phone, u.email].filter(Boolean).join('. ')}</small></span>
+              {u.active && (u.role === 'manager'
+                ? <button className="quiet" onClick={() => setOpen({ what: 'entry', id: u.id })}>Personal link</button>
+                : <button className="quiet" onClick={() => setOpen({ what: 'link', id: u.id })}>Password link</button>)}
               <button className="quiet" onClick={() => setOpen({ what: 'edit', id: u.id })}>Edit</button>
             </div>
           </li>
         ))}
       </ul>
       <SignOut />
-      {open?.what === 'edit' && <PersonForm data={data} person={person} isMe={person !== undefined && person.id === me?.id} onClose={close} onAdded={(id) => setOpen({ what: 'link', id })} />}
+      {open?.what === 'edit' && <PersonForm data={data} person={person} isMe={person !== undefined && person.id === me?.id} onClose={close} onAdded={(id, role) => setOpen({ what: role === 'manager' ? 'entry' : 'link', id })} />}
+      {open?.what === 'entry' && person && <EntryLink person={person} onClose={close} />}
       {open?.what === 'link' && person && <PasswordLink person={person} onClose={close} />}
     </main>
   );

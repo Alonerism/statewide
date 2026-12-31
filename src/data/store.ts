@@ -11,12 +11,6 @@ import type { Building, Data, Day, ImportColumns, Note, Photo, Policy, Reminder,
  */
 export { LIVE, type Session } from './sync';
 
-/**
- * Links that open one job or one manager's page without a password, hours, and the manager's own answer.
- * Hidden in the live build until the server has them.
- */
-export const LINKS = !LIVE;
-
 const KEY = 'statewide-sample-v7';
 const nothing: Data = { managers: [], buildings: [], units: [], repairs: [], policies: [], reminders: [] };
 
@@ -174,6 +168,12 @@ export function updateRepair(id: string, c: RepairChange): boolean {
   return shown;
 }
 
+/** The manager's answer to "Is it fixed?", for the office's weekly check. */
+export function answerFixed(id: string, says: '' | 'yes' | 'no') {
+  change(id, () => ({ managerSays: says }));
+  send({ method: 'PUT', path: `/repairs/${id}/manager-says`, body: { says } });
+}
+
 export function addNote(id: string, text: string) {
   const note: Note = { id: newId(), on: today(), text, by: byMe() };
   change(id, (r) => ({ notes: [...r.notes, note] }));
@@ -293,6 +293,15 @@ export async function saveUser(draft: Draft<User>): Promise<string> {
 }
 /** Office only. A link for choosing a password, to pass on by text or email. It works once, for 7 days. */
 export const createPasswordLink = async (userId: string) => live().createPasswordLink(userId);
+
+// Links that open without a password. Each call makes another link, and the earlier ones keep working until they are turned off.
+/** For the link in the address `#m-<token>`, which opens a manager's own page. */
+export const enterWithLink = async (token: string) => live().enterWithLink(token);
+export const createEntryLink = async (userId: string) => live().createEntryLink(userId);
+export const removeEntryLinks = async (userId: string) => live().removeEntryLinks(userId);
+/** The worker's page for one repair. The sample has no real address to open, so its links open the page inside the sample. */
+export const createJobLink = async (repairId: string) => (sync ? sync.createJobLink(repairId) : `https://statewide.example/#job-${repairId}`);
+export const removeJobLinks = async (repairId: string) => live().removeJobLinks(repairId);
 
 // Files from Yardi. Office only, and not in the sample. These also throw an Error whose message can be shown as it is.
 export const listImports = async () => live().imports.list();

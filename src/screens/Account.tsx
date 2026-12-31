@@ -1,10 +1,10 @@
-import { useState, type ReactNode } from 'react';
-import { choosePassword, signIn } from '@/data/store';
+import { useEffect, useState, type ReactNode } from 'react';
+import { choosePassword, enterWithLink, signIn } from '@/data/store';
 import { Form } from '@/ui/bits';
 import { Sky } from '@/ui/Facade';
 import { Logo } from '@/ui/Logo';
 
-function Front({ title, children }: { title: string; children: ReactNode }) {
+export function Front({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="front">
       <Sky />
@@ -49,9 +49,19 @@ export function SignIn() {
         <Input label="Password" type="password" autoComplete="current-password" value={password} onChange={setPassword} />
         {wrong && <p role="alert" className="bad">{wrong}</p>}
       </Form>
-      <p className="facts">Forgot your password? Ask the office for a new link.</p>
+      <p className="facts">Forgot your password? Ask the office for a new link. Building managers open the link the office sent them.</p>
     </Front>
   );
+}
+
+/** A manager's personal link opens their page at once. The link then leaves the address bar. */
+export function EnterWithLink({ token }: { token: string }) {
+  const [wrong, setWrong] = useState('');
+  useEffect(() => {
+    enterWithLink(token).then(() => location.replace('#home'), (e: Error) => setWrong(e.message));
+  }, [token]);
+  if (!wrong) return <Loading offline={false} />;
+  return <Front title="This link did not open"><p role="alert">{wrong}</p><button className="primary" onClick={() => location.reload()}>Try again</button><p><a href="#home">Go to StateWide</a></p></Front>;
 }
 
 /** People arrive here from a link the office sent them. */

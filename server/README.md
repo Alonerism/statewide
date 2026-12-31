@@ -41,10 +41,21 @@ Only `dist`, `dist-server` and `.env` are needed on the server itself, with the 
 |---|---|---|
 | Buildings, apartments, repairs | All | Only in their own buildings, without tenants, rent, leases, costs or office notes on the building |
 | Insurance, dates, people | Everything | Nothing |
-| Send a request, add notes and photos, say the work is finished | Yes | Yes, until the office closes the repair |
-| Assign, send back, approve, delete | Yes | No |
+| Send a request, add notes and photos, answer "Is it fixed?" | Yes | Yes, until the office closes the repair |
+| Assign, report work as finished, send back, close, delete | Yes | No |
 
 The server checks this on every request, in `app.ts` and `data.ts`. The screens are not trusted to do it.
+
+## Links without a password
+
+Anyone who holds one of these links can use it, so each opens as little as possible. Only a fingerprint is stored. The secret
+sits after the `#`, which browsers don't send to the server or write in its logs.
+
+- **A manager's personal link** opens that manager's page every time, until the office turns it off. Turning it off also signs
+  out their devices. It never opens an office account.
+- **A job link** opens one repair for the worker: the place, the problem and its photos, but no tenant, phone or rent. It takes
+  photos and a report of the work, materials and hours, which still waits for the office. It stops after 60 days, when the
+  office closes the repair, or when the office turns it off.
 
 ## Good to know
 

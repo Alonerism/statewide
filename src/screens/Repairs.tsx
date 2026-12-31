@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CalendarDays, Check, List, UsersRound } from 'lucide-react';
-import { LINKS, addNote, addPhotos, deleteRepair, finishWork, updateRepair } from '@/data/store';
+import { addNote, addPhotos, deleteRepair, finishWork, updateRepair } from '@/data/store';
 import type { Data, Repair } from '@/data/types';
 import { addDays, daysBetween, money, plural, relative, showDay, today } from '@/lib/dates';
 import { unitName, workersOf } from '@/lib/logic';
@@ -139,7 +139,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
         ) : r.status === 'new' ? (
           <>
             <h2>{r.sentBack ? 'Still open: pass it on again' : 'Next: pass it on'}</h2>
-            <p>{r.sentBack || (LINKS ? 'Copies a ready message with a link where the worker reports back.' : 'Copies a ready message to paste in a text.')}</p>
+            <p>{r.sentBack || 'Copies a ready message with a link where the worker reports back.'}</p>
             <PassOn data={data} repairs={[r]} />
             <div className="acts more">
               <button className="quiet" onClick={() => setOpen('assign')}>Set who and when</button>
@@ -149,7 +149,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
         ) : r.status === 'scheduled' && (
           <>
             <h2>{r.scheduledOn ? `${r.worker || 'Someone'} ${missed ? 'was due' : 'is going'} ${showDay(r.scheduledOn, false)}` : `Passed on${r.worker && ` to ${r.worker}`}`}</h2>
-            <p>{missed ? 'The visit date has passed. Was it fixed?' : LINKS ? 'You will see it here when the worker reports it finished.' : 'Waiting for the worker to finish.'}</p>
+            <p>{missed ? 'The visit date has passed. Was it fixed?' : 'You will see it here when the worker reports it finished.'}</p>
             <div className="acts">
               <button className="primary" onClick={() => setOpen('work')}><Check /> It is finished</button>
               <PassOn data={data} repairs={[r]} again />

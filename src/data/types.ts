@@ -35,7 +35,9 @@ export type Role = 'office' | 'manager';
 export interface User {
   id: string;
   name: string;
+  /** Empty for a manager who only uses a personal link. */
   email: string;
+  phone: string;
   role: Role;
   /** The buildings a manager looks after. The office sees all of them. */
   buildingIds: string[];

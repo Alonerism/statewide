@@ -367,7 +367,8 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     await change(c, async (tx) => {
       const r = await repairFor(tx, me, repairId);
       const has = <K extends keyof typeof sent>(k: K, now: unknown) => (sent[k] === undefined ? now : sent[k]);
-      const next = has('status', r.status);
+      // The worker can report before the office marks the job as passed on. That must not undo the report.
+      const next = sent.status === 'scheduled' && r.status === 'review' ? 'review' : has('status', r.status);
       const done = next === 'done';
       const newlyDone = done && r.status !== 'done';
       const doneOn = done ? has('doneOn', r.done_on) : null;

@@ -293,6 +293,8 @@ describe.skipIf(!base)('server', () => {
       expect(await office.repair('q5')).toMatchObject({ status: 'review', workDone: 'New valve', cost: 41.5, hours: 2.25, worker: 'Pete', finishedOn: '2026-12-31' });
       expect((await office.repair('q5'))?.photos).toHaveLength(2);
       expect(await ramon.repair('q5')).toMatchObject({ cost: null, hours: null });
+      expect(await office.status('PATCH', '/repairs/q5', { status: 'scheduled' })).toBe(200);
+      expect((await office.repair('q5'))?.status).toBe('review');
       await ramon.ask('PUT', '/repairs/q5/manager-says', { says: 'no' });
       expect((await viaLink(second, 'POST', '/job/report', { ...report, hours: 3, worker: '' })).status).toBe(200);
       expect(await office.repair('q5')).toMatchObject({ hours: 3, worker: 'Pete', managerSays: '' });

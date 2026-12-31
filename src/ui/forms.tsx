@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { LINKS, LIVE, addRepair, deleteReminder, finishReminder, hasHistory, saveBuilding, saveReminder, saveUnit, updateRepair, type Work } from '@/data/store';
+import { LIVE, addRepair, deleteReminder, finishReminder, hasHistory, saveBuilding, saveReminder, saveUnit, updateRepair, type Work } from '@/data/store';
 import type { Building, Data, Photo, Reminder, Repair, Unit } from '@/data/types';
 import { plural, showDay, today, yearOf } from '@/lib/dates';
 import { PhotoInput } from './Photos';
@@ -101,9 +101,9 @@ export function WorkForm({ repair, submit, store, suggestions, aside, onSend }: 
       </div>
       {store && !(beforeKept && afterKept) && <p className="bad">There is no room to keep these photos. Send this before you close the page.</p>}
       <Field label="What was done?" rows={3} required value={text.workDone} onChange={(workDone) => set({ workDone })} />
-      <div className={LINKS ? 'two' : undefined}>
+      <div className="two">
         <Field label="Material ($)" type="number" value={text.cost} onChange={(cost) => set({ cost })} hint="No receipts needed. 0 if you bought nothing." />
-        {LINKS && <Field label="Hours" type="number" value={text.hours} onChange={(hours) => set({ hours })} />}
+        <Field label="Hours" type="number" value={text.hours} onChange={(hours) => set({ hours })} />
       </div>
       <Field label="Done by" required value={text.worker} onChange={(worker) => set({ worker })} suggestions={suggestions} />
       {failed && <p role="alert" className="bad">Not sent. What you wrote is still here. Try again, or remove a photo.</p>}
@@ -121,7 +121,7 @@ export function FinishForm({ data, repair, onClose }: Close & { data: Data; repa
   return (
     <Dialog title="Edit this repair" onClose={onClose}>
       <Form submit="Save changes" onSubmit={() => {
-        const ok = updateRepair(repair.id, { status: 'done', workDone: workDone.trim(), worker: worker.trim(), cost: num(cost), doneOn: on, ...(LINKS && { hours: num(hours) }) });
+        const ok = updateRepair(repair.id, { status: 'done', workDone: workDone.trim(), worker: worker.trim(), cost: num(cost), doneOn: on, hours: num(hours) });
         if (ok) { onClose(); toast('Saved'); }
       }}>
         <Field label="What was done?" rows={3} required value={workDone} onChange={setWorkDone} autoFocus />
@@ -129,7 +129,7 @@ export function FinishForm({ data, repair, onClose }: Close & { data: Data; repa
           <Field label="Date done" type="date" required max={today()} value={on} onChange={setOn} />
           <Field label="Done by" value={worker} onChange={setWorker} suggestions={workersOf(data)} />
           <Field label="Material ($)" type="number" value={cost} onChange={setCost} />
-          {LINKS && <Field label="Hours" type="number" value={hours} onChange={setHours} />}
+          <Field label="Hours" type="number" value={hours} onChange={setHours} />
         </div>
       </Form>
     </Dialog>

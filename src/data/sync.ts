@@ -30,12 +30,12 @@ interface Request {
   body?: object;
 }
 
-class Refused extends Error {
+export class Refused extends Error {
   constructor(message: string, public status: number) {
     super(message);
   }
 }
-class Unreachable extends Error {}
+export class Unreachable extends Error {}
 
 export async function call(method: string, path: string, body?: object, headers?: Record<string, string>): Promise<Response> {
   let res: Response;

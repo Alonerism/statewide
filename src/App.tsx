@@ -3,13 +3,14 @@ import { CircleUserRound, ClipboardCheck, DoorOpen, FileUp, House, Plus, Search,
 import { LIVE, finishWork, resetSample, setViewer, useData, useSession, useViewer } from '@/data/store';
 import { addressLine, search, unitName } from '@/lib/logic';
 import { useRoute } from '@/lib/route';
-import { ChoosePassword, Loading, SignIn } from '@/screens/Account';
+import { ChoosePassword, EnterWithLink, Loading, SignIn } from '@/screens/Account';
 import { Apartments } from '@/screens/Apartments';
 import { BuildingPage } from '@/screens/BuildingPage';
 import { Check } from '@/screens/Check';
 import { Home } from '@/screens/Home';
 import { Insurance } from '@/screens/Insurance';
 import { JobPage } from '@/screens/Job';
+import { LinkedJob } from '@/screens/LinkedJob';
 import { ManagerApp } from '@/screens/ManagerApp';
 import { People } from '@/screens/People';
 import { RepairPage, Repairs } from '@/screens/Repairs';
@@ -67,6 +68,8 @@ export function App() {
   const { status, offline } = useSession();
   const route = useRoute();
   if (LIVE && route.startsWith('password-')) return <><Toasts /><ChoosePassword token={route.slice(9)} /></>;
+  if (LIVE && route.startsWith('m-')) return <EnterWithLink token={route.slice(2)} />;
+  if (LIVE && route.startsWith('job-')) return <LinkedJob key={route} token={route.slice(4)} />;
   if (status === 'loading') return <Loading offline={offline} />;
   if (status === 'signed-out') return <><Toasts /><SignIn /></>;
   return <Office route={route} />;

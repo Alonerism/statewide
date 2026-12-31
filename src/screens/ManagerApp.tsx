@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, DoorOpen, Droplets, Flame, Lightbulb, Plus, Refrigerator, X, type LucideIcon } from 'lucide-react';
-import { LINKS, LIVE, addNote, addPhotos, addRepair, updateRepair, useSession } from '@/data/store';
+import { LIVE, addNote, addPhotos, addRepair, answerFixed, useSession } from '@/data/store';
 import { SignOut } from './People';
 import type { Data, Manager, Photo, Repair } from '@/data/types';
 import { relative, showDay, today } from '@/lib/dates';
@@ -16,7 +16,7 @@ import { PhotoInput, Photos } from '@/ui/Photos';
 /** What a manager needs to know, in their words rather than the office's. */
 function progress(r: Repair): [string, string] {
   if (r.status === 'done') return ['done', 'Done'];
-  if (r.status === 'review') return r.managerSays || !LINKS ? ['open', 'Office is checking'] : ['review', 'Is it fixed?'];
+  if (r.status === 'review') return r.managerSays ? ['open', 'Office is checking'] : ['review', 'Is it fixed?'];
   if (r.status === 'new' && r.sentBack) return ['urgent', 'Still open'];
   if (r.scheduledOn) return ['open', `Visit ${showDay(r.scheduledOn, false)}`];
   if (r.status === 'scheduled') return ['open', 'Passed to a worker'];
@@ -52,7 +52,7 @@ function Requests({ data, repairs, manager }: { data: Data; repairs: Repair[]; m
   const { saving } = useSession();
   const [older, setOlder] = useState(false);
   const newest = (a: Repair, b: Repair) => b.reportedOn.localeCompare(a.reportedOn) || b.number - a.number;
-  const asked = (r: Repair) => Number(LINKS && r.status === 'review' && !r.managerSays);
+  const asked = (r: Repair) => Number(r.status === 'review' && !r.managerSays);
   const open = repairs.filter((r) => r.status !== 'done').sort((a, b) => asked(b) - asked(a) || newest(a, b));
   const done = repairs.filter((r) => r.status === 'done').sort((a, b) => b.doneOn!.localeCompare(a.doneOn!));
   const list = (items: Repair[]) => (
@@ -200,15 +200,15 @@ function IsItFixed({ repair: r }: { repair: Repair }) {
   if (r.managerSays) {
     return (
       <p className="note">{r.managerSays === 'yes' ? 'You said it is fixed. The office will close it.' : 'You said it is not fixed. The office will call you.'}
-        {' '}<button className="link" onClick={() => updateRepair(r.id, { managerSays: '' })}>Change my answer</button></p>
+        {' '}<button className="link" onClick={() => answerFixed(r.id, '')}>Change my answer</button></p>
     );
   }
   return (
     <div className="card next">
       <h2>Is it fixed?</h2>
       <div className="acts even">
-        <button className="primary big" onClick={() => updateRepair(r.id, { managerSays: 'yes' })}><Check /> Yes</button>
-        <button className="big" onClick={() => updateRepair(r.id, { managerSays: 'no' })}><X /> No</button>
+        <button className="primary big" onClick={() => answerFixed(r.id, 'yes')}><Check /> Yes</button>
+        <button className="big" onClick={() => answerFixed(r.id, 'no')}><X /> No</button>
       </div>
     </div>
   );
@@ -224,7 +224,7 @@ function Request({ data, repair: r, sent }: { data: Data; repair: Repair; sent: 
       {sent && r.status === 'new' && !r.sentBack && <p className="note"><b>The office has your request.</b> You can follow it here.</p>}
       <h1>{r.title}</h1>
       <p className="facts"><Progress repair={r} />{r.urgent && r.status !== 'done' && <> <span className="tag urgent">Urgent</span></>} {data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}. Sent {relative(r.reportedOn)}.</p>
-      {LINKS && r.status === 'review' && <IsItFixed repair={r} />}
+      {r.status === 'review' && <IsItFixed repair={r} />}
       {open && r.sentBack && <p className="note back-note"><b>Still open</b><br />{r.sentBack}</p>}
       {!open && r.workDone && <div className="card"><b>What was done</b><p>{r.workDone}</p></div>}
       {r.details && <p className="report">{r.details}</p>}
