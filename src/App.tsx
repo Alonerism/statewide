@@ -132,9 +132,11 @@ function Office({ route }: { route: string }) {
   const job = !canSwitch || (page !== 'worker' && page !== 'job') ? undefined
     : shown ? data.repairs.find((r) => r.id === shown)
       : jobsOut(data)[0] ?? data.repairs.find((r) => r.status !== 'done');
+  // Picking a filter on the Review page changes the address too, but it is still the same page.
+  const place = page === 'review' ? route.split('?')[0] : route;
   useEffect(() => {
     scrollTo(0, 0);
-  }, [route]);
+  }, [place]);
   // Whoever does the weekly check starts there. Home stays one click away.
   const startsAtCheck = me?.opensOn === 'check';
   useEffect(() => {

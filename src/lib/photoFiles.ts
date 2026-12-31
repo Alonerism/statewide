@@ -14,9 +14,9 @@ const plain = (s: string, most = 60) => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g,
 
 const place = (s: Shot) => (s.repair.unitId ? `Apt ${s.unit?.label ?? 'removed'}` : 'Whole building');
 
-/** Such as "Alder Court/Apt 2B/2026-12-28 1018 Leak under sink, after 1.jpg". `n` counts the same kind within a repair. */
+/** Such as "670 Alder Court/Apt 2B/2026-12-28 1018 Leak under sink, after 1.jpg". `n` counts the same kind within a repair. */
 export const photoPath = (s: Shot, n: number, type: string) =>
-  `${plain(s.building?.name ?? '') || 'No building'}/${plain(place(s))}/${s.photo.on} ${s.repair.number} ${plain(s.repair.title)}, ${kinds[s.kind]} ${n}.${ENDINGS[type] ?? 'jpg'}`;
+  `${plain([s.building?.code, s.building?.name].filter(Boolean).join(' ')) || 'No building'}/${plain(place(s))}/${s.photo.on} ${s.repair.number} ${plain(s.repair.title)}, ${kinds[s.kind]} ${n}.${ENDINGS[type] ?? 'jpg'}`;
 
 /** A cell that starts like a formula would run in Excel. */
 const cell = (v: string | number) => `"${String(v).replace(/^(?=[=+\-@\t\r])/, "'").replace(/"/g, '""')}"`;
@@ -24,10 +24,10 @@ const cell = (v: string | number) => `"${String(v).replace(/^(?=[=+\-@\t\r])/, "
 /** The list that goes along with the photos. It opens in Excel. */
 export function photoList(files: { shot: Shot; path: string }[]): string {
   const rows = files.map(({ shot: s, path }) => [
-    s.photo.on, s.building?.name ?? '', place(s), s.kind, s.repair.number, s.repair.title, REPAIR_TYPES.find((t) => t.id === typeOf(s.repair))!.label, s.worker,
+    s.photo.on, s.building?.code ?? '', s.building?.name ?? '', place(s), s.kind, s.repair.number, s.repair.title, REPAIR_TYPES.find((t) => t.id === typeOf(s.repair))!.label, s.worker,
     s.repair.cost === null ? '' : money(s.repair.cost), path,
   ]);
-  return `\ufeff${[['Date', 'Building', 'Apartment', 'Photo', 'Repair', 'What was wrong', 'Kind of repair', 'Worker', 'Material for the repair', 'File'], ...rows].map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
+  return `\ufeff${[['Date', 'Code', 'Building', 'Apartment', 'Photo', 'Repair', 'What was wrong', 'Kind of repair', 'Worker', 'Material for the repair', 'File'], ...rows].map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
 }
 
 /** All pictures in folders by building and apartment, with the list. `missed` is how many could not be fetched. */

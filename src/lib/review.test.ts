@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Data, Photo, Repair, Unit } from '@/data/types';
 import { addDays } from './dates';
 import { photoList, photoPath } from './photoFiles';
-import { allShots, atLeast, atLeastOf, jobsOf, pickShots, readReview, reviewAddress, reviewBuildings, reviewUnits, reviewWorkers } from './review';
+import { albumsOf, allShots, atLeast, atLeastOf, jobsOf, pickShots, readReview, reviewAddress, reviewBuildings, reviewUnits, reviewWorkers } from './review';
 
 const NOW = '2026-12-30';
 const YEAR = { months: 12, from: '', to: '' };
@@ -31,6 +31,7 @@ describe('the address of the Review page', () => {
   it('ignores what it does not know', () => {
     expect(readReview('review-nothing?kind=x&type=y&months=7&from=June')).toEqual(readReview('review'));
     expect(readReview('review-workers').months).toBe(12);
+    expect(readReview('review').tab).toBe('buildings');
   });
 });
 
@@ -49,10 +50,16 @@ describe('photos', () => {
     expect(ids({ unit: 'whole' })).toEqual([]);
     expect(ids({ from: '2026-12-01', to: '2026-12-10' })).toEqual(['p3', 'p1']);
   });
+  it('stand by building in the order of the codes, then by apartment', () => {
+    const at = (buildingId: string, label: string | null) => repair('x', 'Leak', 1, { buildingId, unitId: label && `${buildingId}-${label}`, photos: [photo(`${buildingId}${label}`, '2026-12-01')] });
+    const shots = allShots(data([at('b', '1'), at('a', '10'), at('a', '2'), at('a', null)]));
+    expect(albumsOf(shots, false).map((a) => [a.id, a.shots.length])).toEqual([['a', 3], ['b', 1]]);
+    expect(albumsOf(shots.filter((s) => s.building?.id === 'a'), true).map((a) => a.id)).toEqual(['whole', 'a-2', 'a-10']);
+  });
   it('gets a file name that any computer takes, and a list without formulas', () => {
     const [shot] = allShots(data([repair('=HYPERLINK()', 'Leak: sink/tub?', 1, { number: 7, photos: [photo('p', '2026-12-01')] })]));
     const path = photoPath(shot, 1, 'image/png');
-    expect(path).toBe('House a/Apt 1/2026-12-01 7 Leak sink tub, before 1.png');
+    expect(path).toBe('a House a/Apt 1/2026-12-01 7 Leak sink tub, before 1.png');
     expect(photoList([{ shot, path }])).toContain(`"'=HYPERLINK()"`);
   });
 });
