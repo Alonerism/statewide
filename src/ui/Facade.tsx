@@ -17,7 +17,7 @@ export function Facade({ data, building, small = false }: { data: Data; building
   const units = data.units.filter((u) => u.buildingId === building.id);
   const rows = floors(units) ?? evenRows(units);
   const columns = Math.min(24, Math.max(2, ...rows.map((r) => r.length)));
-  const width = small ? Math.min(15, 120 / columns) : Math.min(26, 260 / columns);
+  const width = small ? Math.max(2, Math.min(12, (84 - 3 * (columns - 1)) / columns)) : Math.max(6, Math.min(26, (165 - 9 * (columns - 1)) / columns));
   return (
     <div className={`facade paint-${building.color % 5} ${small ? 'small' : ''}`} style={{ '--columns': columns, '--w': `${width}px` } as React.CSSProperties} aria-hidden>
       <div className="roof"><i /><i /></div>
