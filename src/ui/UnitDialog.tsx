@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, ChevronRight, Phone } from 'lucide-react';
 import type { Data, Repair, Unit } from '@/data/types';
-import { daysBetween, money, plural, relative, showDay, today } from '@/lib/dates';
+import { money, plural, relative, showDay } from '@/lib/dates';
 import { t } from '@/lib/language';
 import { callLink, costOf, leaseEnding, leaseShown, vacantSince } from '@/lib/logic';
 import { titleShown } from '@/lib/problems';
@@ -41,7 +41,7 @@ export function UnitFacts({ unit: u, spent }: { unit: Unit; spent: string }) {
   return (
     <dl className="unit-facts">
       <div className="unit-who"><dt>{u.tenant ? t('Tenant') : since ? t('Vacant since') : t('Vacant')}</dt>
-        <dd>{u.tenant || (since ? <>{showDay(since)}<small>{plural(daysBetween(since, today()), 'day')}</small></> : <>{t('Nobody lives here')}<small>{t('Since when is not on file.')}</small></>)}{u.phone && <a href={callLink(u.phone)}><Phone /> {u.phone}</a>}</dd></div>
+        <dd>{u.tenant || (since ? <>{showDay(since)}<small>{relative(since)}</small></> : <>{t('Nobody lives here')}<small>{t('Since when is not on file.')}</small></>)}{u.tenant && u.phone && <a href={callLink(u.phone)}><Phone /> {u.phone}</a>}</dd></div>
       <div><dt>{t('Rent')}</dt><dd>{u.rent === null ? t('Not set') : t('{money} a month', { money: money(u.rent) })}</dd></div>
       {u.tenant && <div><dt>{t('Lease ends')}</dt><dd>{leaseShown(u)}{u.leaseEndsOn && leaseEnding(u) && <small className="bad">{relative(u.leaseEndsOn)}</small>}</dd></div>}
       <div><dt>{t('Repairs so far')}</dt><dd>{spent}</dd></div>
