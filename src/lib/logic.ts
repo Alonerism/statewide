@@ -117,6 +117,16 @@ export function floorOf(label: string): number | null {
 export const byLabel = (a: Unit, b: Unit) =>
   a.label.localeCompare(b.label, 'en', { numeric: true, sensitivity: 'base' });
 
+export const byName = (a: Building, b: Building) => a.name.localeCompare(b.name, 'en', { numeric: true });
+
+/** Many buildings without insurance become one line, so they don't push everything else out of sight. */
+export function groupUninsured(alerts: Alert[]): Alert[] {
+  const [first, ...rest] = alerts.filter((a) => a.id.startsWith('uninsured'));
+  if (rest.length < 2) return alerts;
+  const one: Alert = { ...first, id: 'uninsured-all', title: `${rest.length + 1} buildings have no insurance on file`, detail: 'Add their policies to get renewal alerts', buildingId: '', href: 'insurance' };
+  return alerts.flatMap((a) => (a === first ? one : rest.includes(a) ? [] : a));
+}
+
 /** A longer floor would run off the screen, so those buildings are drawn in even rows. */
 const WIDEST = 12;
 

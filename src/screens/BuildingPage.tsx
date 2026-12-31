@@ -29,7 +29,7 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
 
   return (
     <main>
-      <section className="scene inside">
+      <section className={`scene inside ${tab ? 'slim' : ''}`}>
         <Sky />
         <div className="about">
           <Back href="home">All buildings</Back>
@@ -40,26 +40,24 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
             <button onClick={() => setOpen({ what: 'building' })}><Pencil /> {units.length ? 'Edit building' : 'Add its apartments'}</button>
           </div>
         </div>
-        <div className="stand">
-          <Front data={data} building={b} />
-        </div>
+        {/* The front is for the first tab. The others keep their content near the top. */}
+        {!tab && <div className="stand"><Front data={data} building={b} /></div>}
       </section>
-      {units.length > 0 && <p className="legend">Pick a window to open that apartment. <span><i className="open" /> open repair</span> <span><i className="urgent" /> urgent</span></p>}
+      {!tab && units.length > 0 && <p className="legend">Pick a window to open that apartment. <span><i className="open" /> open repair</span> <span><i className="urgent" /> urgent</span></p>}
       <div className="column">
-        {b.notes && <p className="note">{b.notes}</p>}
-        {tab === '' && alerts.length > 0 && <><h2>What needs you</h2><AlertList alerts={alerts} /></>}
-
         <nav className="tabs" aria-label={b.name}>
-          <a href={`#building-${b.id}`} aria-current={tab === '' ? 'page' : undefined}>History</a>
+          <a href={`#building-${b.id}`} aria-current={tab === '' ? 'page' : undefined}>Overview</a>
           {units.length > 0 && <a href={`#building-${b.id}-apartments`} aria-current={tab === 'apartments' ? 'page' : undefined}>Apartments</a>}
           <a href={`#building-${b.id}-insurance`} aria-current={tab === 'insurance' ? 'page' : undefined}>Insurance and dates</a>
           <a href={`#building-${b.id}-compare`} aria-current={tab === 'compare' ? 'page' : undefined}>Compare</a>
         </nav>
 
-        {tab === 'apartments' ? <><p>{money(rentOf(units))} in rent a month</p><UnitRows units={units} /></> : tab === 'compare' ? <Compare data={data} building={b} /> : tab !== 'insurance' ? (
+        {tab === 'apartments' ? <><p className="facts">{money(rentOf(units))} in rent a month</p><UnitRows units={units} /></> : tab === 'compare' ? <Compare data={data} building={b} /> : tab !== 'insurance' ? (
           <>
+            {b.notes && <p className="note">{b.notes}</p>}
+            {alerts.length > 0 && <section className="todo"><h2>What needs you</h2><AlertList alerts={alerts} /></section>}
             <div className="title">
-              <p>{money(spent)} spent on repairs in {yearOf(today())}</p>
+              {spent > 0 ? <p>{money(spent)} spent on repairs in {yearOf(today())}</p> : <h2>History</h2>}
               <button className="quiet" onClick={() => setOpen({ what: 'past' })}><Plus /> Add a past repair</button>
             </div>
             <History data={data} buildingId={b.id} />

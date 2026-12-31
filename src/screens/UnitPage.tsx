@@ -1,16 +1,13 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Pencil, User } from 'lucide-react';
 import type { Building, Data, Unit } from '@/data/types';
-import { money, relative, showDay } from '@/lib/dates';
+import { money, plural, relative, showDay } from '@/lib/dates';
 import { addressLine, byLabel, getHistory, leaseEnding, unitLight } from '@/lib/logic';
 import { go } from '@/lib/route';
 import { Back } from '@/ui/bits';
 import { Compare } from '@/ui/Compare';
 import { UnitForm } from '@/ui/forms';
 import { History } from '@/ui/History';
-
-/** Up to this many apartments fit as buttons. A bigger building gets a list to pick from. */
-const FEW = 20;
 
 function Neighbors({ data, all, unit, compare }: { data: Data; all: Unit[]; unit: Unit; compare: boolean }) {
   const at = all.findIndex((u) => u.id === unit.id);
@@ -42,12 +39,8 @@ export function UnitPage({ data, building, unit, compare }: { data: Data; buildi
           <h1>Apartment {unit.label}</h1>
           {addressLine(building) && <p className="facts">{building.address}</p>}
         </div>
+        {all.length > 1 && <Neighbors data={data} all={all} unit={unit} compare={compare} />}
       </div>
-      {all.length > FEW ? <Neighbors data={data} all={all} unit={unit} compare={compare} /> : <nav className="units" aria-label="Other apartments">
-        {all.map((u) => (
-          <a key={u.id} href={`#unit-${u.id}${compare ? '-compare' : ''}`} className={unitLight(data, u.id)} aria-current={u.id === unit.id ? 'page' : undefined}>{u.label}</a>
-        ))}
-      </nav>}
       <div className="card tenant">
         <span className="kind" aria-hidden><User /></span>
         <div className="grow">
@@ -58,7 +51,7 @@ export function UnitPage({ data, building, unit, compare }: { data: Data; buildi
         <dl>
           <div><dt>Rent</dt><dd>{unit.rent === null ? 'Not set' : `${money(unit.rent)} a month`}</dd></div>
           <div><dt>Lease ends</dt><dd>{unit.leaseEndsOn ? showDay(unit.leaseEndsOn) : 'Not set'}{unit.leaseEndsOn && leaseEnding(unit) && <small className="bad"> {relative(unit.leaseEndsOn)}</small>}</dd></div>
-          <div><dt>Repairs so far</dt><dd>{items.length ? `${items.length}, ${money(spent)}` : 'None'}</dd></div>
+          <div><dt>Repairs so far</dt><dd>{items.length ? `${plural(items.length, 'repair')}${spent ? `, ${money(spent)}` : ''}` : 'None'}</dd></div>
         </dl>
         {unit.notes && <p>{unit.notes}</p>}
       </div>

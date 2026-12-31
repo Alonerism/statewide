@@ -3,7 +3,7 @@ import { sampleData } from '@/data/sample';
 import type { Data, Policy, Reminder, Unit } from '@/data/types';
 import { addDays, addMonths, daysBetween, today, twelveMonths } from './dates';
 import { renewalDraft } from './insurance';
-import { addressLine, evenRows, floorOf, floors, getAlerts, getHistory, nextDue, parseUnits, search, unitLight } from './logic';
+import { addressLine, evenRows, floorOf, floors, getAlerts, getHistory, groupUninsured, nextDue, parseUnits, search, unitLight } from './logic';
 
 const NOW = '2026-12-30';
 const empty: Data = {
@@ -161,5 +161,13 @@ describe('search', () => {
     expect(search(d, 'dana').some((h) => h.href.startsWith('unit-'))).toBe(true);
     expect(search(d, '5550110')[0].detail).toContain('555-0110');
     expect(search(d, '  ')).toEqual([]);
+  });
+});
+
+describe('buildings without insurance', () => {
+  const uninsured = (n: number) => getAlerts({ ...empty, buildings: Array.from({ length: n }, (_, i) => ({ ...empty.buildings[0], id: `b${i}`, name: `${i} Main St` })) }, NOW);
+  it('become one line from three on', () => {
+    expect(groupUninsured(uninsured(2))).toHaveLength(2);
+    expect(groupUninsured(uninsured(3)).map((a) => [a.title, a.href])).toEqual([['3 buildings have no insurance on file', 'insurance']]);
   });
 });

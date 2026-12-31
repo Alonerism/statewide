@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { addressLine } from '@/lib/logic';
+import { addressLine, byName } from '@/lib/logic';
 import { Plus } from 'lucide-react';
 import type { Building, Data, Policy } from '@/data/types';
 import { money, plural, relative, showDay } from '@/lib/dates';
@@ -34,7 +34,7 @@ export function BuildingGrid({ data, onOpen, onAdd }: View & { onAdd: (b: Buildi
     <div className="board-scroll">
       <div className="board" style={{ '--kinds': kinds.length } as CSSProperties}>
         <div className="board-row head" aria-hidden><span />{kinds.map((k) => <span key={k}>{k}</span>)}</div>
-        {data.buildings.map((b) => (
+        {[...data.buildings].sort(byName).map((b) => (
           <section key={b.id} className="board-row" aria-label={b.name}>
             <a href={`#building-${b.id}-insurance`}><b>{b.name}</b><small>{addressLine(b)}</small></a>
             {kinds.map((k) => {

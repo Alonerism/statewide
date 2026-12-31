@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { Data } from '@/data/types';
 import { plural } from '@/lib/dates';
-import { getAlerts, leaseEnding } from '@/lib/logic';
+import { byName, getAlerts, groupUninsured, leaseEnding } from '@/lib/logic';
 import { AlertList } from '@/ui/bits';
 import { Facade, Sky } from '@/ui/Facade';
 import { BuildingForm } from '@/ui/forms';
@@ -16,14 +16,14 @@ export function Home({ data }: { data: Data }) {
   const [adding, setAdding] = useState(false);
   const [whole, setWhole] = useState(false);
   const [all, setAll] = useState(false);
-  const alerts = getAlerts(data);
+  const alerts = groupUninsured(getAlerts(data));
   const now = alerts.filter((a) => a.level === 'late').length;
   const hour = new Date().getHours();
   const open = data.repairs.filter((r) => r.status !== 'done');
   const work = (id: string) => open.filter((r) => r.buildingId === id).reduce((n, r) => n + (r.urgent ? 100 : 1), 0);
   const many = data.buildings.length > STREET;
-  const byName = [...data.buildings].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
-  const street = !many ? data.buildings : whole ? byName : byName.sort((a, b) => work(b.id) - work(a.id)).slice(0, STREET);
+  const sorted = [...data.buildings].sort(byName);
+  const street = !many ? data.buildings : whole ? sorted : sorted.sort((a, b) => work(b.id) - work(a.id)).slice(0, STREET);
   const figures: [number, string, string][] = [
     [open.filter((r) => r.status !== 'review').length, 'open repairs', 'repairs'],
     [open.filter((r) => r.status === 'review').length, 'finished, to check', 'check'],

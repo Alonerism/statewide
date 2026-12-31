@@ -145,7 +145,7 @@ export function AlertList({ alerts, where }: { alerts: Alert[]; where?: (buildin
             <KindIcon title={a.title} type={a.type} kind={alertKind(a.id)} hot={a.level === 'late'} />
             <span className="grow">
               <b>{a.title}</b>
-              <small>{where && `${where(a.buildingId)}. `}{a.detail}</small>
+              <small>{where && a.buildingId && `${where(a.buildingId)}. `}{a.detail}</small>
             </span>
             {a.level === 'late' && <span className="tag urgent">Now</span>}
             <ChevronRight className="go" aria-hidden />

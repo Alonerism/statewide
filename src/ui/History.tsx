@@ -7,6 +7,9 @@ import { KindIcon } from './kind';
 import { Status } from './bits';
 import { Timeline } from './Timeline';
 
+/** Fewer repairs than this read faster as the list alone. */
+const WORTH_A_CHART = 3;
+
 type Filter = 'all' | 'building' | 'units' | 'insurance';
 const filters: [Filter, string][] = [
   ['all', 'Everything'],
@@ -25,7 +28,8 @@ const passes = (i: HistoryItem, f: Filter) =>
 export function History({ data, buildingId, unitId }: { data: Data; buildingId: string; unitId?: string }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [picked, setType] = useState<RepairType | null>(null);
-  const shown = getHistory(data, buildingId, unitId).filter((i) => passes(i, filter));
+  const all = getHistory(data, buildingId, unitId);
+  const shown = all.filter((i) => passes(i, filter));
   const repairs = shown.flatMap((i) => i.repair ?? []);
   /** A type stays picked only while the chart still has a row for it. */
   const type = repairs.some((r) => typeOf(r) === picked) ? picked : null;
@@ -33,14 +37,14 @@ export function History({ data, buildingId, unitId }: { data: Data; buildingId: 
   const years = [...new Set(items.map((i) => yearOf(i.on)))];
   return (
     <>
-      {unitId === undefined && (
+      {unitId === undefined && all.length > 0 && (
         <div className="chips" role="group" aria-label="Show">
           {filters.map(([id, label]) => (
             <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
           ))}
         </div>
       )}
-      {repairs.length > 0 && <Timeline data={data} repairs={repairs} showUnit={unitId === undefined} type={type} onType={setType} />}
+      {repairs.length >= WORTH_A_CHART && <Timeline data={data} repairs={repairs} showUnit={unitId === undefined} type={type} onType={setType} />}
       {!items.length && <p className="empty">Nothing recorded yet. Past repairs can be added too, with the date they were done.</p>}
       {years.map((y) => {
         const list = items.filter((i) => yearOf(i.on) === y);

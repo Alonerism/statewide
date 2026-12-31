@@ -1,6 +1,6 @@
 import type { Data } from '@/data/types';
 import { money, plural } from '@/lib/dates';
-import { leaseEnding } from '@/lib/logic';
+import { byName, leaseEnding } from '@/lib/logic';
 import { UnitRows, rentOf } from '@/ui/UnitRows';
 
 const filters = [['', 'All'], ['vacant', 'Vacant'], ['ending', 'Lease ending soon']];
@@ -15,7 +15,7 @@ export function Apartments({ data, filter }: { data: Data; filter: string }) {
         {filters.map(([id, label]) => <a key={id} href={`#apartments${id && `-${id}`}`} aria-current={filter === id ? 'page' : undefined}>{label}</a>)}
       </nav>
       {!units.length && <p className="empty">None right now.</p>}
-      {data.buildings.map((b) => {
+      {[...data.buildings].sort(byName).map((b) => {
         const mine = units.filter((u) => u.buildingId === b.id);
         if (!mine.length) return null;
         const vacant = mine.filter((u) => !u.tenant).length;
