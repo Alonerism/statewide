@@ -93,7 +93,7 @@ describe.skipIf(!base)('server', () => {
     expect(sorted(data.units)).toEqual(sorted(sample.units));
     expect(sorted(data.policies)).toEqual(sorted(sample.policies).map((p) => ({ ...p, files: [] })));
     expect(sorted(data.reminders)).toEqual(sorted(sample.reminders));
-    expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', ...r, photos: [] })));
+    expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', hours: null, finishedOn: null, managerSays: '', ...r, photos: [] })));
     expect(me.role).toBe('office');
     expect(users).toHaveLength(3);
     expect(JSON.stringify(users)).not.toContain('scrypt');
@@ -154,16 +154,16 @@ describe.skipIf(!base)('server', () => {
       expect(data.buildings.map((b) => b.id).sort()).toEqual(['b2', 'b3']);
       expect([...data.units, ...data.repairs].every((x) => ['b2', 'b3'].includes(x.buildingId))).toBe(true);
       expect(data.units.every((u) => !u.tenant && !u.phone && !u.notes && u.rent === null && u.leaseEndsOn === null)).toBe(true);
-      expect(data.repairs.every((r) => r.cost === null)).toBe(true);
+      expect(data.repairs.every((r) => r.cost === null && r.hours === null)).toBe(true);
       expect(data.buildings.every((b) => !b.notes)).toBe(true);
       expect([data.policies, data.reminders]).toEqual([[], []]);
     });
     it('sends a request, which can not carry anything only the office decides', async () => {
-      const sent = await ramon.ask('POST', '/repairs', request('q1', { status: 'done', doneOn: '2026-12-30', worker: 'Me', cost: 900, workDone: 'x', type: 'heat' }));
+      const sent = await ramon.ask('POST', '/repairs', request('q1', { status: 'done', doneOn: '2026-12-30', worker: 'Me', cost: 900, hours: 4, finishedOn: '2026-12-30', workDone: 'x', type: 'heat' }));
       const [r] = ((await sent.json()) as Data).repairs;
-      expect(r).toMatchObject({ status: 'new', type: '', worker: '', cost: null, doneOn: null, workDone: '', reportedBy: 'Ramon Vega', approvedBy: '' });
+      expect(r).toMatchObject({ status: 'new', type: '', worker: '', cost: null, hours: null, finishedOn: null, doneOn: null, workDone: '', reportedBy: 'Ramon Vega', approvedBy: '' });
       expect(r.number).toBeGreaterThan(1023);
-      expect((await office.repair('q1'))?.title).toBe('Broken window');
+      expect(await office.repair('q1')).toMatchObject({ title: 'Broken window', cost: null, hours: null });
     });
     it('can send the same request twice without making two', async () => {
       const count = async () => (await office.data()).data.repairs.length;
@@ -175,7 +175,7 @@ describe.skipIf(!base)('server', () => {
       expect(await ramon.status('POST', '/repairs', request('q2', { buildingId: 'b1', unitId: null }))).toBe(403);
       expect(await ramon.status('POST', '/repairs', request('q3', { unitId: 'b1-2B' }))).toBe(409);
       expect(await ramon.status('PUT', '/repairs/r1019/notes/z1', { on: '2026-12-30', text: 'hi' })).toBe(404);
-      expect(await ramon.status('POST', '/repairs/r1019/review', { workDone: 'hi' })).toBe(404);
+      expect(await ramon.status('PUT', '/repairs/r1019/manager-says', { says: 'yes' })).toBe(404);
       expect(await ramon.status('PUT', '/repairs/r1019/photos/z1?on=2026-12-30&after=0', JPEG)).toBe(404);
       expect((await office.repair('r1019'))?.buildingId).toBe('b1');
     });
@@ -184,6 +184,7 @@ describe.skipIf(!base)('server', () => {
         ['PATCH', '/repairs/q1', { status: 'done', doneOn: '2026-12-30' }], ['DELETE', '/repairs/q1'],
         ['PUT', '/buildings/b2', {}], ['PUT', '/units/b2-402', {}], ['PUT', '/policies/p5', {}], ['DELETE', '/policies/p5'],
         ['PUT', '/reminders/d3', {}], ['DELETE', '/reminders/d3'], ['PUT', '/users/m1', {}], ['POST', '/users/o1/link'], ['GET', '/files/x'],
+        ['POST', '/repairs/q1/link'], ['DELETE', '/repairs/q1/link'], ['POST', '/users/m1/entry'], ['DELETE', '/users/m2/entry'],
       ];
       for (const [method, url, body] of tries) expect([url, await ramon.status(method, url, body)]).toEqual([url, 403]);
     });
@@ -193,12 +194,14 @@ describe.skipIf(!base)('server', () => {
     it('goes through review, back, and to done by the office', async () => {
       expect(await ramon.status('PUT', '/repairs/q1/notes/n10', { on: '2026-12-30', text: 'Glass is taped' })).toBe(200);
       expect(await office.status('PATCH', '/repairs/q1', { worker: 'Manny', status: 'scheduled', scheduledOn: '2026-12-31' })).toBe(200);
-      expect(await ramon.status('POST', '/repairs/q1/review', { workDone: 'New glass' })).toBe(200);
-      expect(await office.repair('q1')).toMatchObject({ status: 'review', worker: 'Manny', workDone: 'New glass', notes: [{ text: 'Glass is taped', by: 'Ramon Vega' }] });
+      expect(await ramon.status('PUT', '/repairs/q1/manager-says', { says: 'yes' })).toBe(409);
+      expect(await office.status('PATCH', '/repairs/q1', { status: 'review', workDone: 'New glass', hours: 1.5, finishedOn: '2026-12-31' })).toBe(200);
+      expect(await ramon.status('PUT', '/repairs/q1/manager-says', { says: 'no' })).toBe(200);
+      expect(await office.repair('q1')).toMatchObject({ status: 'review', worker: 'Manny', workDone: 'New glass', hours: 1.5, finishedOn: '2026-12-31', managerSays: 'no', notes: [{ text: 'Glass is taped', by: 'Ramon Vega' }] });
       expect(await ramon.status('POST', '/repairs/q1/send-back', { reason: 'x' })).toBe(403);
       expect(await office.status('POST', '/repairs/q1/send-back', { reason: 'It still rattles' })).toBe(200);
-      expect(await ramon.repair('q1')).toMatchObject({ status: 'new', scheduledOn: null, sentBack: 'It still rattles' });
-      expect(await ramon.status('POST', '/repairs/q1/review', { workDone: 'New glass, sealed' })).toBe(200);
+      expect(await ramon.repair('q1')).toMatchObject({ status: 'new', scheduledOn: null, sentBack: 'It still rattles', finishedOn: null, managerSays: '' });
+      expect(await office.status('PATCH', '/repairs/q1', { status: 'review', workDone: 'New glass, sealed' })).toBe(200);
       expect(await office.repair('q1')).toMatchObject({ status: 'review', sentBack: '' });
       expect(await office.status('PATCH', '/repairs/q1', { status: 'done' })).toBe(400);
       expect(await office.status('PATCH', '/repairs/q1', { status: 'done', doneOn: '2026-12-31', cost: 210.5 })).toBe(200);
@@ -251,6 +254,65 @@ describe.skipIf(!base)('server', () => {
       expect(await ramon.status('PUT', '/repairs/q5/photos/f3?on=2026-12-30&after=1', PDF)).toBe(400);
       expect(await ramon.status('PUT', '/repairs/q5/photos/f4?on=2026-12-30&after=1', new Uint8Array(11 * 1024 * 1024).fill(0xff))).toBe(413);
       expect(await stored()).toBe(before);
+    });
+  });
+
+  describe('a link for one job', () => {
+    const viaLink = (token: string, method: string, url: string, body?: unknown) => nobody.ask(method, url, body, { 'x-statewide': '1', 'x-job': token });
+    const link = async (id: string) => ((await (await office.ask('POST', `/repairs/${id}/link`)).json()) as { url: string }).url;
+    const report = { workDone: 'New valve', cost: 41.5, hours: 2.25, worker: 'Pete', on: '2026-12-31' };
+    let token: string;
+
+    it('shows the job without the tenant, and opens nothing else', async () => {
+      const unit = (await office.data()).data.units.find((u) => u.id === 'b2-402')!;
+      expect(unit.tenant && unit.phone).toBeTruthy();
+      const url = await link('q5');
+      expect(url).toMatch(/^http:\/\/localhost\/#job-[0-9a-f]{32}$/);
+      token = url.split('-').pop()!;
+      const res = await viaLink(token, 'GET', '/job');
+      const seen = await res.text();
+      expect(JSON.parse(seen)).toMatchObject({ title: 'Broken window', unit: '402', status: 'new', photos: [{ id: 'f1', on: '2026-12-30', after: true }] });
+      for (const secret of [unit.tenant, unit.phone]) expect(seen).not.toContain(secret);
+      expect(res.headers.get('set-cookie')).toBeNull();
+      expect(new Uint8Array(await (await viaLink(token, 'GET', '/job/photos/f1')).arrayBuffer())).toEqual(JPEG);
+      for (const u of ['/data', '/photos/f1', '/imports']) expect([u, (await viaLink(token, 'GET', u)).status]).toEqual([u, 401]);
+      expect((await viaLink(token, 'PATCH', '/repairs/q5', { title: 'x' })).status).toBe(401);
+      for (const bad of ['', 'x', token.slice(1)]) expect((await viaLink(bad, 'GET', '/job')).status).toBe(401);
+    });
+    it('can not reach photos of another job', async () => {
+      await office.ask('POST', '/repairs', request('q6', { buildingId: 'b1', unitId: null }));
+      const other = (await link('q6')).split('-').pop()!;
+      expect((await viaLink(other, 'GET', '/job/photos/f1')).status).toBe(404);
+    });
+    it('takes photos and a report, which can be corrected until the office closes it', async () => {
+      const second = (await link('q5')).split('-').pop()!;
+      expect((await viaLink(token, 'PUT', '/job/photos/f9?on=2026-12-31&after=1', JPEG)).status).toBe(200);
+      expect((await viaLink(token, 'PUT', '/job/photos/f8?on=2026-12-31&after=1', PDF)).status).toBe(400);
+      expect((await viaLink(token, 'POST', '/job/report', { ...report, cost: -1 })).status).toBe(400);
+      expect((await viaLink(token, 'POST', '/job/report', report)).status).toBe(200);
+      expect(await office.repair('q5')).toMatchObject({ status: 'review', workDone: 'New valve', cost: 41.5, hours: 2.25, worker: 'Pete', finishedOn: '2026-12-31' });
+      expect((await office.repair('q5'))?.photos).toHaveLength(2);
+      expect(await ramon.repair('q5')).toMatchObject({ cost: null, hours: null });
+      await ramon.ask('PUT', '/repairs/q5/manager-says', { says: 'no' });
+      expect((await viaLink(second, 'POST', '/job/report', { ...report, hours: 3, worker: '' })).status).toBe(200);
+      expect(await office.repair('q5')).toMatchObject({ hours: 3, worker: 'Pete', managerSays: '' });
+      await office.ask('PATCH', '/repairs/q5', { status: 'done', doneOn: '2026-12-31' });
+      for (const [m, u, b] of [['GET', '/job'], ['POST', '/job/report', report], ['PUT', '/job/photos/f7?on=2026-12-31', JPEG], ['GET', '/job/photos/f1']] as const)
+        expect([u, (await viaLink(token, m, u, b)).status]).toEqual([u, 409]);
+      expect(await office.status('POST', '/repairs/q5/link')).toBe(409);
+    });
+    it('stops when the office turns it off, when it is old, and when the repair is deleted', async () => {
+      await office.ask('PATCH', '/repairs/q5', { status: 'new', doneOn: null });
+      expect((await viaLink(token, 'GET', '/job')).status).toBe(200);
+      expect(await office.status('DELETE', '/repairs/q5/link')).toBe(200);
+      expect((await viaLink(token, 'GET', '/job')).status).toBe(401);
+      const old = (await link('q5')).split('-').pop()!;
+      await db.query("update links set expires_at = now() - interval '1 minute' where repair_id = 'q5'");
+      expect((await viaLink(old, 'GET', '/job')).status).toBe(401);
+      const other = (await link('q6')).split('-').pop()!;
+      await office.ask('DELETE', '/repairs/q6');
+      expect((await viaLink(other, 'GET', '/job')).status).toBe(401);
+      expect(await office.status('POST', '/repairs/q6/link')).toBe(404);
     });
   });
 
@@ -310,6 +372,46 @@ describe.skipIf(!base)('server', () => {
       expect(await nora.status('GET', '/data')).toBe(401);
       expect(await nora.status('POST', '/session', { email: 'nora@example.com', password: 'long enough now' })).toBe(401);
       expect(await office.status('PUT', '/users/o1', { ...person, email: 'olive@example.com', role: 'office', active: false })).toBe(400);
+    });
+  });
+  describe('a personal link for a manager', () => {
+    const person = { name: 'Lee Link', email: '', phone: '555-0100', role: 'manager', buildingIds: ['b1'], active: true };
+    const entry = async (id: string) => ((await (await office.ask('POST', `/users/${id}/entry`)).json()) as { url: string }).url.split('-').pop()!;
+    const open = async (token: string) => {
+      const p = new Person();
+      return { p, status: await p.status('POST', '/session/link', { token }) };
+    };
+    it('opens only that manager\u2019s buildings, as often as needed, without an email or password', async () => {
+      expect(await office.status('PUT', '/users/u20', person)).toBe(200);
+      expect(await office.status('PUT', '/users/u21', { ...person, name: 'No Email Either' })).toBe(200);
+      expect(await office.status('PUT', '/users/u22', { ...person, role: 'office' })).toBe(400);
+      expect(await office.status('POST', '/users/u20/link')).toBe(400);
+      const token = await entry('u20');
+      const { p, status } = await open(token);
+      expect(status).toBe(200);
+      const seen = await p.data();
+      expect(seen.me).toMatchObject({ name: 'Lee Link', phone: '555-0100', role: 'manager' });
+      expect(seen.data.buildings.map((b) => b.id)).toEqual(['b1']);
+      await entry('u20');
+      expect((await open(token)).status).toBe(200);
+      expect(await new Person().status('POST', '/session', { email: '', password: 'anything at all' })).toBe(401);
+    });
+    it('stops at once when turned off, also on devices already in', async () => {
+      const token = await entry('u20');
+      const { p } = await open(token);
+      expect(await office.status('DELETE', '/users/u20/entry')).toBe(200);
+      expect(await p.status('GET', '/data')).toBe(401);
+      expect((await open(token)).status).toBe(401);
+    });
+    it('never opens the office', async () => {
+      expect(await office.status('POST', '/users/o1/entry')).toBe(404);
+      expect(await office.status('POST', '/session/link', { token: await entry('u20') })).toBe(409);
+      expect((await office.data()).me.role).toBe('office');
+      const token = await entry('u20');
+      const { p } = await open(token);
+      expect(await office.status('PUT', '/users/u20', { ...person, email: 'lee@example.com', role: 'office' })).toBe(200);
+      expect(await p.status('GET', '/data')).toBe(401);
+      expect((await open(token)).status).toBe(401);
     });
   });
   describe('files from Yardi', () => {

@@ -42,7 +42,7 @@ export const readReminders = (db: Queryable, only: Only = {}) =>
 
 export async function readRepairs(db: Queryable, only: Only = {}): Promise<Repair[]> {
   const repairs = await rows<Repair>(db, `select id, number, building_id as "buildingId", unit_id as "unitId", title, details, urgent, type, status, worker,
-    scheduled_on as "scheduledOn", reported_on as "reportedOn", done_on as "doneOn", work_done as "workDone", cost, sent_back as "sentBack",
+    scheduled_on as "scheduledOn", reported_on as "reportedOn", done_on as "doneOn", work_done as "workDone", cost, hours, finished_on as "finishedOn", manager_says as "managerSays", sent_back as "sentBack",
     reported_by as "reportedBy", approved_by as "approvedBy"
     from repairs where deleted_at is null and ${limit('building_id', 'id')} order by number`, only);
   const child = `join repairs r on r.id = x.repair_id where r.deleted_at is null and ${limit('r.building_id', 'r.id')} order by x.created_at, x.id`;
@@ -58,7 +58,7 @@ export async function readRepairs(db: Queryable, only: Only = {}): Promise<Repai
 const forManager = {
   building: (b: Building): Building => ({ ...b, notes: '' }),
   unit: (u: Unit): Unit => ({ ...u, tenant: '', phone: '', notes: '', rent: null, leaseEndsOn: null }),
-  repair: (r: Repair): Repair => ({ ...r, cost: null }),
+  repair: (r: Repair): Repair => ({ ...r, cost: null, hours: null }),
 };
 
 export async function readRepairFor(db: Queryable, me: User, id: string): Promise<Repair[]> {
@@ -68,7 +68,7 @@ export async function readRepairFor(db: Queryable, me: User, id: string): Promis
 
 /** Everything this person may see, and nothing else. */
 export async function readAll(db: Queryable, me: User, users: User[]): Promise<Data> {
-  const managers = (list: User[]) => list.filter((u) => u.role === 'manager' && u.active).map(({ id, name, buildingIds }) => ({ id, name, buildingIds }));
+  const managers = (list: User[]) => list.filter((u) => u.role === 'manager' && u.active).map(({ id, name, phone, buildingIds }) => ({ id, name, phone, buildingIds }));
   if (me.role === 'office') {
     return {
       managers: managers(users), buildings: await readBuildings(db), units: await readUnits(db), repairs: await readRepairs(db),

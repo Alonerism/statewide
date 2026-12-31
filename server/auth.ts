@@ -6,7 +6,7 @@ const SESSION_DAYS = 30;
 const LINK_DAYS = 7;
 export const PASSWORD_MIN = 10;
 
-const fingerprint = (token: string) => createHash('sha256').update(token).digest();
+export const fingerprint = (token: string) => createHash('sha256').update(token).digest();
 const newToken = () => randomBytes(32).toString('hex');
 
 const COST = { N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
@@ -26,18 +26,18 @@ async function matches(password: string, stored: string): Promise<boolean> {
 // Checked when the email is unknown, so the answer takes as long and gives nothing away.
 const decoy = hashPassword(newToken());
 
-const USER = `u.id, u.name, u.email, u.role, u.active,
+const USER = `u.id, u.name, u.email, u.phone, u.role, u.active,
   array(select building_id from user_buildings b where b.user_id = u.id order by 1) as buildings`;
 
-interface UserRow { id: string; name: string; email: string; role: Role; active: boolean; buildings: string[] }
-const toUser = (r: UserRow): User => ({ id: r.id, name: r.name, email: r.email, role: r.role, active: r.active, buildingIds: r.buildings });
+interface UserRow { id: string; name: string; email: string; phone: string; role: Role; active: boolean; buildings: string[] }
+const toUser = (r: UserRow): User => ({ id: r.id, name: r.name, email: r.email, phone: r.phone, role: r.role, active: r.active, buildingIds: r.buildings });
 
 export async function listUsers(db: Pick<Db, 'query'>, id?: string): Promise<User[]> {
   const { rows } = await db.query(`select ${USER} from users u where $1::text is null or u.id = $1 order by u.name`, [id ?? null]);
   return rows.map(toUser);
 }
 
-async function startSession(db: Pick<Db, 'query'>, userId: string): Promise<string> {
+export async function startSession(db: Pick<Db, 'query'>, userId: string): Promise<string> {
   const token = newToken();
   await db.query('delete from sessions where expires_at < now()');
   await db.query('insert into sessions (token_hash, user_id, expires_at) values ($1, $2, now() + make_interval(days => $3))', [fingerprint(token), userId, SESSION_DAYS]);

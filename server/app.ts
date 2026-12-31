@@ -10,6 +10,7 @@ import { z } from 'zod';
 import type { Data, User } from '../src/data/types';
 import { choosePassword, createPasswordLink, Limiter, listUsers, PASSWORD_MIN, signIn, signOut, userFor } from './auth';
 import { readAll, readBuildings, readPolicies, readReminders, readRepairFor, readUnits } from './data';
+import { createEntryLink, createJobLink, enterWithLink, jobFor, readJob, removeEntry, removeJobLinks } from './links';
 import { transaction, type Db, type Tx } from './db';
 import { fileType, type FileStore } from './files';
 import { addImports, addIncoming } from './imports';
@@ -27,6 +28,7 @@ export type Env = { Variables: { me: User } };
 
 const MAX_FILE = 10 * 1024 * 1024;
 const MAX_PHOTOS_PER_REPAIR = 60;
+const CLOSED = 'The office already closed this job. Call the office if something is still wrong.';
 const COOKIE = 'statewide_session';
 
 const id = z.string().regex(/^[A-Za-z0-9-]{1,40}$/);
@@ -35,6 +37,7 @@ const line = z.string().trim().max(200);
 const needed = line.min(1);
 const text = z.string().trim().max(10_000);
 const amount = z.number().min(0).max(9_999_999_999).nullable();
+const hours = z.number().min(0).max(9_999).nullable();
 const status = z.enum(['new', 'scheduled', 'review', 'done']);
 
 const buildingBody = z.object({
@@ -45,6 +48,7 @@ const unitBody = z.object({ tenant: line, phone: line, notes: text, rent: amount
 const repairBody = z.object({
   id, buildingId: id, unitId: id.nullable(), title: needed, details: text, urgent: z.boolean(), type: z.enum(['', 'water', 'heat', 'power', 'appliance', 'door', 'shell', 'other']).optional(), status, worker: line,
   scheduledOn: day.nullable(), reportedOn: day, doneOn: day.nullable(), workDone: text, cost: amount,
+  hours: hours.optional(), finishedOn: day.nullable().optional(),
 });
 const repairChange = repairBody.omit({ id: true, buildingId: true, unitId: true, reportedOn: true }).partial();
 const policyBody = z.object({
@@ -55,7 +59,9 @@ const policyBody = z.object({
 const reminderBody = z.object({
   buildingId: id, title: needed, dueOn: day, everyMonths: z.number().int().min(1).max(600).nullable(), doneOn: z.array(day).max(1000), closed: z.boolean(),
 });
-const userBody = z.object({ name: needed, email: z.email('Check the email address.').max(200), role: z.enum(['office', 'manager']), buildingIds: z.array(id).max(1000), active: z.boolean() });
+const jobReport = z.object({ workDone: text.min(1), cost: amount, hours, worker: line, on: day });
+const userBody = z.object({ name: needed, email: z.union([z.literal(''), z.email().max(200)], 'Check the email address.'), phone: line.optional(), role: z.enum(['office', 'manager']), buildingIds: z.array(id).max(1000), active: z.boolean() })
+  .refine((u) => u.email || u.role === 'manager', 'Someone in the office needs an email.');
 
 export const stop = (code: 400 | 401 | 403 | 404 | 409 | 413 | 429, message: string) => new HTTPException(code, { message });
 
@@ -63,7 +69,7 @@ export async function body<T>(c: Context, shape: z.ZodType<T>): Promise<T> {
   const parsed = shape.safeParse(await c.req.json().catch(() => null));
   if (parsed.success) return parsed.data;
   const first = parsed.error.issues[0];
-  throw stop(400, first?.code === 'custom' || first?.code === 'invalid_format' && first.format === 'email' ? first.message : `Something in the form is not right${first?.path.length ? ` (${first.path.join(' ')})` : ''}.`);
+  throw stop(400, first?.code === 'custom' || first?.code === 'invalid_union' || first?.code === 'invalid_format' && first.format === 'email' ? first.message : `Something in the form is not right${first?.path.length ? ` (${first.path.join(' ')})` : ''}.`);
 }
 
 export function key(c: Context, name = 'id'): string {
@@ -152,6 +158,17 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     return c.json({ ok: true });
   });
 
+  /** A manager's personal link. It works until the office turns it off. */
+  api.post('/session/link', async (c) => {
+    const { token } = await body(c, z.object({ token: z.string().max(100) }));
+    const now = getCookie(c, COOKIE);
+    if (now && (await userFor(db, now))?.role === 'office') throw stop(409, 'You are signed in as the office. Sign out first to open a manager\u2019s link.');
+    const session = await enterWithLink(db, token);
+    if (!session) throw stop(401, 'This link no longer works. Ask the office for a new one.');
+    setCookie(c, COOKIE, session, cookie);
+    return c.json({ ok: true });
+  });
+
   api.delete('/session', async (c) => {
     const token = getCookie(c, COOKIE);
     if (token) await signOut(db, token);
@@ -160,6 +177,46 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
   });
 
   addIncoming(api, db);
+
+  // A worker's link, which opens one repair and nothing else
+
+  async function job(c: Context<Env>) {
+    const found = await jobFor(db, c.req.header('x-job') ?? '');
+    if (!found) throw stop(401, 'This link no longer works. Ask the office for a new one.');
+    if (found.status === 'done') throw stop(409, CLOSED);
+    return found.id;
+  }
+  /** Locks the repair, and looks again in case the office closed it a moment ago. */
+  async function openJob(tx: Tx, repairId: string) {
+    const { rows } = await tx.query("select status <> 'done' as open from repairs where id = $1 and deleted_at is null for update", [repairId]);
+    if (!rows[0]?.open) throw stop(409, CLOSED);
+  }
+
+  api.get('/job', async (c) => c.json(await readJob(db, await job(c))));
+
+  api.get('/job/photos/:photo', async (c) => {
+    const { rows } = await db.query('select file_key, content_type from photos where repair_id = $1 and id = $2', [await job(c), key(c, 'photo')]);
+    if (!rows[0]) throw stop(404, 'Not found.');
+    return sendFile(c, rows[0]);
+  });
+
+  api.put('/job/photos/:photo', async (c) => {
+    const repairId = await job(c);
+    await keepPhoto(c, repairId, (tx) => openJob(tx, repairId));
+    return c.json(await readJob(db, repairId));
+  });
+
+  api.post('/job/report', async (c) => {
+    const repairId = await job(c);
+    const r = await body(c, jobReport);
+    await transaction(db, null, async (tx) => {
+      await openJob(tx, repairId);
+      await tx.query(
+        `update repairs set status = 'review', work_done = $2, cost = $3, hours = $4, worker = case when $5 = '' then worker else $5 end, finished_on = $6,
+           sent_back = '', manager_says = '' where id = $1`, [repairId, r.workDone, r.cost, r.hours, r.worker, r.on]);
+    });
+    return c.json(await readJob(db, repairId));
+  });
 
   // Everything below needs someone signed in.
 
@@ -188,7 +245,7 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     return rows[0];
   }
 
-  const change = <T>(c: Context<Env>, work: (tx: Tx) => Promise<T>) => transaction(db, c.get('me').id, work);
+  const change = <T>(c: Context<Env>, work: (tx: Tx) => Promise<T>) => transaction(db, c.get('me')?.id ?? null, work);
   const send = (c: Context, saved: Partial<Data> & { users?: User[] }) => c.json(saved);
   const sendRepair = async (c: Context<Env>, repairId: string) => send(c, { repairs: await readRepairFor(db, c.get('me'), repairId) });
 
@@ -209,6 +266,22 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     }
   }
 
+  /** `check` stops when this repair can't take photos from this person. */
+  async function keepPhoto(c: Context<Env>, repairId: string, check: (tx: Tx) => Promise<unknown>) {
+    const photoId = key(c, 'photo');
+    const on = day.safeParse(c.req.query('on'));
+    if (!on.success) throw stop(400, 'The photo has no date.');
+    await change(c, check);
+    await keepFile(c, ['image/'], 'That file is not a JPEG, PNG or WebP photo.', async (tx, file) => {
+      await check(tx);
+      const { rows } = await tx.query('select count(*)::int as n from photos where repair_id = $1', [repairId]);
+      if (rows[0].n >= MAX_PHOTOS_PER_REPAIR) throw stop(400, `A repair can hold ${MAX_PHOTOS_PER_REPAIR} photos.`);
+      return tx.query(
+        `insert into photos (id, repair_id, taken_on, after, file_key, content_type, bytes, user_id) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (id) do nothing`,
+        [photoId, repairId, on.data, c.req.query('after') === '1', file.key, file.type, file.bytes, c.get('me')?.id ?? null]);
+    });
+  }
+
   async function sendFile(c: Context, row: { file_key: string; content_type: string }) {
     const content = await files.get(row.file_key);
     if (!content) throw stop(404, 'The file is missing.');
@@ -222,7 +295,7 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     const sent = await body(c, repairBody);
     if (!canSee(me, sent.buildingId)) throw stop(403, 'That building is not one of yours.');
     // A manager reports a problem. Everything else about a repair is the office's to fill in.
-    const r = me.role === 'office' ? sent : { ...sent, type: '' as const, status: 'new' as const, worker: '', scheduledOn: null, doneOn: null, workDone: '', cost: null };
+    const r = me.role === 'office' ? sent : { ...sent, type: '' as const, status: 'new' as const, worker: '', scheduledOn: null, doneOn: null, workDone: '', cost: null, hours: null, finishedOn: null };
     const doneOn = r.status === 'done' ? r.doneOn ?? r.reportedOn : null;
     await change(c, async (tx) => {
       const { rows } = await tx.query('select reported_by_id, deleted_at from repairs where id = $1', [r.id]);
@@ -233,10 +306,10 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
       }
       await tx.query(
         `insert into repairs (id, building_id, unit_id, title, details, urgent, status, worker, scheduled_on, reported_on, done_on, work_done, cost,
-           reported_by, reported_by_id, approved_by, approved_by_id, type)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+           reported_by, reported_by_id, approved_by, approved_by_id, type, hours, finished_on)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
         [r.id, r.buildingId, r.unitId, r.title, r.details, r.urgent, r.status, r.worker, r.scheduledOn, r.reportedOn, doneOn, r.workDone, r.cost,
-          me.name, me.id, doneOn ? me.name : '', doneOn ? me.id : null, r.type ?? ''],
+          me.name, me.id, doneOn ? me.name : '', doneOn ? me.id : null, r.type ?? '', r.hours ?? null, r.finishedOn ?? null],
       );
     });
     return sendRepair(c, r.id);
@@ -257,18 +330,7 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
   api.put('/repairs/:id/photos/:photo', async (c) => {
     const me = c.get('me');
     const repairId = key(c);
-    const photoId = key(c, 'photo');
-    const on = day.safeParse(c.req.query('on'));
-    if (!on.success) throw stop(400, 'The photo has no date.');
-    await change(c, (tx) => repairFor(tx, me, repairId));
-    await keepFile(c, ['image/'], 'That file is not a JPEG, PNG or WebP photo.', async (tx, file) => {
-      await repairFor(tx, me, repairId);
-      const { rows } = await tx.query('select count(*)::int as n from photos where repair_id = $1', [repairId]);
-      if (rows[0].n >= MAX_PHOTOS_PER_REPAIR) throw stop(400, `A repair can hold ${MAX_PHOTOS_PER_REPAIR} photos.`);
-      return tx.query(
-        `insert into photos (id, repair_id, taken_on, after, file_key, content_type, bytes, user_id) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (id) do nothing`,
-        [photoId, repairId, on.data, c.req.query('after') === '1', file.key, file.type, file.bytes, me.id]);
-    });
+    await keepPhoto(c, repairId, (tx) => repairFor(tx, me, repairId));
     return sendRepair(c, repairId);
   });
 
@@ -279,13 +341,14 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     return sendFile(c, rows[0]);
   });
 
-  api.post('/repairs/:id/review', async (c) => {
+  /** Whether finished work really is finished, for the office's weekly check. */
+  api.put('/repairs/:id/manager-says', async (c) => {
     const repairId = key(c);
-    const { workDone } = await body(c, z.object({ workDone: text.min(1) }));
+    const { says } = await body(c, z.object({ says: z.enum(['', 'yes', 'no']) }));
     await change(c, async (tx) => {
       const r = await repairFor(tx, c.get('me'), repairId);
-      if (r.status === 'done') throw stop(409, 'This repair is already closed.');
-      await tx.query("update repairs set status = 'review', work_done = $2, sent_back = '' where id = $1", [repairId, workDone]);
+      if (r.status !== 'review') throw stop(409, 'This work is not reported as finished.');
+      await tx.query('update repairs set manager_says = $2 where id = $1', [repairId, says]);
     });
     return sendRepair(c, repairId);
   });
@@ -311,9 +374,10 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
       if (done && !doneOn) throw stop(400, 'Say which day it was done.');
       await tx.query(
         `update repairs set title = $2, details = $3, urgent = $4, status = $5, worker = $6, scheduled_on = $7, done_on = $8, work_done = $9, cost = $10,
-           approved_by = $11, approved_by_id = $12, type = $13, sent_back = case when $5 = 'done' then '' else sent_back end where id = $1`,
+           approved_by = $11, approved_by_id = $12, type = $13, sent_back = case when $5 in ('review', 'done') then '' else sent_back end,
+           manager_says = case when $5 in ('review', 'done') then manager_says else '' end, hours = $14, finished_on = $15 where id = $1`,
         [repairId, has('title', r.title), has('details', r.details), has('urgent', r.urgent), next, has('worker', r.worker), has('scheduledOn', r.scheduled_on), doneOn,
-          has('workDone', r.work_done), has('cost', r.cost), newlyDone ? me.name : done ? r.approved_by : '', newlyDone ? me.id : done ? r.approved_by_id : null, has('type', r.type)]);
+          has('workDone', r.work_done), has('cost', r.cost), newlyDone ? me.name : done ? r.approved_by : '', newlyDone ? me.id : done ? r.approved_by_id : null, has('type', r.type), has('hours', r.hours), has('finishedOn', r.finished_on)]);
     });
     return sendRepair(c, repairId);
   });
@@ -324,9 +388,27 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     await change(c, async (tx) => {
       const r = await repairFor(tx, c.get('me'), repairId);
       if (r.status === 'done') throw stop(409, 'This repair is already closed.');
-      await tx.query("update repairs set status = 'new', scheduled_on = null, sent_back = $2 where id = $1", [repairId, reason]);
+      await tx.query("update repairs set status = 'new', scheduled_on = null, finished_on = null, manager_says = '', sent_back = $2 where id = $1", [repairId, reason]);
     });
     return sendRepair(c, repairId);
+  });
+
+  const linkTo = (kind: 'm' | 'job', token: string) => ({ url: `${publicUrl.replace(/\/+$/, '')}/#${kind}-${token}` });
+
+  /** For the worker. Made again each time the office copies the message, and the earlier ones keep working. */
+  api.post('/repairs/:id/link', async (c) => {
+    const repairId = key(c);
+    const token = await change(c, async (tx) => {
+      const r = await repairFor(tx, c.get('me'), repairId);
+      if (r.status === 'done') throw stop(409, 'This repair is already closed.');
+      return createJobLink(tx, repairId, c.get('me').id);
+    });
+    return c.json(linkTo('job', token));
+  });
+
+  api.delete('/repairs/:id/link', async (c) => {
+    await removeJobLinks(db, key(c));
+    return send(c, {});
   });
 
   api.delete('/repairs/:id', async (c) => {
@@ -440,16 +522,16 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     const u = await body(c, userBody);
     if (userId === c.get('me').id && (!u.active || u.role !== 'office')) throw stop(400, 'You can not remove your own access. Ask someone else in the office.');
     await change(c, async (tx) => {
+      const { rows } = await tx.query('select role from users where id = $1 for update', [userId]);
       await tx.query(
-        `insert into users (id, name, email, role, active) values ($1, $2, $3, $4, $5)
-         on conflict (id) do update set name = $2, email = $3, role = $4, active = $5`, [userId, u.name, u.email, u.role, u.active]);
+        `insert into users (id, name, email, role, active, phone) values ($1, $2, $3, $4, $5, coalesce($6, ''))
+         on conflict (id) do update set name = $2, email = $3, role = $4, active = $5, phone = coalesce($6, users.phone)`, [userId, u.name, u.email, u.role, u.active, u.phone ?? null]);
+      // A device that came in through a manager's link must not wake up with the office's rights.
+      if (!u.active || (rows[0] && rows[0].role !== u.role)) await removeEntry(tx, userId);
       await tx.query('delete from user_buildings where user_id = $1', [userId]);
       if (u.role === 'manager')
         await tx.query('insert into user_buildings (user_id, building_id) select $1, unnest($2::text[]) on conflict do nothing', [userId, u.buildingIds]);
-      if (!u.active) {
-        await tx.query('delete from sessions where user_id = $1', [userId]);
-        await tx.query('delete from password_links where user_id = $1', [userId]);
-      }
+      if (!u.active || !u.email) await tx.query('delete from password_links where user_id = $1', [userId]);
     });
     const users = await listUsers(db, userId);
     return send(c, { users });
@@ -459,7 +541,22 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
   api.post('/users/:id/link', async (c) => {
     const [user] = await listUsers(db, key(c));
     if (!user?.active) throw stop(404, 'That person can not sign in right now.');
+    if (!user.email) throw stop(400, 'Add an email first, or send their personal link instead.');
     return c.json({ url: passwordUrl(publicUrl, await createPasswordLink(db, user.id)) });
+  });
+
+  /** A manager's own page, without a password. */
+  api.post('/users/:id/entry', async (c) => {
+    const [user] = await listUsers(db, key(c));
+    if (!user?.active || user.role !== 'manager') throw stop(404, 'Only managers can have a personal link.');
+    return c.json(linkTo('m', await createEntryLink(db, user.id, c.get('me').id)));
+  });
+
+  api.delete('/users/:id/entry', async (c) => {
+    const [user] = await listUsers(db, key(c));
+    if (user?.role !== 'manager') throw stop(404, 'Only managers can have a personal link.');
+    await change(c, (tx) => removeEntry(tx, user.id));
+    return send(c, {});
   });
 
   addImports(api, db);
