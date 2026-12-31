@@ -3,6 +3,7 @@ import { Mail, MessageSquare, Phone } from 'lucide-react';
 import { LIVE, assignWorker, createJobLink, deleteWorker, markTold, saveWorker, updateRepair } from '@/data/store';
 import type { Data, Repair, Worker } from '@/data/types';
 import { plural, relative, showDay } from '@/lib/dates';
+import { titleShown } from '@/lib/problems';
 import { t } from '@/lib/language';
 import { unitName, workersOf } from '@/lib/logic';
 import { DeleteButton, Dialog, Field, Form } from './bits';
@@ -102,7 +103,7 @@ export function SendJob({ data, repair: r }: { data: Data; repair: Repair }) {
   const textIt = phone && <a className={look(!byEmail)} href={`sms:${phone}?&body=${body}`} onClick={told}><MessageSquare /> {byEmail ? t('Text') : r.toldOn ? t('Text again') : t('Text it to {who}', { who: r.worker })}</a>;
   return (
     <div className="send" role="group" aria-label={t('Send it to {who}', { who: r.worker })}>
-      {byEmail && <a className={look(true)} href={`mailto:${worker!.email}?subject=${encodeURIComponent(r.title)}&body=${body}`} onClick={told}><Mail /> {r.toldOn ? t('Email again') : t('Email it to {who}', { who: r.worker })}</a>}
+      {byEmail && <a className={look(true)} href={`mailto:${worker!.email}?subject=${encodeURIComponent(titleShown(r.title))}&body=${body}`} onClick={told}><Mail /> {r.toldOn ? t('Email again') : t('Email it to {who}', { who: r.worker })}</a>}
       {textIt}
       {phone && <a className="button" href={`tel:${phone}`} onClick={() => { if (!r.toldOn) setCalling(true); }}><Phone /> {t('Call')}</a>}
       {calling && !r.toldOn && (

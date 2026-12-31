@@ -99,7 +99,7 @@ export function Helper({ data, route }: { data: Data; route: string }) {
     <>
       <button ref={button} type="button" className="ask-button" hidden={open} aria-haspopup="dialog" onClick={() => setOpen(true)}><MessageCircle aria-hidden /> <span>{t('Ask Claude')}</span></button>
       {open && (
-        <section className="ask" role="dialog" aria-label={t('Ask Claude')} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
+        <section className="helper" role="dialog" aria-label={t('Ask Claude')} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
           <header>
             <h2>{t('Ask Claude')}</h2>
             <button type="button" className="icon" aria-label={t('Close')} onClick={close}><X /></button>

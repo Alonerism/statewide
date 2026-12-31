@@ -1,6 +1,6 @@
 /** Reviewing photos, workers and buildings. */
 export const review: Record<string, string> = {
-  'Review': 'Revisión',
+  'Review': 'Análisis',
   'What to review': 'Qué revisar',
   'Photos': 'Fotos',
   'Workers': 'Trabajadores',

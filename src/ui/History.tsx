@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Printer } from 'lucide-react';
 import { getHistory, type HistoryItem } from '@/lib/logic';
+import { titleShown } from '@/lib/problems';
 import { money, showDay, yearOf } from '@/lib/dates';
 import { typeOf, type RepairType } from '@/lib/repairTypes';
 import type { Data } from '@/data/types';
@@ -63,7 +64,7 @@ export function History({ data, buildingId, unitId }: { data: Data; buildingId: 
                   <>
                     <KindIcon title={i.title} type={i.repair?.type} kind={i.kind === 'repair' ? undefined : i.kind} hot={i.open && i.repair?.urgent} />
                     <span className="grow">
-                      <b>{i.title}</b>
+                      <b>{titleShown(i.title)}</b>
                       <small><time dateTime={i.on}>{showDay(i.on, false)}</time>. {unitId === undefined && i.kind !== 'insurance' && `${i.where}. `}{i.detail}</small>
                     </span>
                     {i.open && i.repair ? <Status repair={i.repair} /> : i.cost !== null && <span className="num">{money(i.cost)}</span>}

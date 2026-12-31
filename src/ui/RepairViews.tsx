@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Data, Day, Repair } from '@/data/types';
 import { addDays, relative, showDay, startOfWeek, today } from '@/lib/dates';
+import { titleShown } from '@/lib/problems';
 import { unitName } from '@/lib/logic';
 import { Entry, type CalendarItem } from './YearCalendar';
 import { locale, t } from '@/lib/language';
@@ -21,7 +22,7 @@ export function VisitCalendar({ data, repairs }: { data: Data; repairs: Repair[]
   const days = Array.from({ length: DAYS }, (_, i) => addDays(first, i));
   const waiting = repairs.filter((r) => r.status !== 'review');
   const on = (day: Day) => waiting.filter((r) => r.scheduledOn === day);
-  const item = (r: Repair, day: Day): CalendarItem => ({ id: r.id, on: day, title: r.title, detail: [place(data, r), r.worker].filter(Boolean).join('. '), level: level(r), href: `#repair-${r.id}` });
+  const item = (r: Repair, day: Day): CalendarItem => ({ id: r.id, on: day, title: titleShown(r.title), detail: [place(data, r), r.worker].filter(Boolean).join('. '), level: level(r), href: `#repair-${r.id}` });
   const late = waiting.filter((r) => passed(r) && r.scheduledOn! < first && skip === 0).sort(byVisit);
   const undated = waiting.filter((r) => !r.scheduledOn);
   const weekday = (day: Day) => new Date(`${day}T12:00`).toLocaleDateString(locale(), { weekday: 'short' });
@@ -40,7 +41,7 @@ export function VisitCalendar({ data, repairs }: { data: Data; repairs: Repair[]
             <section key={day} className={`${visits.length ? '' : 'no-visits'} ${day === now ? 'this-day' : ''} ${day < now ? 'gone' : ''}`}>
               <h3>{weekday(day)} <b>{Number(day.slice(8))}</b>{day === now && <small> {t('Today')}</small>}</h3>
               {visits.map((r) => (
-                <a key={r.id} title={[place(data, r), r.worker].filter(Boolean).join('. ')} className={`due-date ${level(r)}`} href={`#repair-${r.id}`}><span>{r.title}<small>{unitName(data, r.unitId)}</small></span></a>
+                <a key={r.id} title={[place(data, r), r.worker].filter(Boolean).join('. ')} className={`due-date ${level(r)}`} href={`#repair-${r.id}`}><span>{titleShown(r.title)}<small>{unitName(data, r.unitId)}</small></span></a>
               ))}
             </section>
           );
@@ -50,7 +51,7 @@ export function VisitCalendar({ data, repairs }: { data: Data; repairs: Repair[]
       {undated.length > 0 && (
         <section className="overdue undated">
           <h3>{t('No visit date yet')}</h3>
-          <div>{undated.map((r) => <a key={r.id} className={`due-date ${level(r)}`} href={`#repair-${r.id}`}><span>{r.title}<small>{place(data, r)}</small></span></a>)}</div>
+          <div>{undated.map((r) => <a key={r.id} className={`due-date ${level(r)}`} href={`#repair-${r.id}`}><span>{titleShown(r.title)}<small>{place(data, r)}</small></span></a>)}</div>
         </section>
       )}
     </>
@@ -73,7 +74,7 @@ export function WorkerBoard({ data, repairs }: { data: Data; repairs: Repair[] }
         return (
           <section key={name}>
             <h3>{name || t('No worker yet')} <small>{list.length}</small></h3>
-            {list.map((r) => <a key={r.id} className={`due-date ${level(r)}`} href={`#repair-${r.id}`}><span>{r.title}<small>{place(data, r)}</small><small>{when(r)}</small></span></a>)}
+            {list.map((r) => <a key={r.id} className={`due-date ${level(r)}`} href={`#repair-${r.id}`}><span>{titleShown(r.title)}<small>{place(data, r)}</small><small>{when(r)}</small></span></a>)}
           </section>
         );
       })}

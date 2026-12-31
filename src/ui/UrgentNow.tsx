@@ -3,6 +3,7 @@ import { BellRing, Siren } from 'lucide-react';
 import { LIVE, markSeen } from '@/data/store';
 import type { Data } from '@/data/types';
 import { relative } from '@/lib/dates';
+import { titleShown } from '@/lib/problems';
 import { unitName, waitingUrgent } from '@/lib/logic';
 import { t } from '@/lib/language';
 
@@ -48,7 +49,7 @@ export function UrgentNow({ data }: { data: Data }) {
     if (fresh.length) {
       chime();
       if (canNotify && Notification.permission === 'granted') {
-        const note = new Notification(t('Urgent: {title}', { title: first.title }), { body: place, tag: fresh[0], requireInteraction: true });
+        const note = new Notification(t('Urgent: {title}', { title: titleShown(first.title) }), { body: place, tag: fresh[0], requireInteraction: true });
         note.onclick = () => { window.focus(); location.hash = `repair-${fresh[0]}`; note.close(); };
       }
     }
@@ -65,7 +66,7 @@ export function UrgentNow({ data }: { data: Data }) {
   return (
     <aside className="urgent-now" role="alert">
       <Siren aria-hidden />
-      <a href={`#repair-${first.id}`}><b>{t('Urgent: {title}', { title: first.title })}</b><small>{place}. {t('Sent {when} by {name}', { when: relative(first.reportedOn), name: t(first.reportedBy) })}{waiting.length > 1 && `. ${t('{n} more waiting', { n: waiting.length - 1 })}`}</small></a>
+      <a href={`#repair-${first.id}`}><b>{t('Urgent: {title}', { title: titleShown(first.title) })}</b><small>{place}. {t('Sent {when} by {name}', { when: relative(first.reportedOn), name: t(first.reportedBy) })}{waiting.length > 1 && `. ${t('{n} more waiting', { n: waiting.length - 1 })}`}</small></a>
       <button onClick={() => { markSeen(first.id); location.hash = `repair-${first.id}`; }}>{t('I’m on it')}</button>
     </aside>
   );

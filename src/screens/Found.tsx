@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { useState } from 'react';
 import type { Data, Repair } from '@/data/types';
 import { money, plural, showDay } from '@/lib/dates';
+import { titleShown } from '@/lib/problems';
 import { findRepairs, findRoute, groupRepairs, partsOf, place, readFind, summary, without, type GroupBy } from '@/lib/find';
 import { costOf } from '@/lib/logic';
 import { say, t } from '@/lib/language';
@@ -52,7 +53,7 @@ function Rows({ data, list }: { data: Data; list: Repair[] }) {
           <li key={r.id}>
             <a href={`#repair-${r.id}`}>
               <KindIcon title={r.title} type={r.type} hot={r.urgent && r.status !== 'done'} />
-              <span className="grow"><b>{r.title}</b><small>{data.buildings.find((b) => b.id === r.buildingId)?.name}, {place(data, r)}. {r.worker && `${r.worker}. `}{showDay(repairDay(r))}</small></span>
+              <span className="grow"><b>{titleShown(r.title)}</b><small>{data.buildings.find((b) => b.id === r.buildingId)?.name}, {place(data, r)}. {r.worker && `${r.worker}. `}{showDay(repairDay(r))}</small></span>
               {r.status !== 'done' ? <Status repair={r} /> : costOf(r) !== null && <span className="num">{money(costOf(r)!)}</span>}
             </a>
           </li>

@@ -3,6 +3,7 @@ import { CalendarDays, Check, CircleCheck, List, UsersRound } from 'lucide-react
 import { addNote, addPhotos, deleteRepair, finishWork, reopenRepair, sendBack, updateRepair } from '@/data/store';
 import type { Data, Repair } from '@/data/types';
 import { daysBetween, money, plural, relative, showDay, today } from '@/lib/dates';
+import { titleShown } from '@/lib/problems';
 import { byName, costOf, isStuck, missingFrom, unitName, workersOf } from '@/lib/logic';
 import { CorrectRepair, EarlierVisits, TenantThen } from '@/ui/RepairExtras';
 import { REPAIR_TYPES, typeOf, type RepairType } from '@/lib/repairTypes';
@@ -74,11 +75,11 @@ export function Repairs({ data, view }: { data: Data; view: string }) {
           <ul className="rows">
             {list.map((r) => (
               <li key={r.id} className={r.status === 'scheduled' ? 'loggable' : list === fresh && fresh.length > 1 ? 'pickable' : undefined}>
-                {list === fresh && fresh.length > 1 && <input type="checkbox" aria-label={t('Pass on {title}', { title: r.title })} checked={!held.includes(r.id)} onChange={(e) => setHeld(e.target.checked ? held.filter((x) => x !== r.id) : [...held, r.id])} />}
+                {list === fresh && fresh.length > 1 && <input type="checkbox" aria-label={t('Pass on {title}', { title: titleShown(r.title) })} checked={!held.includes(r.id)} onChange={(e) => setHeld(e.target.checked ? held.filter((x) => x !== r.id) : [...held, r.id])} />}
                 <a href={`#repair-${r.id}`}>
                   <KindIcon title={r.title} type={r.type} hot={r.urgent} />
                   <span className="grow">
-                    <b>{r.title}</b>
+                    <b>{titleShown(r.title)}</b>
                     <small>{data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}. {r.worker ? `${r.worker}. ` : r.status === 'scheduled' ? `${t('No worker yet')}. ` : ''}{r.status === 'review' ? reportLine(r) : t('Sent {when}', { when: relative(r.reportedOn) })}</small>
                     {r.status === 'scheduled' && r.stuck && <small className="why">{r.stuck}</small>}
                     {unfixed(r) && <small className="why">{t('The manager says it is not fixed')}</small>}
@@ -86,7 +87,7 @@ export function Repairs({ data, view }: { data: Data; view: string }) {
                   </span>
                   <Status repair={r} />
                 </a>
-                {r.status === 'scheduled' && <button aria-label={t('{name} is finished', { name: r.title })} onClick={() => setLogging(r.id)}>{t('It is finished')}</button>}
+                {r.status === 'scheduled' && <button aria-label={t('{name} is finished', { name: titleShown(r.title) })} onClick={() => setLogging(r.id)}>{t('It is finished')}</button>}
               </li>
             ))}
           </ul>
@@ -103,7 +104,7 @@ const reportLine = (r: Repair) => [r.finishedOn ? t('Finished {when}', { when: r
 function LogWork({ data, repair: r, onClose }: { data: Data; repair: Repair; onClose: () => void }) {
   const place = `${data.buildings.find((b) => b.id === r.buildingId)?.name}, ${unitName(data, r.unitId)}`;
   return (
-    <Dialog title={r.status === 'review' ? t('Edit the report') : t('Finished: {title}', { title: r.title })} onClose={onClose}>
+    <Dialog title={r.status === 'review' ? t('Edit the report') : t('Finished: {title}', { title: titleShown(r.title) })} onClose={onClose}>
       <p className="facts">{place}. {t('Fill this in when the worker calls or texts you instead of using the link.')}</p>
       <WorkForm key={r.id} repair={r} submit={t('Save')} suggestions={workersOf(data)} onSend={async (work, photos, was) => {
         const ok = await finishWork(r.id, work, photos, was);
@@ -137,7 +138,7 @@ function Closed({ data, building }: { data: Data; building: string }) {
   const list = data.repairs
     .filter((r) => r.status === 'done' && (!building || r.buildingId === building))
     .filter((r) => {
-      const all = [r.number, r.title, r.details, r.workDone, r.worker, place(r), showDay(r.doneOn!)].join(' ').toLowerCase();
+      const all = [r.number, r.title, titleShown(r.title), r.details, r.workDone, r.worker, place(r), showDay(r.doneOn!)].join(' ').toLowerCase();
       // "7" is worker 7 or apartment 7, not every address with a 7 in it.
       return words.every((w) => (/^\d+$/.test(w) ? new RegExp(`(^|\\D)${w}(\\D|$)`).test(all) : all.includes(w)));
     })
@@ -151,7 +152,7 @@ function Closed({ data, building }: { data: Data; building: string }) {
           <li key={r.id}>
             <a href={`#repair-${r.id}`}>
               <KindIcon title={r.title} type={r.type} />
-              <span className="grow"><b>{r.title}</b><small>{place(r)}. {r.worker && `${r.worker}. `}{showDay(r.doneOn!)}. {t('Work order {n}', { n: r.number })}</small></span>
+              <span className="grow"><b>{titleShown(r.title)}</b><small>{place(r)}. {r.worker && `${r.worker}. `}{showDay(r.doneOn!)}. {t('Work order {n}', { n: r.number })}</small></span>
               {r.cost !== null && <span className="num">{money(r.cost)}</span>}
             </a>
           </li>
@@ -197,7 +198,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
       <div className="title lead">
         <KindIcon title={r.title} type={r.type} hot={r.urgent && r.status !== 'done'} />
         <div className="grow">
-          <h1>{r.title}</h1>
+          <h1>{titleShown(r.title)}</h1>
           <p className="facts">{rich('{place}. Sent by {name} {when}. Work order {n}.', { place: <a href={`#${home}`}>{building.name}, {where}</a>, name: t(r.reportedBy), when: relative(r.reportedOn), n: r.number })}</p>
         </div>
       </div>
@@ -298,7 +299,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
               <h2>{unit ? t('Fixed before in this apartment') : t('Fixed before in this building')}</h2>
               <ul className="rows">
                 {before.slice(0, 5).map((x) => (
-                  <li key={x.id}><a href={`#repair-${x.id}`}><KindIcon title={x.title} type={x.type} /><span className="grow"><b>{x.title}</b><small>{showDay(x.doneOn!)}. {x.workDone}</small></span></a></li>
+                  <li key={x.id}><a href={`#repair-${x.id}`}><KindIcon title={x.title} type={x.type} /><span className="grow"><b>{titleShown(x.title)}</b><small>{showDay(x.doneOn!)}. {x.workDone}</small></span></a></li>
                 ))}
               </ul>
             </>

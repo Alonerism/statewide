@@ -102,7 +102,7 @@ export const place = (data: Data, r: Pick<Repair, 'unitId'>) => (r.unitId ? t('A
 /** What each part of the search says, so a screen can show it and take it away again. */
 export function partsOf(data: Data, f: Find): { key: 'buildings' | 'unit' | 'type' | 'words' | 'worker' | 'state' | 'dates'; text: string }[] {
   const names = f.buildings?.map((id) => data.buildings.find((b) => b.id === id)?.name ?? '?') ?? [];
-  const states: Record<FindState, string> = { open: t('Still open'), closed: t('Closed'), urgent: t('Urgent'), late: t('Running late') };
+  const states: Record<FindState, string> = { open: t('Still open'), closed: t('All closed'), urgent: t('Urgent'), late: t('Running late') };
   const parts: ReturnType<typeof partsOf> = [];
   if (f.words) parts.push({ key: 'words', text: `“${f.words}”` });
   if (f.type) parts.push({ key: 'type', text: typeName(f.type) });

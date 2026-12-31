@@ -2,6 +2,7 @@ import type { Building, Data, Day, Reminder, Repair, Unit } from '@/data/types';
 import { policyAlerts } from './insurance';
 import { addMonths, daysBetween, plural, relative, showDay, today } from './dates';
 import { t } from './language';
+import { titleShown } from './problems';
 
 export const REMINDER_WARNING_DAYS = 30;
 export const LEASE_WARNING_DAYS = 60;
@@ -66,7 +67,7 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
       alerts.push({
         id: `repair-${r.id}`,
         level: r.managerSays === 'no' ? 'late' : 'soon',
-        title: `${r.managerSays === 'no' ? t('Not fixed') : t('Check and close')}: ${r.title}`,
+        title: `${r.managerSays === 'no' ? t('Not fixed') : t('Check and close')}: ${titleShown(r.title)}`,
         detail: `${unitName(data, r.unitId)}, ${r.managerSays === 'no' ? t('the manager says it is not fixed') : t('the worker is finished')}`,
         buildingId: r.buildingId,
         href: r.managerSays === 'no' ? `repair-${r.id}` : 'check',
@@ -340,7 +341,7 @@ export function search(data: Data, text: string): Hit[] {
   // Open ones first, then the newest.
   for (const r of [...data.repairs].sort((x, y) => Number(x.status === 'done') - Number(y.status === 'done') || (y.doneOn ?? y.reportedOn).localeCompare(x.doneOn ?? x.reportedOn))) {
     const b = building(r.buildingId);
-    if (match(String(r.number), r.title, r.details, r.workDone, r.worker, unitName(data, r.unitId), b.name))
+    if (match(String(r.number), r.title, titleShown(r.title), r.details, r.workDone, r.worker, unitName(data, r.unitId), b.name))
       hits.push({
         id: r.id,
         title: r.title,

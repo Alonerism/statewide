@@ -2,11 +2,11 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { ArrowLeft, ChevronRight, X } from 'lucide-react';
 import type { Repair } from '@/data/types';
 import type { Alert } from '@/lib/logic';
+import { titleShown } from '@/lib/problems';
 import { showDay, today } from '@/lib/dates';
 import { KindIcon } from './kind';
 import { say, t } from '@/lib/language';
 import { useWords } from './words';
-import { say, t } from '@/lib/language';
 
 /** Closes at once, unless something was typed: then it asks first. Pass typing when the dialog stays open after saving. */
 export function Dialog({ title, onClose, children, typing }: { title: string; onClose: () => void; children: ReactNode; typing?: boolean }) {
@@ -168,7 +168,7 @@ export function AlertList({ alerts, where }: { alerts: Alert[]; where?: (buildin
           <a href={`#${a.href}`}>
             <KindIcon title={a.title} type={a.type} kind={alertKind(a.id)} hot={a.level === 'late'} />
             <span className="grow">
-              <b>{a.title}</b>
+              <b>{titleShown(a.title)}</b>
               <small>{where && a.buildingId && `${where(a.buildingId)}. `}{a.detail}</small>
             </span>
             {a.level === 'late' && <span className="tag urgent">{t('Now')}</span>}

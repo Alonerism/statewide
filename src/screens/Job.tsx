@@ -3,6 +3,7 @@ import { CircleCheck, MapPin } from 'lucide-react';
 import type { Work } from '@/data/store';
 import type { Photo, Repair } from '@/data/types';
 import { showDay } from '@/lib/dates';
+import { titleShown } from '@/lib/problems';
 import { Field, Form } from '@/ui/bits';
 import { Logo } from '@/ui/Logo';
 import { Photos } from '@/ui/Photos';
@@ -41,7 +42,7 @@ export function JobPage({ job, onSend, onStuck }: { job: Job; onSend: (work: Wor
               {sent && <button onClick={() => setEditing(true)}>{w.change}</button>}
             </section>
           )}
-          <h1>{job.title}</h1>
+          <h1>{titleShown(job.title)}</h1>
           {(job.urgent || visit) && <p className="facts">{job.urgent && <span className="tag urgent">{w.urgent}</span>} {visit && <>{w.visit}: {showDay(visit, false, language)}</>}</p>}
           {/* Opens the maps app, or the map in the browser. Some buildings are named after their address. */}
           <a className="directions" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.address || job.building)}`} target="_blank" rel="noreferrer">

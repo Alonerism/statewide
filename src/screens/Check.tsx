@@ -3,6 +3,7 @@ import { ArrowRight, Check as Tick, ChevronDown, Phone, PhoneMissed } from 'luci
 import { LIVE, closeRepair, markMissed, sendBack, updateRepair } from '@/data/store';
 import type { Data, Manager, Repair } from '@/data/types';
 import { addDays, money, plural, relative, showDay, today } from '@/lib/dates';
+import { titleShown } from '@/lib/problems';
 import { unitName } from '@/lib/logic';
 import { Field, Form } from '@/ui/bits';
 import { Photos } from '@/ui/Photos';
@@ -154,13 +155,13 @@ export function Check({ data, repairId }: { data: Data; /** The job to start at,
                   const others = managersOf(r).slice(1);
                   return r.status !== 'review' ? (
                     <article className="card answered" key={r.id}>
-                      <div><h3><a href={`#repair-${r.id}`}>{r.title}</a></h3><small>{place(r)}</small></div>
+                      <div><h3><a href={`#repair-${r.id}`}>{titleShown(r.title)}</a></h3><small>{place(r)}</small></div>
                       <span className={`tag ${r.status === 'done' ? 'yes' : 'urgent'}`}>{r.status === 'done' ? t('Closed') : t('Still open')}</span>
                       {r.status === 'done' && <button className="quiet" onClick={() => reopenCheck(r)}>{t('Undo')}</button>}
                     </article>
                   ) : (
                     <article className="card" key={r.id} id={`job-${r.id}`}>
-                      <div><h3><a href={`#repair-${r.id}`}>{r.title}</a></h3><small>{place(r)}</small></div>
+                      <div><h3><a href={`#repair-${r.id}`}>{titleShown(r.title)}</a></h3><small>{place(r)}</small></div>
                       {others.length > 0 && <p className="facts">{t('Also manages this building: {names}', { names: others.map((o) => [o.name, o.phone].filter(Boolean).join(', ')).join('. ') })}</p>}
                       <p className="reported"><small>{t('Reported {when}', { when: relative(r.reportedOn) })}</small>{r.details}</p>
                       <Photos photos={r.photos} />
@@ -172,7 +173,7 @@ export function Check({ data, repairId }: { data: Data; /** The job to start at,
                 {waiting.length > 0 && (
                   <details className="fold">
                     <summary><b>{t('Not finished yet')}</b><span className="num">{waiting.length}</span></summary>
-                    <ul className="rows">{waiting.map((r) => <li key={r.id}><a href={`#repair-${r.id}`}><span className="grow"><b>{r.title}</b><small>{place(r)}. {r.status === 'new' ? t('Not passed on yet') : r.worker || t('No worker yet')}. {t('Sent {when}', { when: relative(r.reportedOn) })}</small></span></a></li>)}</ul>
+                    <ul className="rows">{waiting.map((r) => <li key={r.id}><a href={`#repair-${r.id}`}><span className="grow"><b>{titleShown(r.title)}</b><small>{place(r)}. {r.status === 'new' ? t('Not passed on yet') : r.worker || t('No worker yet')}. {t('Sent {when}', { when: relative(r.reportedOn) })}</small></span></a></li>)}</ul>
                   </details>
                 )}
               </>
@@ -190,7 +191,7 @@ export function Check({ data, repairId }: { data: Data; /** The job to start at,
         <details className="fold done-jobs">
           <summary><b>{t('Closed, finished in the last 2 weeks')}</b><span className="num">{closed.length}</span></summary>
           <ul className="rows">{closed.map((r) => (
-            <li key={r.id}><div><span className="grow"><b><a href={`#repair-${r.id}`}>{r.title}</a></b><small>{place(r)}. {r.worker && `${r.worker}. `}{showDay(r.finishedOn!, false)}</small></span>
+            <li key={r.id}><div><span className="grow"><b><a href={`#repair-${r.id}`}>{titleShown(r.title)}</a></b><small>{place(r)}. {r.worker && `${r.worker}. `}{showDay(r.finishedOn!, false)}</small></span>
               <button className="quiet" onClick={() => { reopenCheck(r); toast(t('Back in the check')); }}>{t('Undo')}</button></div></li>
           ))}</ul>
         </details>

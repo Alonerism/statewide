@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CircleUserRound, ClipboardCheck, DoorOpen, FileUp, House, Images, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
 import { LIVE, finishWork, markStuck, resetSample, setViewer, useData, useSession, useViewer, viewAs } from '@/data/store';
 import { MOST_HITS, addressLine, search } from '@/lib/logic';
+import { titleShown } from '@/lib/problems';
 import { phone } from '@/data/phone';
 import { useRoute } from '@/lib/route';
 import { ChoosePassword, EnterWithLink, Loading, SignIn } from '@/screens/Account';
@@ -73,7 +74,7 @@ function SearchBox({ data }: { data: Data }) {
         onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) { location.hash = hits[0].href; setText(''); } }} />
       {text.trim() && (
         <ul className="hits rows">
-          {hits.slice(0, MOST_HITS).map((h) => <li key={h.id}><a href={`#${h.href}`} onClick={() => setText('')}><span className="grow"><b>{h.title}</b><small>{h.detail}</small></span></a></li>)}
+          {hits.slice(0, MOST_HITS).map((h) => <li key={h.id}><a href={`#${h.href}`} onClick={() => setText('')}><span className="grow"><b>{titleShown(h.title)}</b><small>{h.detail}</small></span></a></li>)}
           {hits.length > MOST_HITS && <li className="empty">{t('There are more. Type another word, such as the building.')}</li>}
           {!hits.length && <li className="empty">{t('Nothing matches “{text}”.', { text: text.trim() })}</li>}
         </ul>

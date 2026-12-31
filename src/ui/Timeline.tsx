@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Data, Repair } from '@/data/types';
 import { addMonths, money, plural, showDay, today } from '@/lib/dates';
+import { titleShown } from '@/lib/problems';
 import { costOf, unitName } from '@/lib/logic';
 import type { RepairType } from '@/lib/repairTypes';
 import { firstDay, layLanes, layTicks, repairDay, type Dot } from '@/lib/timeline';
@@ -36,7 +37,7 @@ function Point({ dot, data, type, width, showUnit, open, setOpen }: { dot: Dot; 
       {open && (
         <span className="tip" style={{ left: left - dot.x, width: card }}>
           <span>
-            {list.slice(0, LISTED).map((r) => <a key={r.id} href={`#repair-${r.id}`}><b>{r.title}</b><small>{about(r)}</small></a>)}
+            {list.slice(0, LISTED).map((r) => <a key={r.id} href={`#repair-${r.id}`}><b>{titleShown(r.title)}</b><small>{about(r)}</small></a>)}
             {list.length > LISTED && <small>{t('and {n} more in the list below', { n: list.length - LISTED })}</small>}
           </span>
         </span>

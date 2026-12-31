@@ -1,4 +1,5 @@
 import type { RepairType } from '@/data/types';
+import { currentLanguage } from './language';
 
 /**
  * What a manager can pick, under the same kinds the office counts by, with the Spanish next to it.
@@ -32,3 +33,5 @@ export const PROBLEMS: { type: RepairType; es: string; list: [en: string, es: st
 const spanish = new Map([...PROBLEMS.flatMap((g) => g.list), ['Appliance broken', 'Aparato dañado']] as [string, string][]);
 export const problemInSpanish = (title: string) => spanish.get(title) ?? title;
 export const isListed = (title: string) => PROBLEMS.some((g) => g.list.some(([en]) => en === title));
+/** A repair's name as it is read on screen. It is always kept in English when it came from the list. */
+export const titleShown = (title: string) => (currentLanguage() === 'es' ? problemInSpanish(title) : title);

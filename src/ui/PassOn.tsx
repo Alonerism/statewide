@@ -3,6 +3,7 @@ import { Check, Copy } from 'lucide-react';
 import { LIVE, createJobLink, removeJobLinks, updateRepair } from '@/data/store';
 import type { Data, Repair } from '@/data/types';
 import { plural, showDay } from '@/lib/dates';
+import { titleShown } from '@/lib/problems';
 import { addressLine, unitName } from '@/lib/logic';
 import { toast } from './toast';
 import { t } from '@/lib/language';
@@ -12,7 +13,7 @@ export function messageFor(data: Data, r: Repair, link: string): string {
   const building = data.buildings.find((b) => b.id === r.buildingId)!;
   const unit = data.units.find((u) => u.id === r.unitId);
   return [
-    `${r.urgent ? `${t('URGENT')}: ` : ''}${r.title}`,
+    `${r.urgent ? `${t('URGENT')}: ` : ''}${titleShown(r.title)}`,
     [building.name, addressLine(building), unitName(data, r.unitId)].filter(Boolean).join(', '),
     r.details,
     r.sentBack && t('Still wrong: {why}', { why: r.sentBack }),
@@ -24,7 +25,7 @@ export function messageFor(data: Data, r: Repair, link: string): string {
 
 /** For the dispatcher, whose own page already has everything. The plain address opens it, so no secret travels in the text. */
 function headsUp(data: Data, repairs: Repair[]): string {
-  const lines = repairs.map((r) => `- ${r.urgent ? `${t('URGENT')}: ` : ''}${r.title}, ${data.buildings.find((b) => b.id === r.buildingId)?.name}, ${unitName(data, r.unitId)}`);
+  const lines = repairs.map((r) => `- ${r.urgent ? `${t('URGENT')}: ` : ''}${titleShown(r.title)}, ${data.buildings.find((b) => b.id === r.buildingId)?.name}, ${unitName(data, r.unitId)}`);
   return [t('{jobs} for you in StateWide:', { jobs: plural(repairs.length, 'new job') }), ...lines, t('Pick the worker here: {link}', { link: LIVE ? location.origin : 'https://statewide.example' })].join('\n');
 }
 

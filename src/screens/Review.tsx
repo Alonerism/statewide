@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Building2, ChevronLeft, ChevronRight, Download, HardHat, Images } from 'lucide-react';
 import type { Data, Repair } from '@/data/types';
 import { money, plural, showDay, today } from '@/lib/dates';
+import { titleShown } from '@/lib/problems';
 import { byLabel, byName, costOf, unitName } from '@/lib/logic';
 import { currentLanguage, say, t } from '@/lib/language';
 import { zipShots } from '@/lib/photoFiles';
@@ -119,7 +120,7 @@ function PhotoWall({ data, pick, set }: Props) {
               <li key={s.photo.id}>
                 <button onClick={() => setOpen(i)}>
                   <span className="shot"><img src={s.photo.url} alt="" loading="lazy" /><span className={`tag kind-${s.kind}`}>{t(kindNames[s.kind])}</span></span>
-                  <b>{s.repair.title}</b>
+                  <b>{titleShown(s.repair.title)}</b>
                   <small>{s.building?.name}, {unitName(data, s.repair.unitId)}</small>
                 </button>
               </li>
@@ -142,7 +143,7 @@ function BigPhoto({ data, shots, all, at, onAt }: { data: Data; shots: Shot[]; a
   const move = (to: number) => { setOther(null); onAt(to); };
   const cost = costOf(s.repair);
   return (
-    <Dialog title={s.repair.title} onClose={() => onAt(null)}>
+    <Dialog title={titleShown(s.repair.title)} onClose={() => onAt(null)}>
       <div className="big-photo" onKeyDown={(e) => { if (e.key === 'ArrowLeft' && at > 0) move(at - 1); if (e.key === 'ArrowRight' && at < shots.length - 1) move(at + 1); }}>
         <img className="full" src={s.photo.url} alt={`${t(kindNames[s.kind])}, ${showDay(s.photo.on)}`} />
         <div className="turn">
@@ -283,7 +284,7 @@ function OneWorker({ data, row, pick }: { data: Data; row: WorkerRow; pick: Revi
             <a href={`#repair-${j.repair.id}`}>
               <KindIcon title={j.repair.title} type={j.repair.type} />
               <span className="grow">
-                <b>{j.repair.title}</b>
+                <b>{titleShown(j.repair.title)}</b>
                 <small>{showDay(j.on)}. {data.buildings.find((b) => b.id === j.repair.buildingId)?.name}, {unitName(data, j.repair.unitId)}.{j.why && ` ${t(j.why)}`}</small>
               </span>
               {j.cameBack ? <span className="tag worse">{t('Came back')}</span> : j.cost !== null && <span className="num">{money(j.cost)}</span>}
@@ -366,7 +367,7 @@ function Buildings({ data, pick, set }: Props) {
         <Dialog title={open.title} onClose={() => setOpen(null)}>
           <ul className="rows">
             {[...open.repairs].sort((a, b) => repairDay(b).localeCompare(repairDay(a))).map((r) => (
-              <li key={r.id}><a href={`#repair-${r.id}`}><span className="grow"><b>{r.title}</b><small>{showDay(repairDay(r))}. {unitName(data, r.unitId)}{r.worker && `. ${r.worker}`}</small></span>{r.status !== 'done' ? <Status repair={r} /> : costOf(r) !== null && <span className="num">{money(costOf(r)!)}</span>}</a></li>
+              <li key={r.id}><a href={`#repair-${r.id}`}><span className="grow"><b>{titleShown(r.title)}</b><small>{showDay(repairDay(r))}. {unitName(data, r.unitId)}{r.worker && `. ${r.worker}`}</small></span>{r.status !== 'done' ? <Status repair={r} /> : costOf(r) !== null && <span className="num">{money(costOf(r)!)}</span>}</a></li>
             ))}
           </ul>
         </Dialog>
