@@ -39,7 +39,7 @@ export function Home({ data }: { data: Data }) {
         <button onClick={() => setAdding(true)}><Plus /> Add building</button>
       </div>
       <section className="buildings" aria-label="Your buildings">
-        <Key />
+        <Key data={data} />
         <div className={`street-row ${small ? 'tight' : ''}`}>
           {street.map((b) => {
             const mine = open.filter((r) => r.buildingId === b.id);

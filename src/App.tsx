@@ -35,7 +35,7 @@ function Screen({ data, route }: { data: Data; route: string }) {
   if (page === 'people' && LIVE) return <People data={data} />;
   if (page === 'yardi' && LIVE) return id ? <YardiReview key={id} id={route.slice(6)} /> : <YardiFiles />;
   if (page === 'insurance') return <Insurance data={data} view={id} />;
-  if (page === 'apartments') return <Apartments data={data} filter={id} />;
+  if (page === 'apartments') return <Apartments data={data} filter={id} kind={rest.join('-')} />;
   if (page === 'building') {
     const b = data.buildings.find((x) => x.id === id);
     if (b) return <BuildingPage key={b.id} data={data} building={b} tab={rest[0] ?? ''} />;

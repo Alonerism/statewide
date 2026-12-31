@@ -1,14 +1,18 @@
 import { useState } from 'react';
-import type { Building, Data, Unit } from '@/data/types';
+import type { Building, Data, MarkKind, Unit } from '@/data/types';
 import { byLabel, evenRows, floors, unitLight, type Light } from '@/lib/logic';
+import { colorOf, kindsUsed, marksOf, paint } from '@/lib/marks';
+import { UnitDialog } from './Marks';
 
 /** With more windows than this, the front starts cut off, so the building's record stays within reach. */
 const LONG = 42;
 
-/** What the colors on buildings and apartments mean. The one place that explains them. */
-export function Key({ children }: { children?: React.ReactNode }) {
-  return <p className="legend">{children}<span><i className="occupied" /> occupied</span> <span><i className="vacant-unit" /> vacant</span> <span><i className="open" /> open repair</span> <span><i className="urgent" /> urgent</span></p>;
+/** What the colors on buildings and apartments mean. The one place that explains them. Only marks that these units have are named. */
+export function Key({ data, units = data.units, children }: { data: Data; units?: Unit[]; children?: React.ReactNode }) {
+  return <p className="legend">{children}<span><i className="occupied" /> occupied</span> <span><i className="vacant-unit" /> vacant</span> <span><i className="open" /> open repair</span> <span><i className="urgent" /> urgent</span> {kindsUsed(data, units).map((k) => <span key={k.id}><i style={{ background: colorOf(k).fill }} /> {k.name.toLowerCase()}</span>)}</p>;
 }
+
+const marked = (marks: { kind: MarkKind }[]) => (marks.length ? 'marked' : '');
 
 const words: Record<Light, string> = { off: 'nothing open', open: 'repair open', urgent: 'urgent repair' };
 
@@ -22,23 +26,27 @@ export function Facade({ data, building, small = false }: { data: Data; building
     <div className={`facade paint-${building.color % 5} ${small ? 'small' : ''}`} style={{ '--columns': columns, '--w': `${width}px` } as React.CSSProperties} aria-hidden>
       <div className="roof"><i /><i /></div>
       <div className="wall">
-        {rows.map((row, i) => <div className="floor" key={i}>{row.map((u) => <span key={u.id} className={`window ${unitLight(data, u.id)} ${u.tenant ? '' : 'vacant-unit'}`} />)}</div>)}
+        {rows.map((row, i) => <div className="floor" key={i}>{row.map((u) => { const marks = marksOf(data, u); return <span key={u.id} className={`window ${unitLight(data, u.id)} ${u.tenant ? '' : 'vacant-unit'} ${marked(marks)}`} style={paint(marks.map((m) => m.kind))} />; })}</div>)}
         <div className="street"><i /></div>
       </div>
     </div>
   );
 }
 
-/** The same front, large, where each window opens its apartment. */
+/** The same front, large, where each window shows its apartment, to look at and to mark. */
 export function Front({ data, building }: { data: Data; building: Building }) {
   const [whole, setWhole] = useState(false);
+  const [shown, setShown] = useState('');
   const units = data.units.filter((u) => u.buildingId === building.id);
   const rows = floors(units);
+  const chosen = units.find((u) => u.id === shown);
   const longest = Math.max(2, ...units.map((u) => u.label.length));
   const columns = rows ? Math.max(2, ...rows.map((r) => r.length)) : Math.min(units.length, 12);
   const window = (u: Unit) => {
     const light = unitLight(data, u.id);
-    return <a key={u.id} href={`#unit-${u.id}`} className={`window ${light} ${u.tenant ? '' : 'vacant-unit'}`} title={`${u.tenant || 'Vacant'}${light === 'off' ? '' : `, ${words[light]}`}`} aria-label={`Apartment ${u.label}, ${u.tenant || 'vacant'}, ${words[light]}`}>{u.label}</a>;
+    const marks = marksOf(data, u);
+    const about = [light !== 'off' && words[light], ...marks.map((m) => `${m.kind.name}: ${m.reason}`)].filter(Boolean).join(', ');
+    return <button key={u.id} type="button" onClick={() => setShown(u.id)} className={`window ${light} ${u.tenant ? '' : 'vacant-unit'} ${marked(marks)}`} style={paint(marks.map((m) => m.kind))} title={`${u.tenant || 'Vacant'}${about && `, ${about}`}`} aria-label={`Apartment ${u.label}, ${u.tenant || 'vacant'}, ${about || words.off}`}>{u.label}</button>;
   };
   return (
     <div className={`facade large paint-${building.color % 5} ${rows ? '' : 'flow'} ${units.length > 30 ? 'many' : ''} ${units.length > LONG && !whole ? 'long' : ''}`} style={{ '--columns': columns, '--min': `${Math.max(46, longest * 9 + 16)}px` } as React.CSSProperties}>
@@ -48,6 +56,7 @@ export function Front({ data, building }: { data: Data; building: Building }) {
         <div className="street"><i /></div>
       </div>
       {units.length > LONG && !whole && <button className="all" onClick={() => setWhole(true)}>Show all {units.length} apartments</button>}
+      {chosen && <UnitDialog key={chosen.id} data={data} unit={chosen} onClose={() => setShown('')} />}
     </div>
   );
 }

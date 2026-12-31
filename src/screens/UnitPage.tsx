@@ -8,6 +8,7 @@ import { Back } from '@/ui/bits';
 import { Compare } from '@/ui/Compare';
 import { RepairForm, UnitForm } from '@/ui/forms';
 import { History } from '@/ui/History';
+import { Marks } from '@/ui/Marks';
 
 function Neighbors({ data, all, unit, compare }: { data: Data; all: Unit[]; unit: Unit; compare: boolean }) {
   const at = all.findIndex((u) => u.id === unit.id);
@@ -56,6 +57,7 @@ export function UnitPage({ data, building, unit, compare }: { data: Data; buildi
         {unit.notes && <p>{unit.notes}</p>}
         {!!unit.past?.length && <details><summary>Who lived here before</summary>{unit.past.map((t) => <p key={`${t.name}${t.until}`}>{t.name}, until {showDay(t.until)}</p>)}</details>}
       </div>
+      <Marks key={unit.id} data={data} unit={unit} />
       <nav className="tabs" aria-label={`Apartment ${unit.label}`}>
         <a href={`#unit-${unit.id}`} aria-current={compare ? undefined : 'page'}>History</a>
         <a href={`#unit-${unit.id}-compare`} aria-current={compare ? 'page' : undefined}>Compare</a>

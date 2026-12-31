@@ -1,13 +1,15 @@
 import type { Data } from '@/data/types';
 import { money, plural } from '@/lib/dates';
 import { byName, leaseEnding, unitLight } from '@/lib/logic';
+import { colorOf, kindsUsed } from '@/lib/marks';
 import { Key } from '@/ui/Facade';
 import { UnitRows, rentOf } from '@/ui/UnitRows';
 
-const filters = [['', 'All'], ['vacant', 'Vacant'], ['repairs', 'Repairs'], ['ending', 'Lease ending soon']];
+const filters = [['', 'All'], ['vacant', 'Vacant'], ['repairs', 'Repairs'], ['ending', 'Lease ending soon'], ['marked', 'Marked']];
 
-export function Apartments({ data, filter }: { data: Data; filter: string }) {
-  const units = data.units.filter((u) => (filter === 'vacant' ? !u.tenant : filter === 'repairs' ? unitLight(data, u.id) !== 'off' : filter === 'ending' ? leaseEnding(u) : true));
+export function Apartments({ data, filter, kind }: { data: Data; filter: string; kind: string }) {
+  const kinds = kindsUsed(data, data.units);
+  const units = data.units.filter((u) => (filter === 'vacant' ? !u.tenant : filter === 'repairs' ? unitLight(data, u.id) !== 'off' : filter === 'ending' ? leaseEnding(u) : filter === 'marked' ? u.marks?.some((m) => !kind || m.kindId === kind) : true));
   const empty = units.filter((u) => !u.tenant).length;
   return (
     <main className="column">
@@ -16,8 +18,13 @@ export function Apartments({ data, filter }: { data: Data; filter: string }) {
       <nav className="chips links states" aria-label="Show">
         {filters.map(([id, label]) => <a key={id} href={`#apartments${id && `-${id}`}`} aria-current={filter === id ? 'page' : undefined}>{label}</a>)}
       </nav>
-      {units.length > 0 && <Key />}
-      {!units.length && <p className="empty">None right now.</p>}
+      {filter === 'marked' && kinds.length > 1 && (
+        <nav className="chips links kinds" aria-label="Which mark">
+          {kinds.map((k) => <a key={k.id} href={kind === k.id ? '#apartments-marked' : `#apartments-marked-${k.id}`} aria-current={kind === k.id ? 'page' : undefined}><i className="dot" style={{ background: colorOf(k).fill }} aria-hidden />{k.name}</a>)}
+        </nav>
+      )}
+      {units.length > 0 && <Key data={data} units={units} />}
+      {!units.length && <p className="empty">{filter === 'marked' ? 'No apartment is marked. Open one to mark it.' : 'None right now.'}</p>}
       {[...data.buildings].sort(byName).map((b) => {
         const mine = units.filter((u) => u.buildingId === b.id);
         if (!mine.length) return null;

@@ -10,6 +10,25 @@ export interface Building {
   color: number;
 }
 
+/** Something the office can say about an apartment, such as Problematic. Office only. */
+export interface MarkKind {
+  id: string;
+  name: string;
+  /** The place in MARK_COLORS, in lib/marks.ts. */
+  color: number;
+}
+
+/** A mark on one apartment, with the reason in words. Office only. */
+export interface UnitMark {
+  id: string;
+  kindId: string;
+  reason: string;
+  by: string;
+  on: Day;
+  /** Who lived there when it was written. Empty when it was vacant. */
+  tenant: string;
+}
+
 export interface Unit {
   id: string;
   buildingId: string;
@@ -21,6 +40,7 @@ export interface Unit {
   leaseEndsOn: Day | null;
   /** Who lived here before, newest first. Office only. */
   past?: { name: string; until: Day }[];
+  marks?: UnitMark[];
 }
 
 /** A manager who looks after buildings and sends in requests. */
@@ -200,6 +220,8 @@ export interface Data {
   repairs: Repair[];
   policies: Policy[];
   reminders: Reminder[];
+  /** Left out for everyone outside the office. */
+  markKinds?: MarkKind[];
 }
 
 /** A file from Yardi that the office looks over before anything in it is saved. */
