@@ -160,7 +160,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
         {r.status === 'review' && (
           <>
             <h2>Finished. Is it really fixed?</h2>
-            <Verdict data={data} repair={r} />
+            <Verdict repair={r} />
             <div className="acts more"><button className="quiet" onClick={() => setOpen('work')}>Edit the report</button></div>
           </>
         )}

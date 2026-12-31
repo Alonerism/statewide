@@ -11,7 +11,7 @@ import { toast } from '@/ui/toast';
 const managerFor = (data: Data, r: Repair) => data.managers.find((m) => m.buildingIds.includes(r.buildingId));
 
 /** What the worker reported, what the manager said, and the two answers: closed, or still open. */
-export function Verdict({ data, repair: r }: { data: Data; repair: Repair }) {
+export function Verdict({ repair: r }: { repair: Repair }) {
   const [reason, setReason] = useState<string | null>(null);
   const facts = [r.worker, r.finishedOn && `finished ${relative(r.finishedOn)}`, r.cost !== null && `${money(r.cost)} in material`, r.hours != null && plural(r.hours, 'hour')].filter(Boolean).join(', ');
   return (
@@ -64,7 +64,7 @@ export function Check({ data }: { data: Data }) {
               <article className="card" key={r.id}>
                 <div><h3><a href={`#repair-${r.id}`}>{r.title}</a></h3><small>{place(r)}</small></div>
                 <Photos photos={r.photos} />
-                <Verdict data={data} repair={r} />
+                <Verdict repair={r} />
               </article>
             ))}
             {waiting.length > 0 && (
