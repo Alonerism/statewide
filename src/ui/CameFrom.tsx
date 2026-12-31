@@ -27,9 +27,9 @@ export function pageName(data: Data, route: string): string | null {
   return (pages[path] ?? pages[page])?.() ?? null;
 }
 
-/** Back to the page that led here, as it was left. Someone who opened this page directly goes to `href`. */
+/** Back to the page that led here, as it was left. It says so, because that can be another building than the one on this page. Someone who opened this page directly goes to `href`. */
 export function CameFrom({ data, href, label }: { data: Data; href: string; label: string }) {
   const from = cameFrom();
   const name = from && pageName(data, from);
-  return name ? <Back href={linkTo(from).slice(1)}>{name}</Back> : <Back href={href}>{label}</Back>;
+  return name ? <Back href={linkTo(from).slice(1)}>{t('Back to {name}', { name })}</Back> : <Back href={href}>{label}</Back>;
 }

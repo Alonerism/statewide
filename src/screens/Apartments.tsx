@@ -60,6 +60,8 @@ export function Apartments({ data, filter, kind }: { data: Data; filter: string;
   });
   const units = found.map((l) => l.unit);
   const spent = found.reduce((s, l) => s + l.spent, 0);
+  /** Open repairs of no apartment, so this total and the one on Home and Repairs explain each other. */
+  const elsewhere = (filter && filter !== 'repairs') || words.length ? 0 : data.repairs.filter((r) => r.status !== 'done' && !r.unitId && (!within || r.buildingId === within)).length;
   const allVacant = filter === 'vacant';
 
   const head = (id: Column, label: string, number = false) => (
@@ -96,7 +98,7 @@ export function Apartments({ data, filter, kind }: { data: Data; filter: string;
             <td>{plural(found.length, 'apartment')}{!allVacant && <small>{t('{n} vacant', { n: units.filter((u) => !u.tenant).length })}</small>}</td>
             <td className="roll-num">{!allVacant && <>{money(rentOf(units))}<small>{t('a month')}</small></>}</td>
             <td />
-            <td>{plural(found.reduce((s, l) => s + l.open.length, 0), 'open repair')}</td>
+            <td>{plural(found.reduce((s, l) => s + l.open.length, 0), 'open repair')}{elsewhere > 0 && <small>{t('{n} more for whole buildings', { n: elsewhere })}</small>}</td>
             <td className="roll-num">{money(Math.round(spent))}</td>
           </tr></thead>
           <tbody>
