@@ -291,11 +291,6 @@ main.phone { max-width: 592px; margin-top: 0; padding: 0 16px 48px; }
 .pick button { flex: 1 1 60px; min-height: 58px; padding: 0 6px; border: 0; border-radius: 8px; background: var(--pane); color: #fff; font-size: 18px; }
 .pick button:hover { background: #ffc48f; color: #4a2000; }
 .pick .shared { background: #fff; color: var(--blue-dark); font-size: 17px; }
-.problems { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
-.problems button { flex-direction: column; min-height: 96px; padding: 10px 6px; border-radius: 16px; color: var(--ink); line-height: 1.2; }
-.problems svg { width: 28px; height: 28px; color: var(--blue); }
-.problems [aria-pressed='true'] { background: var(--blue); border-color: var(--blue); color: #fff; }
-.problems [aria-pressed='true'] svg { color: #fff; }
 
 /* Insurance table and dialogs */
 .scroll { overflow-x: auto; }
