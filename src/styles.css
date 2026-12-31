@@ -528,3 +528,8 @@ button.link { min-height: 0; padding: 0; border: 0; background: none; text-decor
 }
 .side nav a > span { white-space: nowrap; }
 @media (min-width: 1021px) { .side nav a { gap: 10px; padding: 0 12px; } }
+@media (max-width: 640px) {
+  .call > header .who { flex-basis: 130px; }
+  .call > header .button { padding: 0 12px; }
+  .call > header .tag { order: 1; }
+}
