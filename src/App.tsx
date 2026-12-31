@@ -31,7 +31,7 @@ function Screen({ data, route }: { data: Data; route: string }) {
   const [page, id = '', ...rest] = route.split('-');
   if (page === 'repairs') return <Repairs data={data} view={id} />;
   if (page === 'workers') return <main className="column"><Back href="repairs-workers">Repairs</Back><div className="title"><h1>Workers</h1><AddWorker /></div><WorkerList data={data} /></main>;
-  if (page === 'check') return <Check data={data} />;
+  if (page === 'check') return <Check key={route} data={data} repairId={route.slice(6)} />;
   if (page === 'people' && LIVE) return <People data={data} />;
   if (page === 'yardi' && LIVE) return id ? <YardiReview key={id} id={route.slice(6)} /> : <YardiFiles />;
   if (page === 'insurance') return <Insurance data={data} view={id} />;
