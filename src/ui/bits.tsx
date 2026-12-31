@@ -89,6 +89,15 @@ type FieldProps = {
   autoFocus?: boolean;
 };
 
+/** At least 7 digits, with anything between and after them, such as ext. 4. */
+const PHONE = String.raw`(\D*\d){7,}.*`;
+const NUMBER = String.raw`\s*\$?\s*(\d+|\d{1,3}(,\d{3})+)?(\.\d{1,2})?\s*`;
+/** What a number field holds. Null when it is empty. */
+export const num = (s: string) => {
+  const digits = s.replace(/[$,\s]/g, '');
+  return digits === '' || !Number.isFinite(Number(digits)) ? null : Number(digits);
+};
+
 export function Field({ label, value, onChange, type = 'text', required, hint, rows, options, suggestions, min, max, maxLength, autoFocus }: FieldProps) {
   const id = useId();
   const common = { id, value, maxLength: options ? undefined : maxLength, required, autoFocus, 'aria-describedby': hint ? `${id}-hint` : undefined };
@@ -102,7 +111,8 @@ export function Field({ label, value, onChange, type = 'text', required, hint, r
       ) : rows ? (
         <textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
       ) : (
-        <input {...common} type={type} min={type === 'number' ? '0' : min} max={max} step={type === 'number' ? '0.01' : undefined}
+        // A number field drops what it doesn't know, so 1:30 became 130 and 12,50 became 1250. This one says so instead.
+        <input {...common} {...(type === 'number' ? { type: 'text', inputMode: 'decimal' as const, pattern: NUMBER, title: 'Only a number, such as 1.5 or 1,250' } : { type, min, max, ...(type === 'tel' ? { pattern: PHONE, title: 'A phone number with at least 7 digits' } : {}) })}
           list={suggestions ? `${id}-list` : undefined} onChange={(e) => onChange(e.target.value)} />
       )}
       {suggestions && <datalist id={`${id}-list`}>{suggestions.map((s) => <option key={s} value={s} />)}</datalist>}

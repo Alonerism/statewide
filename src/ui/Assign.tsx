@@ -70,7 +70,7 @@ export function SendJob({ data, repair: r }: { data: Data; repair: Repair }) {
   const [wrong, setWrong] = useState('');
   useEffect(() => {
     createJobLink(r.id).then(setLink, (e: Error) => setWrong(e.message));
-  }, [r.id]);
+  }, [r.id, r.worker]);
   const worker = data.workers?.find((w) => w.name === r.worker);
   const phone = (r.workerPhone || worker?.phone || '').replace(/[^\d+]/g, '');
   const told = () => markTold(r.id);
@@ -100,7 +100,7 @@ function WorkerForm({ worker, onClose }: { worker?: Worker; onClose: () => void 
       <Form submit={worker ? 'Save changes' : 'Add worker'} aside={worker && <DeleteButton what="worker" onDelete={() => { deleteWorker(worker.id); onClose(); }} />}
         onSubmit={() => { saveWorker({ id: worker?.id, name: name.trim(), phone: phone.trim(), email: email.trim() }); onClose(); toast(worker ? 'Saved' : `${name.trim()} is on the list`); }}>
         <Field label="Name or company" required value={name} onChange={setName} autoFocus />
-        <Field label="Phone number" type="tel" required value={phone} onChange={setPhone} />
+        <Field label="Phone number" type="tel" required={!email.trim()} value={phone} onChange={setPhone} />
         <Field label="Email" type="email" value={email} onChange={setEmail} hint="Only if they like to get jobs by email." />
       </Form>
     </Dialog>

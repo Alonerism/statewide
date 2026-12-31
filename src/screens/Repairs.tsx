@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { CalendarDays, Check, List, UsersRound } from 'lucide-react';
-import { addNote, addPhotos, deleteRepair, finishWork, updateRepair } from '@/data/store';
+import { addNote, addPhotos, deleteRepair, finishWork, reopenRepair, updateRepair } from '@/data/store';
 import type { Data, Repair } from '@/data/types';
 import { daysBetween, money, plural, relative, showDay, today } from '@/lib/dates';
-import { unitName, workersOf } from '@/lib/logic';
+import { costOf, unitName, workersOf } from '@/lib/logic';
+import { CorrectRepair, EarlierVisits, TenantThen } from '@/ui/RepairExtras';
 import { REPAIR_TYPES, typeOf, type RepairType } from '@/lib/repairTypes';
 import { KindIcon } from '@/ui/kind';
 import { go } from '@/lib/route';
@@ -149,18 +150,21 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
           <>
             <h2>Fixed {showDay(r.doneOn!)}</h2>
             {r.workDone && <p>{r.workDone}</p>}
-            <p className="facts">{[r.worker && `By ${r.worker}`, r.cost !== null && money(r.cost), r.hours != null && plural(r.hours, 'hour'), r.approvedBy && `closed by ${r.approvedBy}`, r.doneOn! > r.reportedOn ? `${plural(daysBetween(r.reportedOn, r.doneOn!), 'day')} after it was sent in` : 'the same day'].filter(Boolean).join(', ')}</p>
+            <p className="facts">{[r.worker && `By ${r.worker}`, costOf(r) !== null && money(costOf(r)!), r.hours != null && plural(r.hours, 'hour'), r.approvedBy && `closed by ${r.approvedBy}`, r.doneOn! > r.reportedOn ? `${plural(daysBetween(r.reportedOn, r.doneOn!), 'day')} after it was sent in` : 'the same day'].filter(Boolean).join(', ')}</p>
             <div className="acts">
               <button onClick={() => setOpen('finish')}>{r.cost === null ? 'Add the cost' : 'Edit'}</button>
-              <button className="quiet" onClick={() => updateRepair(r.id, { status: 'new', doneOn: null, scheduledOn: null })}>Reopen</button>
+              <button className="quiet" onClick={() => reopenRepair(r)}>Reopen</button>
             </div>
           </>
         )}
       </section>
 
+      <EarlierVisits repair={r} />
+
       {(r.details || r.photos.length > 0 || unit?.tenant) && <h2>The report</h2>}
       {r.details && <p className="report">{r.details}</p>}
       {unit?.tenant && <p className="report">Tenant: {unit.tenant}{unit.phone && <>, <a href={`tel:${unit.phone}`}>{unit.phone}</a></>}</p>}
+      <TenantThen repair={r} unit={unit} />
       <Photos photos={r.photos} />
       {r.status !== 'done' && (
         <>
@@ -174,12 +178,14 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
         </select>
       </label>
 
+      <CorrectRepair data={data} repair={r} />
+
       <h2>Notes</h2>
       <p className="facts">The building manager can read these.</p>
       {r.notes.length > 0 && (
         <ul className="rows">{r.notes.map((n) => <li key={n.id}><div><time dateTime={n.on}>{showDay(n.on, false)}</time><span className="grow">{n.text}{n.by && <small>{n.by}</small>}</span></div></li>)}</ul>
       )}
-      <form className="inline" onSubmit={(e) => { e.preventDefault(); if (!note.trim()) return; addNote(r.id, note.trim()); setNote(''); }}>
+      <form className="inline" onSubmit={(e) => { e.preventDefault(); if (!note.trim()) return; const text = note.trim(); setNote(''); void addNote(r.id, text).then((ok) => { if (!ok) setNote(text); }); }}>
         <input id="note" aria-label="New note" placeholder="Write a note" value={note} onChange={(e) => setNote(e.target.value)} />
         <button>Add note</button>
       </form>
@@ -199,8 +205,8 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
       {open === 'work' && (
         <Dialog title={r.status === 'review' ? 'Edit the report' : `Finished: ${r.title}`} onClose={() => setOpen(null)}>
           <p className="facts">{place}. Fill this in when the worker calls or texts you instead of using the link.</p>
-          <WorkForm repair={r} submit="Save" suggestions={workersOf(data)} onSend={async (work, photos) => {
-            const ok = await finishWork(r.id, work, photos);
+          <WorkForm key={r.id} repair={r} submit="Save" suggestions={workersOf(data)} onSend={async (work, photos, was) => {
+            const ok = await finishWork(r.id, work, photos, was);
             if (ok) { setOpen(null); toast('Saved. It is in the weekly check.'); }
             return ok;
           }} />

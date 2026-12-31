@@ -1,4 +1,6 @@
-import { request, toBlob } from './sync';
+import { today } from '@/lib/dates';
+import { newId } from './ids';
+import { request, toBlob, Unreachable } from './sync';
 import type { Day, Photo, RepairStatus } from './types';
 
 /** One repair as the worker sees it through a link. No tenant details. */
@@ -14,6 +16,8 @@ export interface Job {
   unit: string;
   scheduledOn: Day | null;
   sentBack: string;
+  /** Why it could not be finished yet, in the worker's own words. */
+  stuck: string;
   worker: string;
   workDone: string;
   /** What the materials cost. */
@@ -29,6 +33,20 @@ export interface JobReport {
   hours: number | null;
   worker: string;
   on: Day;
+  /** Where the job stood on this page, so blanks don't wipe what the office wrote down meanwhile. */
+  knew?: RepairStatus;
+}
+
+/** A weak signal often comes back within seconds. After that the person is told, and what they wrote stays in the form. */
+async function persist<T>(send: () => Promise<T>): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await send();
+    } catch (e) {
+      if (!(e instanceof Unreachable) || tries === 6) throw e;
+      await new Promise((ok) => setTimeout(ok, tries * 2000));
+    }
+  }
 }
 
 /** Talks to the server for whoever holds the link. Nothing is kept in the browser. */
@@ -52,13 +70,18 @@ export function openJob(token: string) {
 
   return {
     load: async () => read(await request('GET', '/job', undefined, headers)),
+    /** Can't finish yet, such as when a part is missing. The job stays open. */
+    async stuck(reason: string): Promise<Job> {
+      const note = newId();
+      return read(await persist(() => request('POST', '/job/stuck', { reason, on: today(), note }, headers)));
+    },
     /** Photos go first, so the office never sees a report without them. Sending again after a lost connection adds nothing twice. */
     async report(report: JobReport, added: Photo[]): Promise<Job> {
       for (const p of added) {
-        await request('PUT', `/job/photos/${p.id}?on=${p.on}&after=${p.after ? 1 : 0}`, toBlob(p.url), headers);
+        await persist(() => request('PUT', `/job/photos/${p.id}?on=${p.on}&after=${p.after ? 1 : 0}`, toBlob(p.url), headers));
         pictures.set(p.id, p.url);
       }
-      return read(await request('POST', '/job/report', report, headers));
+      return read(await persist(() => request('POST', '/job/report', report, headers)));
     },
   };
 }

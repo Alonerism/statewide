@@ -8,12 +8,13 @@ import { secureHeaders } from 'hono/secure-headers';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { Data, User } from '../src/data/types';
-import { choosePassword, createPasswordLink, Limiter, listUsers, PASSWORD_MIN, sessionFor, signIn, signOut } from './auth';
-import { isPassedOn, readAll, readBuildings, readPolicies, readReminders, readRepairFor, readUnits, readWorkers } from './data';
+import { choosePassword, fingerprint, createPasswordLink, Limiter, listUsers, PASSWORD_MIN, sessionFor, signIn, signOut } from './auth';
+import { forDispatcher, isPassedOn, readAll, readBuildings, readPolicies, readReminders, readRepairFor, readRepairs, readUnits, readWorkers } from './data';
 import { createEntryLink, createHomeLink, createJobLink, enterWithLink, jobFor, readJob, removeEntry, removeJobLinks } from './links';
 import { transaction, type Db, type Tx } from './db';
 import { fileType, type FileStore } from './files';
 import { addImports, addIncoming } from './imports';
+import { archiveWork, keepOthers, rememberTenant } from './keep';
 
 export interface Settings {
   db: Db;
@@ -39,40 +40,46 @@ const NO_ENTRY = 'People in the office sign in with a password.';
 const COOKIE = 'statewide_session';
 
 const id = z.string().regex(/^[A-Za-z0-9-]{1,40}$/);
-const day = z.iso.date();
+/** What the person saw before they changed it, so that someone else's change in the meantime is noticed. See keep.ts. */
+const was = z.record(z.string(), z.unknown()).optional();
+/** A mistyped year, such as 0202, would file a repair where nobody finds it. */
+const day = z.iso.date().refine((d) => d >= '1950-01-01' && d < '2100-01-01', 'Check the year.');
+/** What one repair can cost or take. More than this is a slip of the finger. */
+const repairCost = z.number().min(0).max(1_000_000, 'Check the cost. It is over $1,000,000.').nullable();
+const phoneNumber = z.string().trim().max(200).refine((p) => !p || p.replace(/\D/g, '').length >= 7, 'Check the phone number.');
 const line = z.string().trim().max(200);
 const needed = line.min(1);
 const text = z.string().trim().max(10_000);
 const amount = z.number().min(0).max(9_999_999_999).nullable();
-const hours = z.number().min(0).max(9_999).nullable();
+const hours = z.number().min(0).max(1_000, 'Check the hours.').nullable();
 const status = z.enum(['new', 'scheduled', 'review', 'done']);
 
 const buildingBody = z.object({
   code: line, name: needed, address: line, notes: text, color: z.number().int().min(0).max(10_000),
-  units: z.array(z.object({ id, label: z.string().trim().min(1).max(30) })).max(2000),
+  units: z.array(z.object({ id, label: z.string().trim().min(1).max(30) })).max(2000), was,
 });
-const unitBody = z.object({ tenant: line, phone: line, notes: text, rent: amount.refine((n) => n === null || n < 1e8), leaseEndsOn: day.nullable() });
+const unitBody = z.object({ tenant: line, phone: line, notes: text, rent: amount.refine((n) => n === null || n < 1e8), leaseEndsOn: day.nullable(), was });
 const repairBody = z.object({
   id, buildingId: id, unitId: id.nullable(), title: needed, details: text, urgent: z.boolean(), type: z.enum(['', 'water', 'heat', 'power', 'appliance', 'door', 'shell', 'other']).optional(), status, worker: line,
-  scheduledOn: day.nullable(), reportedOn: day, doneOn: day.nullable(), workDone: text, cost: amount,
+  scheduledOn: day.nullable(), reportedOn: day, doneOn: day.nullable(), workDone: text, cost: repairCost,
   hours: hours.optional(), finishedOn: day.nullable().optional(), workerPhone: line.optional(), toldOn: day.nullable().optional(),
 });
-const repairChange = repairBody.omit({ id: true, buildingId: true, unitId: true, reportedOn: true }).partial();
+const repairChange = repairBody.omit({ id: true, reportedOn: true }).extend({ was }).partial();
 /** What the person who picks the workers may change. Anything else is refused, not ignored. */
 const jobChange = z.strictObject({
   worker: line, workerPhone: line, scheduledOn: day.nullable(), toldOn: day.nullable(), status: z.enum(['scheduled', 'review']),
-  workDone: text, cost: amount, hours, finishedOn: day.nullable(), sentBack: z.literal(''), managerSays: z.literal(''),
+  workDone: text, cost: repairCost, hours, finishedOn: day.nullable(), sentBack: z.literal(''), managerSays: z.literal(''), was,
 }).partial();
-const workerBody = z.object({ name: needed, phone: line, email: z.union([z.literal(''), z.email().max(200)], 'Check the email address.') });
+const workerBody = z.object({ name: needed, phone: phoneNumber, email: z.union([z.literal(''), z.email().max(200)], 'Check the email address.') });
 const policyBody = z.object({
   buildingId: id, kind: needed, company: needed, policyNumber: line, contact: line, premium: amount, limit: amount, deductible: amount,
   startsOn: day, endsOn: day, renewedById: id.nullable(), renews: id.optional(),
-  renewalStartedOn: day.nullable(), closedOn: day.nullable(), notes: text, files: z.array(id).max(200),
+  renewalStartedOn: day.nullable(), closedOn: day.nullable(), notes: text, files: z.array(id).max(200), was,
 }).refine((p) => p.endsOn >= p.startsOn, 'The policy ends before it starts.');
 const reminderBody = z.object({
-  buildingId: id, title: needed, dueOn: day, everyMonths: z.number().int().min(1).max(600).nullable(), doneOn: z.array(day).max(1000), closed: z.boolean(),
+  buildingId: id, title: needed, dueOn: day, everyMonths: z.number().int().min(1).max(600).nullable(), doneOn: z.array(day).max(1000), closed: z.boolean(), was,
 });
-const jobReport = z.object({ workDone: text.min(1), cost: amount, hours, worker: line, on: day });
+const jobReport = z.object({ workDone: text.min(1), cost: repairCost, hours, worker: line, on: day, knew: status.optional() });
 const userBody = z.object({ name: needed, email: z.union([z.literal(''), z.email().max(200)], 'Check the email address.'), phone: line.optional(), role: z.enum(['office', 'manager', 'dispatcher']), buildingIds: z.array(id).max(1000), active: z.boolean(), opensOn: z.enum(['home', 'check']).optional() })
   .refine((u) => u.email || u.role !== 'office', 'Someone in the office needs an email.');
 
@@ -227,10 +234,26 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     const r = await body(c, jobReport);
     await transaction(db, null, async (tx) => {
       await openJob(tx, repairId);
+      // The office may have written it down from a phone call while this page was open. Blanks here don't wipe that.
       await tx.query(
-        `update repairs set status = 'review', work_done = $2, cost = $3, hours = $4, worker = case when $5 = '' then worker else $5 end,
+        `update repairs set status = 'review', work_done = $2, cost = case when $7 then coalesce($3, cost) else $3 end, hours = case when $7 then coalesce($4, hours) else $4 end, worker = case when $5 = '' then worker else $5 end,
            worker_phone = case when $5 in ('', worker) then worker_phone else '' end, finished_on = $6,
-           sent_back = '', manager_says = '' where id = $1`, [repairId, r.workDone, r.cost, r.hours, r.worker, r.on]);
+           stuck = '', sent_back = '', manager_says = '' where id = $1`, [repairId, r.workDone, r.cost, r.hours, r.worker, r.on, r.knew !== undefined && r.knew !== 'review']);
+      if (r.worker) await tx.query('update links set worker = $2, worker_phone = $3 where token_hash = $1', [fingerprint(c.req.header('x-job') ?? ''), r.worker, '']);
+    });
+    return c.json(await readJob(db, repairId));
+  });
+
+  /** A part is missing, or nobody was home. The job stays open, and the office and the dispatcher see why. */
+  api.post('/job/stuck', async (c) => {
+    const repairId = await job(c);
+    const { reason, on, note } = await body(c, z.object({ reason: text.min(1), on: day, note: id }));
+    await transaction(db, null, async (tx) => {
+      await openJob(tx, repairId);
+      const { rows } = await tx.query("update repairs set stuck = $2 where id = $1 and status <> 'review' returning worker", [repairId, reason]);
+      if (!rows[0]) throw stop(409, 'You already reported this job as finished. Call the office if that is wrong.');
+      await tx.query('insert into notes (id, repair_id, written_on, text, written_by) values ($1, $2, $3, $4, $5) on conflict (id) do nothing',
+        [note, repairId, on, `Not finished yet: ${reason}`, rows[0].worker || 'Worker']);
     });
     return c.json(await readJob(db, repairId));
   });
@@ -287,12 +310,15 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     const name = randomBytes(16).toString('hex');
     const fileKey = `${name.slice(0, 2)}/${name}.${kind.ext}`;
     await files.put(fileKey, content);
-    let kept = false;
+    let kept: boolean;
     try {
       kept = (await change(c, (tx) => record(tx, { key: fileKey, type: kind.type, bytes: content.length }))).rowCount === 1;
-    } finally {
-      if (!kept) await files.remove(fileKey);
+    } catch (e) {
+      // When the database went away in the middle it may have saved the record. Better a file too many than a photo that is gone.
+      if (e instanceof HTTPException || explain(e)) await files.remove(fileKey);
+      throw e;
     }
+    if (!kept) await files.remove(fileKey);
   }
 
   /** `check` stops when this repair can't take photos from this person. */
@@ -331,16 +357,23 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     const r = me.role === 'office' ? sent : { ...sent, type: '' as const, status: 'new' as const, worker: '', scheduledOn: null, doneOn: null, workDone: '', cost: null, hours: null, finishedOn: null, workerPhone: '', toldOn: null };
     const doneOn = r.status === 'done' ? r.doneOn ?? r.reportedOn : null;
     await change(c, async (tx) => {
-      const { rows } = await tx.query('select reported_by_id, deleted_at from repairs where id = $1', [r.id]);
+      const { rows } = await tx.query('select reported_by_id, deleted_at, status, worker from repairs where id = $1 for update', [r.id]);
       if (rows[0]) {
         // The same request again, after the first answer got lost on the way.
-        if (rows[0].reported_by_id === me.id && !rows[0].deleted_at) return;
-        throw stop(409, 'That was already saved by someone else.');
+        if (rows[0].reported_by_id !== me.id || rows[0].deleted_at) throw stop(409, 'That was already saved by someone else.');
+        // They may have corrected it before sending it again. Once the office has passed it on, it stays as it is.
+        if (rows[0].status === r.status && (r.status !== 'new' || !rows[0].worker))
+          await tx.query(
+            `update repairs set building_id = $2, unit_id = $3, title = $4, details = $5, urgent = $6, work_done = $7, cost = $8, done_on = $9,
+               tenant = case when unit_id is not distinct from $3 then tenant else coalesce((select tenant from units where id = $3), '') end where id = $1`,
+            [r.id, r.buildingId, r.unitId, r.title, r.details, r.urgent, r.workDone, r.cost, doneOn]);
+        return;
       }
       await tx.query(
         `insert into repairs (id, building_id, unit_id, title, details, urgent, status, worker, scheduled_on, reported_on, done_on, work_done, cost,
-           reported_by, reported_by_id, approved_by, approved_by_id, type, hours, finished_on, worker_phone, told_on)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
+           reported_by, reported_by_id, approved_by, approved_by_id, type, hours, finished_on, worker_phone, told_on, tenant)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22,
+           case when $7 = 'done' then '' else coalesce((select tenant from units where id = $3), '') end)`,
         [r.id, r.buildingId, r.unitId, r.title, r.details, r.urgent, r.status, r.worker, r.scheduledOn, r.reportedOn, doneOn, r.workDone, r.cost,
           me.name, me.id, doneOn ? me.name : '', doneOn ? me.id : null, r.type ?? '', r.hours ?? null, r.finishedOn ?? null, r.workerPhone ?? '', r.toldOn ?? null],
       );
@@ -398,12 +431,24 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     const me = c.get('me');
     const repairId = key(c);
     noManager(me);
-    const sent: z.infer<typeof repairChange> = me.role === 'dispatcher' ? await onlyJob(c) : await body(c, repairChange);
+    const { was: seen, ...sent }: z.infer<typeof repairChange> = me.role === 'dispatcher' ? await onlyJob(c) : await body(c, repairChange);
     await change(c, async (tx) => {
       const r = await repairFor(tx, me, repairId);
+      const [now] = await readRepairs(tx, { ids: [repairId] });
+      const late = sent.status === 'scheduled' && r.status === 'review';
+      keepOthers(now, sent, seen, late ? ['status', 'toldOn'] : ['toldOn', 'managerSays', 'finishedOn']);
       const has = <K extends keyof typeof sent>(k: K, now: unknown) => (sent[k] === undefined ? now : sent[k]);
       // The worker can report before the office marks the job as passed on. That must not undo the report.
-      const next = sent.status === 'scheduled' && r.status === 'review' ? 'review' : has('status', r.status);
+      const next = late ? 'review' : has('status', r.status);
+      const last = now.earlier?.[now.earlier.length - 1];
+      // Sent back by mistake: the same report returns, so it is no earlier visit any more.
+      if (r.status === 'new' && next === 'review' && last && last.workDone === sent.workDone && last.worker === sent.worker && last.cost === sent.cost && last.hours === sent.hours)
+        await tx.query('update repairs set earlier = earlier - (-1) where id = $1', [repairId]);
+      if (r.status === 'done' && (next === 'new' || next === 'scheduled')) {
+        // Opened again. What was done so far moves to the earlier visits, so the next report can't replace it.
+        await archiveWork(tx, repairId, '');
+        Object.assign(r, { work_done: '', cost: null, hours: null, finished_on: null, worker: '', worker_phone: '', told_on: null });
+      }
       const done = next === 'done';
       const newlyDone = done && r.status !== 'done';
       const doneOn = done ? has('doneOn', r.done_on) : null;
@@ -412,10 +457,14 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
         `update repairs set title = $2, details = $3, urgent = $4, status = $5, worker = $6, scheduled_on = $7, done_on = $8, work_done = $9, cost = $10,
            approved_by = $11, approved_by_id = $12, type = $13, sent_back = case when $5 in ('review', 'done') then '' else sent_back end,
            manager_says = case when $5 in ('review', 'done') then manager_says else '' end, hours = $14, finished_on = $15,
-           worker_phone = $16, told_on = case when $5 = 'new' then null else $17::date end where id = $1`,
+           worker_phone = $16, told_on = case when $5 = 'new' then null else $17::date end, building_id = $18, unit_id = $19,
+           stuck = case when $5 = 'scheduled' and $6 = worker and $7::date is not distinct from scheduled_on then stuck else '' end,
+           tenant = case when unit_id is not distinct from $19 then tenant else coalesce((select tenant from units where id = $19), '') end where id = $1`,
         [repairId, has('title', r.title), has('details', r.details), has('urgent', r.urgent), next, has('worker', r.worker), has('scheduledOn', r.scheduled_on), doneOn,
           has('workDone', r.work_done), has('cost', r.cost), newlyDone ? me.name : done ? r.approved_by : '', newlyDone ? me.id : done ? r.approved_by_id : null, has('type', r.type), has('hours', r.hours), has('finishedOn', r.finished_on),
-          sent.workerPhone ?? (has('worker', r.worker) === r.worker ? r.worker_phone : ''), sent.toldOn === undefined && has('worker', r.worker) !== r.worker ? null : has('toldOn', r.told_on)]);
+          sent.workerPhone ?? (has('worker', r.worker) === r.worker ? r.worker_phone : ''), sent.toldOn === undefined && has('worker', r.worker) !== r.worker ? null : has('toldOn', r.told_on),
+          // Sent in for the wrong place. Another building without an apartment means the whole building.
+          has('buildingId', r.building_id), sent.unitId === undefined ? (has('buildingId', r.building_id) === r.building_id ? r.unit_id : null) : sent.unitId]);
     });
     return sendRepair(c, repairId);
   });
@@ -429,7 +478,7 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     const token = await change(c, async (tx) => {
       const r = await repairFor(tx, c.get('me'), repairId);
       if (r.status === 'done') throw stop(409, 'This repair is already closed.');
-      return createJobLink(tx, repairId, c.get('me').id);
+      return createJobLink(tx, r, c.get('me').id);
     });
     return c.json(linkTo('job', token));
   });
@@ -443,14 +492,23 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     return send(c, {});
   });
 
-  /** Repairs keep the name and phone they were given, whatever happens to this list. */
+  /** A corrected name or number also reaches the jobs that this worker still has. Finished repairs keep what they were given. */
   api.put('/workers/:id', async (c) => {
     noManager(c.get('me'));
     const workerId = key(c);
     const w = await body(c, workerBody);
-    await change(c, (tx) => tx.query(
-      'insert into workers (id, name, phone, email) values ($1, $2, $3, $4) on conflict (id) do update set name = $2, phone = $3, email = $4, removed_at = null', [workerId, w.name, w.phone, w.email]));
-    return send(c, { workers: await readWorkers(db, { ids: [workerId] }) });
+    await change(c, async (tx) => {
+      const { rows } = await tx.query('select name, phone from workers where id = $1 and removed_at is null for update', [workerId]);
+      if (rows[0])
+        await tx.query("update repairs set worker = $3, worker_phone = $4 where status in ('new', 'scheduled') and deleted_at is null and worker = $1 and worker_phone in ('', $2)", [rows[0].name, rows[0].phone, w.name, w.phone]);
+      await tx.query(
+      'insert into workers (id, name, phone, email) values ($1, $2, $3, $4) on conflict (id) do update set name = $2, phone = $3, email = $4, removed_at = null', [workerId, w.name, w.phone, w.email]);
+      // The links of those jobs were made for the same person.
+      if (rows[0]) await tx.query('update links set worker = $3, worker_phone = $4 where worker = $1 and worker_phone in (\'\', $2)', [rows[0].name, rows[0].phone, w.name, w.phone]);
+    });
+    const mine = await db.query("select id from repairs where status in ('new', 'scheduled') and deleted_at is null and worker = $1", [w.name]);
+    const repairs = await readRepairs(db, { ids: mine.rows.map((r) => r.id) });
+    return send(c, { workers: await readWorkers(db, { ids: [workerId] }), repairs: repairs.filter((r) => c.get('me').role === 'office' || isPassedOn(r.status)).map((r) => (c.get('me').role === 'office' ? r : forDispatcher.repair(r))) });
   });
 
   api.delete('/workers/:id', async (c) => {
@@ -478,8 +536,11 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     const { reason } = await body(c, z.object({ reason: text.min(1) }));
     await change(c, async (tx) => {
       const r = await repairFor(tx, c.get('me'), repairId);
+      // The same request again, after the first answer got lost on the way.
+      if (r.status === 'new' && r.sent_back === reason) return;
       if (r.status === 'done') throw stop(409, 'This repair is already closed.');
-      await tx.query("update repairs set status = 'new', worker = '', worker_phone = '', told_on = null, scheduled_on = null, finished_on = null, manager_says = '', sent_back = $2 where id = $1", [repairId, reason]);
+      await archiveWork(tx, repairId, reason);
+      await tx.query("update repairs set status = 'new', worker = '', worker_phone = '', told_on = null, scheduled_on = null, finished_on = null, manager_says = '', stuck = '', sent_back = $2 where id = $1", [repairId, reason]);
     });
     return sendRepair(c, repairId);
   });
@@ -491,8 +552,11 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
 
   api.put('/buildings/:id', async (c) => {
     const buildingId = key(c);
-    const b = await body(c, buildingBody);
+    const { was: seen, ...b } = await body(c, buildingBody);
     await change(c, async (tx) => {
+      await tx.query('select 1 from buildings where id = $1 for update', [buildingId]);
+      const [now] = await readBuildings(tx, { ids: [buildingId] });
+      if (now) keepOthers(now, b, seen, ['units', 'color']);
       await tx.query(
         `insert into buildings (id, code, name, address, notes, color) values ($1, $2, $3, $4, $5, $6)
          on conflict (id) do update set code = $2, name = $3, address = $4, notes = $5, color = $6`,
@@ -501,7 +565,9 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
       // An apartment with repairs on record stays, whatever the list says.
       await tx.query(
         `update units u set removed_at = now() where building_id = $1 and removed_at is null and label <> all($2)
-           and not exists (select from repairs r where r.unit_id = u.id and r.deleted_at is null)`, [buildingId, labels]);
+           and not exists (select from repairs r where r.unit_id = u.id and r.deleted_at is null)
+           -- One that someone else added in the meantime was never taken off by this person.
+           and ($3::text[] is null or label = any($3))`, [buildingId, labels, Array.isArray(seen?.units) ? seen.units.map(String) : null]);
       await tx.query('update units set removed_at = null where building_id = $1 and removed_at is not null and label = any($2)', [buildingId, labels]);
       for (const u of b.units)
         await tx.query('insert into units (id, building_id, label) values ($1, $2, $3) on conflict (building_id, label) do nothing', [u.id, buildingId, u.label]);
@@ -511,8 +577,14 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
 
   api.put('/units/:id', async (c) => {
     const unitId = key(c);
-    const u = await body(c, unitBody);
+    const { was: seen, ...u } = await body(c, unitBody);
     await change(c, async (tx) => {
+      await tx.query('select 1 from units where id = $1 for update', [unitId]);
+      const [now] = await readUnits(tx, { ids: [unitId] });
+      if (now) {
+        keepOthers(now, u, seen);
+        await rememberTenant(tx, now, u.tenant);
+      }
       const saved = await tx.query('update units set tenant = $2, phone = $3, notes = $4, rent = $5, lease_ends_on = $6 where id = $1 and removed_at is null',
         [unitId, u.tenant, u.phone, u.notes, u.rent, u.leaseEndsOn]);
       if (!saved.rowCount) throw stop(404, 'That apartment is no longer there.');
@@ -522,8 +594,13 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
 
   api.put('/policies/:id', async (c) => {
     const policyId = key(c);
-    const p = await body(c, policyBody);
+    const { was: seen, ...p } = await body(c, policyBody);
     await change(c, async (tx) => {
+      await tx.query('select 1 from policies where id = $1 for update', [policyId]);
+      const [now] = await readPolicies(tx, { ids: [policyId] });
+      if (now) keepOthers(now, p, seen, ['files', 'renews', 'renewedById']);
+      // Set when a newer policy takes over, which can happen while this one is open on another screen.
+      if (now && seen && seen.renewedById === p.renewedById) p.renewedById = now.renewedById;
       const saved = await tx.query(
         `insert into policies (id, building_id, kind, company, policy_number, contact, premium, coverage_limit, deductible, starts_on, ends_on, renewed_by_id,
            renewal_started_on, closed_on, notes)
@@ -534,7 +611,8 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
         [policyId, p.buildingId, p.kind, p.company, p.policyNumber, p.contact, p.premium, p.limit, p.deductible, p.startsOn, p.endsOn, p.renewedById,
           p.renewalStartedOn, p.closedOn, p.notes]);
       if (!saved.rowCount) throw stop(404, 'That policy is no longer there.');
-      await tx.query('update policy_files set removed_at = now() where policy_id = $1 and removed_at is null and id <> all($2)', [policyId, p.files]);
+      await tx.query('update policy_files set removed_at = now() where policy_id = $1 and removed_at is null and id <> all($2) and ($3::text[] is null or id = any($3))',
+        [policyId, p.files, Array.isArray(seen?.files) ? seen.files.map(String) : null]);
       if (p.renews) {
         const old = await tx.query(
           'update policies set renewed_by_id = $2 where id = $1 and building_id = $3 and deleted_at is null and (renewed_by_id is null or renewed_by_id = $2)',
@@ -577,11 +655,17 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
 
   api.put('/reminders/:id', async (c) => {
     const reminderId = key(c);
-    const r = await body(c, reminderBody);
-    await change(c, (tx) => tx.query(
+    const { was: seen, ...r } = await body(c, reminderBody);
+    await change(c, async (tx) => {
+      await tx.query('select 1 from reminders where id = $1 for update', [reminderId]);
+      const [now] = await readReminders(tx, { ids: [reminderId] });
+      if (now) keepOthers(now, r, seen);
+      else if (seen) throw stop(404, 'That date is no longer there.');
+      await tx.query(
       `insert into reminders (id, building_id, title, due_on, every_months, done_on, closed) values ($1, $2, $3, $4, $5, $6, $7)
        on conflict (id) do update set title = $3, due_on = $4, every_months = $5, done_on = $6, closed = $7`,
-      [reminderId, r.buildingId, r.title, r.dueOn, r.everyMonths, r.doneOn, r.closed]));
+      [reminderId, r.buildingId, r.title, r.dueOn, r.everyMonths, r.doneOn, r.closed]);
+    });
     return send(c, { reminders: await readReminders(db, { ids: [reminderId] }) });
   });
 

@@ -212,6 +212,12 @@ export interface HistoryItem {
   repair?: Repair;
 }
 
+/** Everything spent on a repair, with the visits that did not fix it. Null when no cost was ever written down. */
+export function costOf(r: Repair): number | null {
+  const all = [...(r.earlier ?? []), r].flatMap((v) => v.cost ?? []);
+  return all.length ? all.reduce((a, b) => a + b, 0) : null;
+}
+
 /** All that happened to a building, or to one apartment when unitId is given, newest first. */
 export function getHistory(data: Data, buildingId: string, unitId?: string): HistoryItem[] {
   const items: HistoryItem[] = data.repairs
@@ -224,7 +230,7 @@ export function getHistory(data: Data, buildingId: string, unitId?: string): His
       detail: r.workDone || r.details,
       where: unitName(data, r.unitId),
       unitId: r.unitId,
-      cost: r.cost,
+      cost: costOf(r),
       open: r.status !== 'done',
       repair: r,
     }));

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { fingerprint, startSession } from './auth';
 import { transaction, type Db } from './db';
+import { person } from './yardi';
 
 type Queryable = Pick<Db, 'query'>;
 
@@ -63,29 +64,40 @@ export async function removeEntry(db: Queryable, userId: string) {
   await db.query('delete from sessions where user_id = $1', [userId]);
 }
 
-export async function createJobLink(db: Queryable, repairId: string, by: string): Promise<string> {
+export async function createJobLink(db: Queryable, repair: { id: string; worker: string; worker_phone: string }, by: string): Promise<string> {
   const token = newToken();
   await db.query('delete from links where repair_id is not null and expires_at < now()');
-  await db.query('insert into links (token_hash, repair_id, created_by, expires_at) values ($1, $2, $3, now() + make_interval(days => $4))', [fingerprint(token), repairId, by, JOB_DAYS]);
+  await db.query('insert into links (token_hash, repair_id, created_by, worker, worker_phone, expires_at) values ($1, $2, $3, $4, $5, now() + make_interval(days => $6))',
+    [fingerprint(token), repair.id, by, repair.worker, repair.worker_phone, JOB_DAYS]);
   return token;
 }
 
 export const removeJobLinks = (db: Queryable, repairId: string) => db.query('delete from links where repair_id = $1', [repairId]);
 
-/** The repair that a job link is for, or null when the link no longer works. */
+const digits = (phone: string) => phone.replace(/\D/g, '').slice(-10);
+/** Forgiving, because names get corrected: Luis and Luis Ortiz are one worker, and so is anyone with the same number. */
+function sameWorker(a: { name: string; phone: string }, b: { name: string; phone: string }): boolean {
+  if (!a.name || !b.name || person(a.name, b.name) !== 'other') return true;
+  if (digits(a.phone) && digits(a.phone) === digits(b.phone)) return true;
+  const words = (name: string) => name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
+  return words(a.name).some((w) => words(b.name).includes(w));
+}
+
+/** The repair that a job link is for, or null when the link no longer works or the job went to another worker. */
 export async function jobFor(db: Queryable, token: string): Promise<{ id: string; status: string } | null> {
   const { rows } = await db.query(
     `update links l set last_used = now() from repairs r
-     where l.token_hash = $1 and l.expires_at > now() and r.id = l.repair_id and r.deleted_at is null returning r.id, r.status`,
+     where l.token_hash = $1 and l.expires_at > now() and r.id = l.repair_id and r.deleted_at is null returning r.id, r.status, r.worker, r.worker_phone, l.worker as made_for, l.worker_phone as made_phone`,
     [fingerprint(token)]);
-  return rows[0] ?? null;
+  const r = rows[0];
+  return r && sameWorker({ name: r.made_for, phone: r.made_phone }, { name: r.worker, phone: r.worker_phone }) ? r : null;
 }
 
 /** What the worker sees. No tenant, phone, rent or office notes, because a link is easily passed on. */
 export async function readJob(db: Queryable, repairId: string) {
   const { rows } = await db.query(
     `select r.number, r.title, r.details, r.urgent, r.status, b.name as building, b.address, coalesce(u.label, '') as unit, r.scheduled_on as "scheduledOn",
-       r.sent_back as "sentBack", r.worker, r.work_done as "workDone", r.cost, r.hours, r.finished_on as "finishedOn"
+       r.sent_back as "sentBack", r.stuck, r.worker, r.work_done as "workDone", r.cost, r.hours, r.finished_on as "finishedOn"
      from repairs r join buildings b on b.id = r.building_id left join units u on u.id = r.unit_id where r.id = $1`, [repairId]);
   const photos = await db.query('select id, taken_on as "on", after from photos where repair_id = $1 order by created_at, id', [repairId]);
   return { ...rows[0], photos: photos.rows };

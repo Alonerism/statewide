@@ -1,3 +1,4 @@
+import { keepWaiting, readWaiting } from './outbox';
 import type { Data, ImportColumns, ImportFile, ImportReview, SendKey, User } from './types';
 
 /** The production build talks to the server. `npm run dev` and the preview build use the sample instead. */
@@ -6,6 +7,11 @@ export const LIVE = import.meta.env.MODE === 'production' || import.meta.env.MOD
 const RETRY_MS = 5_000;
 const TYPING_MS = 500;
 const REFRESH_MS = 60_000;
+/** On a weak signal a request can hang for minutes. After this it is sent again, which never saves anything twice. */
+const PATIENCE_MS = 45_000;
+const PATIENCE_FILE_MS = 150_000;
+/** For a server that answers with an error of its own. */
+const TRIES = 5;
 
 export interface Session {
   /** 'loading' until the first answer, 'ready' once `useData` holds this person's data. */
@@ -49,6 +55,7 @@ export async function request(method: string, path: string, body?: object, heade
       method,
       headers: { 'x-statewide': '1', ...(body && !(body instanceof Blob) ? { 'content-type': 'application/json' } : {}), ...headers },
       body: body instanceof Blob ? body : body && JSON.stringify(body),
+      signal: AbortSignal.timeout(body instanceof Blob ? PATIENCE_FILE_MS : PATIENCE_MS),
     });
   } catch {
     throw new Unreachable('The server can not be reached. Check your connection.');
@@ -72,15 +79,17 @@ export function toBlob(dataUrl: string): Blob {
 
 /**
  * Keeps the screen and the server in step. The screen changes at once, and changes are sent one at
- * a time in the order they were made. A bad connection only delays them, for as long as the page stays open.
+ * a time in the order they were made. A bad connection only delays them, also when the page is closed meanwhile.
  */
 export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) => void, changed: () => void) {
   let session: Session = { status: 'loading', me: null, viewedBy: null, users: [], saving: false, offline: false, error: '' };
   let view = sessionStorage.getItem(VIEW) ?? '';
-  const queue: (Request & { as: string; sent?: boolean; settle?: (saved: boolean) => void })[] = [];
+  const queue: (Request & { as: string; sent?: boolean; tries?: number; form?: boolean; settle?: (saved: boolean) => void })[] = [];
   /** One link for each job while the page is open, however often it is shown. */
   const jobLinks = new Map<string, Promise<string>>();
   let running = false;
+  /** Whose waiting changes were read from this device. Nothing is written there before that, or it would replace them. */
+  let restored = '';
   let edits = 0;
   let last = '';
   /** A refresh was asked for while changes were on their way. */
@@ -98,6 +107,24 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
     changed();
   };
 
+  const person = () => (session.viewedBy ?? session.me)?.id ?? '';
+  const keep = () => {
+    if (restored && restored === person()) keepWaiting(restored, queue.filter((r) => !r.form).map(({ method, path, body, as }) => ({ method, path, body, as })));
+  };
+  /** Sends what an earlier visit on this device could not. */
+  async function restore() {
+    const who = person();
+    if (!who || restored === who) return;
+    restored = who;
+    const old = await readWaiting(who);
+    if (!old.length || person() !== who) return;
+    // In front, because it was made first. A request on its way keeps its place.
+    queue.splice(queue[0]?.sent ? 1 : 0, 0, ...old);
+    edits++;
+    update({ saving: true });
+    void run();
+  }
+
   async function refresh(): Promise<void> {
     if (queue.length) {
       owed = true;
@@ -114,6 +141,7 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
         last = text;
         show(data);
         update({ status: 'ready', me, viewedBy, users, offline: false });
+        void restore();
       } else if (session.offline) update({ offline: false });
     } catch (e) {
       if (e instanceof Refused && e.status === 401) signedOut();
@@ -148,6 +176,7 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
         const result: Saved = await (await call(next.method, next.path, next.body, next.as)).json();
         saved.push(result);
         queue.shift();
+        keep();
         if (next.settle) {
           // On screen before the caller hears of it, so it can go straight to the new record.
           merge([result]);
@@ -158,6 +187,8 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
         if (e instanceof Unreachable) {
           update({ offline: true });
           await wait(RETRY_MS);
+        } else if (e instanceof Refused && e.status >= 500 && (next.tries = (next.tries ?? 0) + 1) < TRIES) {
+          await wait(RETRY_MS);
         } else if (e instanceof Refused && e.status === 401) {
           // Kept, and sent once the same person signs in again.
           running = false;
@@ -165,6 +196,7 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
         } else {
           refused ||= (e as Error).message;
           queue.shift();
+          keep();
           next.settle?.(false);
         }
       }
@@ -179,6 +211,11 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
       update({ saving: false });
       if (owed) await refresh();
     }
+  }
+
+  /** Once everything is saved, such as the worker that a link is for. */
+  async function settled() {
+    while (queue.length && session.status === 'ready') await wait(100);
   }
 
   async function enter(path: string, body: object) {
@@ -211,16 +248,24 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
       edits++;
       for (const r of requests) {
         const waiting = queue[queue.length - 1];
-        if (r.method === 'PATCH' && waiting?.method === 'PATCH' && waiting.path === r.path && waiting.as === view && !waiting.sent) waiting.body = { ...waiting.body, ...r.body };
-        else queue.push({ ...r, as: view });
+        if (r.method === 'PATCH' && waiting?.method === 'PATCH' && waiting.path === r.path && waiting.as === view && !waiting.sent) {
+          // What was on screen before the first of them counts.
+          const was = { ...(r.body as { was?: object })?.was, ...(waiting.body as { was?: object })?.was };
+          waiting.body = { ...waiting.body, ...r.body, was };
+        } else queue.push({ ...r, as: view });
       }
+      keep();
       update({ saving: true });
       void run();
     },
-    /** For one request that must not show as done until it is. True once the server has it, however long that takes, and false if it was refused. */
-    deliver(req: Request): Promise<boolean> {
+    /**
+     * For one request that must not show as done until it is. True once the server has it, however long that takes, and
+     * false if it was refused. `form` means that a form still holds it, so it isn't kept a second time.
+     */
+    deliver(req: Request, form = false): Promise<boolean> {
       edits++;
-      const delivered = new Promise<boolean>((settle) => queue.push({ ...req, as: view, settle }));
+      const delivered = new Promise<boolean>((settle) => queue.push({ ...req, as: view, form, settle }));
+      keep();
       update({ saving: true });
       void run();
       return delivered;
@@ -286,17 +331,19 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
     /** Turns off every link of this person, and signs out their devices. */
     removeEntryLinks: async (userId: string) => void (await call('DELETE', `/users/${userId}/entry`)),
     /** A link that opens this repair for the worker, for 60 days or until the office closes it. */
-    createJobLink(repairId: string): Promise<string> {
-      let link = jobLinks.get(repairId);
+    createJobLink(repairId: string, worker: string): Promise<string> {
+      // Another worker gets a link of their own, and the first one's stops.
+      const which = `${repairId} ${worker}`;
+      let link = jobLinks.get(which);
       if (!link) {
-        link = call('POST', `/repairs/${repairId}/link`).then(async (res) => (await res.json()).url as string);
-        link.catch(() => jobLinks.delete(repairId));
-        jobLinks.set(repairId, link);
+        link = settled().then(() => call('POST', `/repairs/${repairId}/link`)).then(async (res) => (await res.json()).url as string);
+        link.catch(() => jobLinks.delete(which));
+        jobLinks.set(which, link);
       }
       return link;
     },
     async removeJobLinks(repairId: string) {
-      jobLinks.delete(repairId);
+      for (const which of jobLinks.keys()) if (which.startsWith(`${repairId} `)) jobLinks.delete(which);
       await call('DELETE', `/repairs/${repairId}/link`);
     },
     async createPasswordLink(userId: string): Promise<string> {

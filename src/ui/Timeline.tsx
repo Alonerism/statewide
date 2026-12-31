@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Data, Repair } from '@/data/types';
 import { addMonths, money, plural, showDay, today } from '@/lib/dates';
-import { unitName } from '@/lib/logic';
+import { costOf, unitName } from '@/lib/logic';
 import type { RepairType } from '@/lib/repairTypes';
 import { firstDay, layLanes, layTicks, repairDay, type Dot } from '@/lib/timeline';
 import { typeIcons } from './kind';
@@ -15,7 +15,7 @@ function Point({ dot, data, type, width, showUnit, open, setOpen }: { dot: Dot; 
   const many = list.length > 1;
   const pending = list.some((r) => r.status !== 'done');
   const about = (r: Repair) =>
-    [r.status === 'done' ? showDay(r.doneOn!) : `Open since ${showDay(r.reportedOn)}`, showUnit && unitName(data, r.unitId), r.cost !== null && money(r.cost)].filter(Boolean).join(', ');
+    [r.status === 'done' ? showDay(r.doneOn!) : `Open since ${showDay(r.reportedOn)}`, showUnit && unitName(data, r.unitId), costOf(r) !== null && money(costOf(r)!)].filter(Boolean).join(', ');
   const card = Math.min(CARD, width);
   const left = Math.min(Math.max(dot.x - card / 2, 0), width - card);
   return (

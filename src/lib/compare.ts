@@ -1,6 +1,6 @@
 import type { Data, Day, Repair } from '@/data/types';
 import { addMonths, daysBetween, money, today } from './dates';
-import { byLabel } from './logic';
+import { byLabel, costOf } from './logic';
 import { REPAIR_TYPES, typeOf, type RepairType } from './repairTypes';
 import { repairDay } from './timeline';
 
@@ -43,7 +43,7 @@ interface Group {
 
 /** Repairs entered after the fact carry one date for both, which says nothing about how long the work took. */
 const timed = (r: Repair) => r.doneOn !== null && r.reportedOn < r.doneOn;
-const counts = (measure: Measure) => (measure === 'days' ? timed : measure === 'cost' ? (r: Repair) => r.cost !== null : () => true);
+const counts = (measure: Measure) => (measure === 'days' ? timed : measure === 'cost' ? (r: Repair) => costOf(r) !== null : () => true);
 
 function measureOf({ repairs, size }: Group, measure: Measure, per: number): number | null {
   if (measure === 'days') {
@@ -51,7 +51,7 @@ function measureOf({ repairs, size }: Group, measure: Measure, per: number): num
     return list.length ? list.reduce((sum, r) => sum + daysBetween(r.reportedOn, r.doneOn!), 0) / list.length : null;
   }
   if (!size) return null;
-  return measure === 'count' ? (repairs.length / size) * per : repairs.reduce((sum, r) => sum + (r.cost ?? 0), 0) / size;
+  return measure === 'count' ? (repairs.length / size) * per : repairs.reduce((sum, r) => sum + (costOf(r) ?? 0), 0) / size;
 }
 
 const join = (groups: Group[]): Group => ({ repairs: groups.flatMap((g) => g.repairs), size: groups.reduce((sum, g) => sum + g.size, 0) });
@@ -75,7 +75,7 @@ function compare(members: Member[], id: string, against: string, measure: Measur
       .filter((t) => t.mine || t.other),
     mineRepairs: me.repairs.filter(usable).length,
     otherRepairs: other.repairs.filter(usable).length,
-    noCost: [...me.repairs, ...other.repairs].filter((r) => r.status === 'done' && r.cost === null).length,
+    noCost: [...me.repairs, ...other.repairs].filter((r) => r.status === 'done' && costOf(r) === null).length,
   };
 }
 

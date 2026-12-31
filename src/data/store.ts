@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { nextDue } from '@/lib/logic';
 import { today } from '@/lib/dates';
+import { newId } from './ids';
 import { sampleData } from './sample';
 import { LIVE, startSync, toBlob, type Saved, type Session } from './sync';
 import type { Building, Data, Day, ImportColumns, Note, Photo, Policy, Reminder, Repair, Unit, User, Worker } from './types';
@@ -10,6 +11,7 @@ import type { Building, Data, Day, ImportColumns, Note, Photo, Policy, Reminder,
  * saved on the server (see sync.ts). Otherwise this holds made-up data in the browser.
  */
 export { LIVE, type Session } from './sync';
+export { newId } from './ids';
 
 const KEY = 'statewide-sample-v8';
 const nothing: Data = { managers: [], buildings: [], units: [], repairs: [], policies: [], reminders: [] };
@@ -87,9 +89,6 @@ export const useSaveProblem = (): string => useSyncExternalStore(subscribe, () =
 
 export const useData = (): Data => useSyncExternalStore(subscribe, () => data);
 
-// Hyphens would confuse the addresses in lib/route.ts, so ids have none.
-const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => b.toString(16).padStart(2, '0')).join('');
-
 type Draft<T> = Omit<T, 'id'> & { id?: string };
 
 function upsert<T extends { id: string }>(list: T[], item: T): T[] {
@@ -102,8 +101,11 @@ export function resetSample() {
 
 // Buildings and apartments
 
-/** Saves a building and matches its apartments to the given labels. Apartments that stay keep their history. */
-export function saveBuilding(draft: Draft<Building>, labels: string[]): string {
+/**
+ * Saves a building and matches its apartments to the given labels. Apartments that stay keep their history.
+ * `was` here and below is the record as it was when the form opened. The server then keeps what someone else changed meanwhile.
+ */
+export function saveBuilding(draft: Draft<Building>, labels: string[], was?: Building & { units: string[] }): string {
   const building = { ...draft, id: draft.id ?? newId() };
   const { id, ...body } = building;
   const wanted = [...new Set(labels)];
@@ -118,15 +120,15 @@ export function saveBuilding(draft: Draft<Building>, labels: string[]): string {
     units: [...data.units.filter((u) => !removed.has(u.id)), ...added],
   });
   const units = [...existing.filter((u) => wanted.includes(u.label)), ...added].map((u) => ({ id: u.id, label: u.label }));
-  send({ method: 'PUT', path: `/buildings/${id}`, body: { ...body, units } });
+  send({ method: 'PUT', path: `/buildings/${id}`, body: { ...body, units, was } });
   return id;
 }
 
 export const hasHistory = (unitId: string) => data.repairs.some((r) => r.unitId === unitId);
 
-export function saveUnit(unit: Unit) {
+export function saveUnit(unit: Unit, was?: Unit) {
   set({ ...data, units: upsert(data.units, unit) });
-  send({ method: 'PUT', path: `/units/${unit.id}`, body: unit });
+  send({ method: 'PUT', path: `/units/${unit.id}`, body: { ...unit, was } });
 }
 
 // Repairs
@@ -137,9 +139,6 @@ function change(id: string, next: (r: Repair) => Partial<Repair>): boolean {
   return set({ ...data, repairs: data.repairs.map((r) => (r.id === id ? { ...r, ...next(r) } : r)) });
 }
 
-/** Fresh ids, so two phones can't pick the same one. */
-const own = (photos: Photo[]) => photos.map((p) => ({ ...p, id: newId() }));
-
 const upload = (repairId: string, photos: Photo[]) =>
   LIVE
     ? photos.map((p) => ({ method: 'PUT' as const, path: `/repairs/${repairId}/photos/${p.id}?on=${p.on}&after=${p.after ? 1 : 0}`, body: toBlob(p.url) }))
@@ -148,24 +147,28 @@ const upload = (repairId: string, photos: Photo[]) =>
 /**
  * Gives the new repair's id once it is really saved, or null when it was not. Until then the caller must keep what was
  * typed. With the server, nothing shows as sent before the server has it.
+ *
+ * The form picks the id, with newId(), and uses the same one each time it tries. Then sending again after a lost answer
+ * or a closed page corrects the first report instead of adding a second one. The same goes for the ids of the photos.
  */
-export async function addRepair(draft: Omit<Repair, 'id' | 'number' | 'notes' | 'approvedBy' | 'sentBack'>): Promise<string | null> {
-  const id = newId();
+export async function addRepair(draft: Omit<Repair, 'number' | 'notes' | 'approvedBy' | 'sentBack'>): Promise<string | null> {
+  const { id, photos } = draft;
   const number = Math.max(1000, ...data.repairs.map((r) => r.number)) + 1;
-  const photos = own(draft.photos);
-  if (!LIVE && !set({ ...data, repairs: [...data.repairs, { ...draft, photos, id, number, notes: [], sentBack: '', approvedBy: draft.status === 'done' ? byMe() : '' }] })) return null;
-  const saved = deliver({ method: 'POST', path: '/repairs', body: { ...draft, photos: undefined, id } });
-  // A refused photo shows as an error. It does not undo the report, or people would send that twice.
-  await Promise.all(upload(id, photos).map(deliver));
-  return (await saved) ? id : null;
+  if (!LIVE && !set({ ...data, repairs: [...data.repairs, { ...draft, number, notes: [], sentBack: '', approvedBy: draft.status === 'done' ? byMe() : '' }] })) return null;
+  const saved = deliver({ method: 'POST', path: '/repairs', body: { ...draft, photos: undefined } }, true);
+  const sent = await Promise.all(upload(id, photos).map((p) => deliver(p, true)));
+  return (await saved) && sent.every(Boolean) ? id : null;
 }
 
-export type RepairChange = Partial<Pick<Repair, 'title' | 'details' | 'urgent' | 'type' | 'status' | 'worker' | 'scheduledOn' | 'doneOn' | 'workDone' | 'cost' | 'sentBack' | 'hours' | 'finishedOn' | 'managerSays' | 'workerPhone' | 'toldOn'>>;
+export type RepairChange = Partial<Pick<Repair, 'title' | 'details' | 'urgent' | 'type' | 'status' | 'worker' | 'scheduledOn' | 'doneOn' | 'workDone' | 'cost' | 'sentBack' | 'hours' | 'finishedOn' | 'managerSays' | 'workerPhone' | 'toldOn' | 'buildingId' | 'unitId'>>;
 
-/** False when the sample had no room for it. */
-export function updateRepair(id: string, c: RepairChange): boolean {
-  const shown = change(id, (r) => ({ ...c, ...((c.status ?? r.status) === 'done' ? { approvedBy: r.approvedBy || byMe(), sentBack: '' } : { approvedBy: '' }) }));
-  send({ method: 'PATCH', path: `/repairs/${id}`, body: c });
+/** The same fields as they are now, for the server to compare. */
+const before = (r: Partial<Repair> | undefined, c: RepairChange) => r && Object.fromEntries(Object.keys(c).map((k) => [k, r[k as keyof RepairChange] ?? null]));
+
+/** False when the sample had no room for it. `was` is the repair as the form showed it, if there was a form. */
+export function updateRepair(id: string, c: RepairChange, was = data.repairs.find((r) => r.id === id)): boolean {
+  const shown = change(id, (r) => ({ ...c, ...undone(r, c), ...((c.status ?? r.status) !== 'scheduled' || (c.worker ?? r.worker) !== r.worker || (c.scheduledOn !== undefined && c.scheduledOn !== r.scheduledOn) ? { stuck: '' } : {}), ...((c.status ?? r.status) === 'done' ? { approvedBy: r.approvedBy || byMe(), sentBack: '' } : { approvedBy: '' }) }));
+  send({ method: 'PATCH', path: `/repairs/${id}`, body: { ...c, was: before(was, c) } });
   return shown;
 }
 
@@ -175,34 +178,52 @@ export function answerFixed(id: string, says: '' | 'yes' | 'no') {
   send({ method: 'PUT', path: `/repairs/${id}/manager-says`, body: { says } });
 }
 
-export function addNote(id: string, text: string) {
+/** What was done so far moves to the earlier visits, so the next report doesn't replace it. The server does the same. */
+function archived(r: Repair, why: string): Partial<Repair> {
+  const nothing = !r.workDone && r.cost === null && r.hours == null;
+  const visit = { on: r.finishedOn ?? r.doneOn ?? today(), worker: r.worker, workDone: r.workDone, cost: r.cost, hours: r.hours ?? null, why };
+  return { earlier: nothing ? r.earlier : [...(r.earlier ?? []), visit], workDone: '', cost: null, hours: null, finishedOn: null, worker: '', workerPhone: '', toldOn: null, scheduledOn: null, managerSays: '', stuck: '' };
+}
+
+/** Sent back by mistake: the same report returns, so it is no earlier visit any more. The server does the same. */
+function undone(r: Repair, c: RepairChange): Partial<Repair> {
+  const last = r.earlier?.[r.earlier.length - 1];
+  return r.status === 'new' && c.status === 'review' && last && last.workDone === c.workDone && last.worker === c.worker && last.cost === c.cost && last.hours === (c.hours ?? null)
+    ? { earlier: r.earlier!.slice(0, -1) } : {};
+}
+
+/** Closed by mistake, or broken again. */
+export function reopenRepair(r: Repair) {
+  change(r.id, () => ({ ...archived(r, ''), status: 'new', doneOn: null, approvedBy: '' }));
+  send({ method: 'PATCH', path: `/repairs/${r.id}`, body: { status: 'new', doneOn: null, scheduledOn: null, was: { status: r.status } } });
+}
+
+/** Shows at once. True once the server has it, and false if it was refused, so the text can go back in its field. */
+export async function addNote(id: string, text: string): Promise<boolean> {
   const note: Note = { id: newId(), on: today(), text, by: byMe() };
   change(id, (r) => ({ notes: [...r.notes, note] }));
-  send({ method: 'PUT', path: `/repairs/${id}/notes/${note.id}`, body: { on: note.on, text } });
+  return deliver({ method: 'PUT', path: `/repairs/${id}/notes/${note.id}`, body: { on: note.on, text } });
 }
 
 /** True once every photo is really saved. */
-export async function addPhotos(id: string, added: Photo[]): Promise<boolean> {
-  const photos = own(added);
+export async function addPhotos(id: string, photos: Photo[]): Promise<boolean> {
   if (!LIVE && !change(id, (r) => ({ photos: [...r.photos, ...photos] }))) return false;
-  return (await Promise.all(upload(id, photos).map(deliver))).every(Boolean);
+  return (await Promise.all(upload(id, photos).map((p) => deliver(p)))).every(Boolean);
 }
 
 export type Work = Pick<Repair, 'worker' | 'workDone' | 'cost'> & { hours: number | null };
 
 /** The worker is finished. The repair stays open until the office has checked it. True once this is really saved. */
-export async function finishWork(id: string, work: Work, added: Photo[]): Promise<boolean> {
-  const photos = own(added);
-  const before = data.repairs.find((r) => r.id === id);
+export async function finishWork(id: string, work: Work, photos: Photo[], was: Partial<Repair> | undefined = data.repairs.find((r) => r.id === id)): Promise<boolean> {
   // Correcting a report must not move the day it was finished, or undo the manager's answer.
-  const again = before?.status === 'review';
-  const next: RepairChange = { ...work, status: 'review', sentBack: '', finishedOn: again ? (before.finishedOn ?? today()) : today(), ...(!again && { managerSays: '' }) };
-  if (!LIVE) return change(id, (r) => ({ ...next, photos: [...r.photos, ...photos] }));
+  const again = was?.status === 'review';
+  const next: RepairChange = { ...work, status: 'review', sentBack: '', finishedOn: again ? (was.finishedOn ?? today()) : today(), ...(!again && { managerSays: '' }) };
+  if (!LIVE) return change(id, (r) => ({ ...next, stuck: '', photos: [...r.photos, ...photos] }));
   // The photos go first, so the office never checks a repair whose pictures are still on their way.
-  const uploads = upload(id, photos).map(deliver);
-  const sent = deliver({ method: 'PATCH', path: `/repairs/${id}`, body: next });
-  await Promise.all(uploads);
-  return sent;
+  const uploads = upload(id, photos).map((p) => deliver(p));
+  const sent = deliver({ method: 'PATCH', path: `/repairs/${id}`, body: { ...next, was: before(was, next) } });
+  // What did not get through stays in the form. Sending it again adds nothing twice.
+  return (await Promise.all([sent, ...uploads])).every(Boolean);
 }
 
 /** Checked with the manager. It counts from the day the work was finished, not from the day of the call. */
@@ -211,8 +232,13 @@ export const closeRepair = (r: Repair) => updateRepair(r.id, { status: 'done', d
 /** The check showed that it is not fixed. It has to be passed on again. */
 export function sendBack(id: string, reason: string) {
   const note: Note = { id: newId(), on: today(), text: `Still open: ${reason}`, by: byMe() };
-  change(id, (r) => ({ status: 'new', scheduledOn: null, sentBack: reason, managerSays: '', worker: '', workerPhone: '', toldOn: null, notes: [...r.notes, note] }));
+  change(id, (r) => ({ ...archived(r, reason), status: 'new', sentBack: reason, notes: [...r.notes, note] }));
   send({ method: 'PUT', path: `/repairs/${id}/notes/${note.id}`, body: { on: note.on, text: note.text } }, { method: 'POST', path: `/repairs/${id}/send-back`, body: { reason } });
+}
+
+/** For the sample, where the worker's page runs on the same data. A real worker's link does this through data/job.ts. */
+export function markStuck(id: string, reason: string) {
+  change(id, (r) => ({ stuck: reason, notes: [...r.notes, { id: newId(), on: today(), text: `Not finished yet: ${reason}`, by: r.worker || 'Worker' }] }));
 }
 
 // Workers
@@ -229,7 +255,10 @@ export const markTold = (id: string) => updateRepair(id, { toldOn: today() });
 export function saveWorker(draft: Draft<Worker>): string {
   const worker = { ...draft, id: draft.id ?? newId() };
   const { id, ...body } = worker;
-  set({ ...data, workers: upsert(data.workers ?? [], worker) });
+  const old = data.workers?.find((w) => w.id === id);
+  // A corrected name or number also reaches the jobs that this worker still has.
+  const has = (r: Repair) => old && (r.status === 'new' || r.status === 'scheduled') && r.worker === old.name && (!r.workerPhone || r.workerPhone === old.phone);
+  set({ ...data, workers: upsert(data.workers ?? [], worker), repairs: old ? data.repairs.map((r) => (has(r) ? { ...r, worker: worker.name, workerPhone: worker.phone } : r)) : data.repairs });
   send({ method: 'PUT', path: `/workers/${id}`, body });
   return id;
 }
@@ -252,7 +281,7 @@ type PolicyExtras = 'renewalStartedOn' | 'closedOn' | 'notes' | 'files';
 export type PolicyDraft = Omit<Draft<Policy>, PolicyExtras> & Partial<Pick<Policy, PolicyExtras>>;
 
 /** Pass renews when this policy replaces an older one, which then moves to the history. */
-export function savePolicy(draft: PolicyDraft, renews?: string) {
+export function savePolicy(draft: PolicyDraft, renews?: string, was = data.policies.find((p) => p.id === draft.id)) {
   const id = draft.id ?? newId();
   const before = data.policies.find((p) => p.id === id);
   const policy: Policy = { renewalStartedOn: null, closedOn: null, notes: '', files: [], ...before, ...draft, id };
@@ -266,7 +295,7 @@ export function savePolicy(draft: PolicyDraft, renews?: string) {
   if (!LIVE) return;
   const added = policy.files.filter((f) => isNew(f.url) && !before?.files.some((x) => x.id === f.id));
   send(
-    { method: 'PUT', path: `/policies/${id}`, body: { ...policy, files: policy.files.map((f) => f.id), renews } },
+    { method: 'PUT', path: `/policies/${id}`, body: { ...policy, files: policy.files.map((f) => f.id), renews, was: was && { ...was, files: was.files.map((f) => f.id) } } },
     ...added.map((f) => ({ method: 'PUT' as const, path: `/policies/${id}/files/${f.id}?${new URLSearchParams({ on: f.on, name: f.name })}`, body: toBlob(f.url) })),
   );
 }
@@ -279,10 +308,10 @@ export function deletePolicy(id: string) {
   send({ method: 'DELETE', path: `/policies/${id}` });
 }
 
-export function saveReminder(draft: Draft<Reminder>) {
+export function saveReminder(draft: Draft<Reminder>, was = data.reminders.find((r) => r.id === draft.id)) {
   const reminder = { ...draft, id: draft.id ?? newId() };
   set({ ...data, reminders: upsert(data.reminders, reminder) });
-  send({ method: 'PUT', path: `/reminders/${reminder.id}`, body: reminder });
+  send({ method: 'PUT', path: `/reminders/${reminder.id}`, body: { ...reminder, was } });
 }
 
 export function finishReminder(r: Reminder, on: Day) {
@@ -330,7 +359,7 @@ export const viewAs = async (userId: string | null) => live().viewAs(userId);
 export const createEntryLink = async (userId: string) => live().createEntryLink(userId);
 export const removeEntryLinks = async (userId: string) => live().removeEntryLinks(userId);
 /** The worker's page for one repair. The sample has no real address to open, so its links open the page inside the sample. */
-export const createJobLink = async (repairId: string) => (sync ? sync.createJobLink(repairId) : `https://statewide.example/#job-${repairId}`);
+export const createJobLink = async (repairId: string) => (sync ? sync.createJobLink(repairId, data.repairs.find((r) => r.id === repairId)?.worker ?? '') : `https://statewide.example/#job-${repairId}`);
 export const removeJobLinks = async (repairId: string) => live().removeJobLinks(repairId);
 
 // Files from Yardi. Office only, and not in the sample. These also throw an Error whose message can be shown as it is.

@@ -91,8 +91,8 @@ function JobCard({ data, repair: r, fresh = false, onPicked }: { data: Data; rep
       {reporting && (
         <Dialog title={`Finished: ${r.title}`} onClose={() => setReporting(false)}>
           <p className="facts">Fill this in when the worker told you instead of using the link.</p>
-          <WorkForm repair={r} submit="Send to the office" onSend={async (work, photos) => {
-            const ok = await finishWork(r.id, work, photos);
+          <WorkForm repair={r} submit="Send to the office" onSend={async (work, photos, was) => {
+            const ok = await finishWork(r.id, work, photos, was);
             if (ok) { setReporting(false); toast('Sent to the office'); }
             return ok;
           }} />
