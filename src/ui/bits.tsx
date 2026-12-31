@@ -12,6 +12,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   const typed = useRef(false);
   const [asking, setAsking] = useState(false);
   const id = useId();
+  const w = useWords();
   const leave = () => (typed.current ? setAsking(true) : onClose());
   const latest = useRef(leave);
   latest.current = leave;
@@ -26,7 +27,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
     <dialog ref={ref} aria-labelledby={id} onInput={() => { typed.current = true; }} onCancel={(e) => { e.preventDefault(); leave(); }}>
       <header>
         <h2 id={id}>{title}</h2>
-        <button type="button" className="icon" aria-label="Close" onClick={leave}><X /></button>
+        <button type="button" className="icon" aria-label={w.close} onClick={leave}><X /></button>
       </header>
       {asking && (
         <p className="note sure" role="alert">Throw away what you typed?
@@ -89,6 +90,8 @@ type FieldProps = {
   max?: string;
   maxLength?: number;
   autoFocus?: boolean;
+  /** Can stay empty, but someone will ask for it, so it isn't called optional. */
+  wanted?: boolean;
 };
 
 /** At least 7 digits, with anything between and after them, such as ext. 4. */
@@ -100,13 +103,13 @@ export const num = (s: string) => {
   return digits === '' || !Number.isFinite(Number(digits)) ? null : Number(digits);
 };
 
-export function Field({ label, value, onChange, type = 'text', required, hint, rows, options, suggestions, min, max, maxLength, autoFocus }: FieldProps) {
+export function Field({ label, value, onChange, type = 'text', required, hint, rows, options, suggestions, min, max, maxLength, autoFocus, wanted }: FieldProps) {
   const w = useWords();
   const id = useId();
   const common = { id, value, maxLength: options ? undefined : maxLength, required, autoFocus, 'aria-describedby': hint ? `${id}-hint` : undefined };
   return (
     <div className="field">
-      <label htmlFor={id}>{label}{!required && !options && <span> {w.optional}</span>}</label>
+      <label htmlFor={id}>{label}{!required && !wanted && !options && <span> {w.optional}</span>}</label>
       {options ? (
         <select {...common} onChange={(e) => onChange(e.target.value)}>
           {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}

@@ -24,18 +24,18 @@ export function PhotoInput({ photos, onChange, onBusy, after = false, label = 'A
   const id = useId();
   const w = useWords();
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string[]>([]);
+  const [failed, setFailed] = useState(false);
   const add = async (files: File[]) => {
     if (!files.length) return;
     setBusy(true);
     onBusy?.(true);
     const added: Photo[] = [];
-    const bad: string[] = [];
+    let bad = false;
     for (const f of files) {
       try {
         added.push({ id: newId(), url: await shrink(f), on: today(), after });
       } catch {
-        bad.push(f.name);
+        bad = true;
       }
     }
     setFailed(bad);
@@ -49,8 +49,8 @@ export function PhotoInput({ photos, onChange, onBusy, after = false, label = 'A
         <div className="photos">
           {photos.map((p, i) => (
             <span key={p.id}>
-              <img src={p.url} alt={`Photo ${i + 1}`} />
-              <button type="button" className="icon" aria-label={`Remove photo ${i + 1}`} onClick={() => onChange(photos.filter((x) => x.id !== p.id))}><X /></button>
+              <img src={p.url} alt={`${w.photo} ${i + 1}`} />
+              <button type="button" className="icon" aria-label={`${w.remove} ${i + 1}`} onClick={() => onChange(photos.filter((x) => x.id !== p.id))}><X /></button>
             </span>
           ))}
         </div>
@@ -58,7 +58,7 @@ export function PhotoInput({ photos, onChange, onBusy, after = false, label = 'A
       <label className="button" htmlFor={id}><Camera /> {busy ? w.adding : photos.length ? more : label}</label>
       <input id={id} className="hidden" type="file" accept="image/*" multiple disabled={busy}
         onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ''; }} />
-      {failed.length > 0 && <small role="alert" className="bad">{failed.length === 1 ? '1 file' : `${failed.length} files`} could not be added. Take the photo again, or pick another one.</small>}
+      {failed && <small role="alert" className="bad">{w.badPhoto}</small>}
     </div>
   );
 }
@@ -71,11 +71,11 @@ export function Photos({ photos }: { photos: Photo[] }) {
   return (
     <div className="photos">
       {photos.map((p) => (
-        <button key={p.id} type="button" onClick={() => setOpen(p)} aria-label={`${name(p)} photo, ${showDay(p.on)}. Open larger`}>
-          <img src={p.url} alt="" /><small>{name(p)}, {showDay(p.on, false)}</small>
+        <button key={p.id} type="button" onClick={() => setOpen(p)} aria-label={`${w.photo}, ${name(p)}, ${showDay(p.on, true, w.language)}. ${w.larger}`}>
+          <img src={p.url} alt="" /><small>{name(p)}, {showDay(p.on, false, w.language)}</small>
         </button>
       ))}
-      {open && <Dialog title={`${name(open)}, ${showDay(open.on)}`} onClose={() => setOpen(null)}><img className="full" src={open.url} alt={`${name(open)} photo`} /></Dialog>}
+      {open && <Dialog title={`${name(open)}, ${showDay(open.on, true, w.language)}`} onClose={() => setOpen(null)}><img className="full" src={open.url} alt={`${w.photo}, ${name(open)}`} /></Dialog>}
     </div>
   );
 }
