@@ -112,7 +112,7 @@ export async function answer({ client, model }: Helper, data: Data, q: z.infer<t
         type: z.enum(REPAIR_TYPES.map((t) => t.id)).describe(REPAIR_TYPES.map((t) => `${t.id}: ${t.label}`).join('. ')).optional(),
         words: z.string().describe('One or two words that must be in the title or details, such as "leak". Similar words and Spanish count too. Prefer type for a broad kind of work.').optional(),
         worker: z.string().describe('A worker name exactly as in the list.').optional(),
-        state: z.enum(STATES).describe('open: not closed yet. urgent and late are open ones that are marked urgent, or are stuck or past their visit day.').optional(),
+        state: z.enum(STATES).describe('open: not closed yet. urgent and late are open ones that are marked urgent, or are stuck or past their visit day. unassigned: open with no worker yet.').optional(),
         from: day.optional(), to: day.optional(), group_by: z.enum(GROUPS).optional(), show: z.boolean(),
       }),
       run: (i) => {

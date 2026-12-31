@@ -1,5 +1,5 @@
 import type { Building, Data, Day, Unit } from '@/data/types';
-import { addDays, addMonths, plural, today } from './dates';
+import { addDays, addMonths, money, plural, today } from './dates';
 import { findRepairs, findRoute, groupRepairs, partsOf, summary, type Find } from './find';
 import { say, t } from './language';
 import { currentPolicies, levelOf, missingKinds } from './insurance';
@@ -30,7 +30,7 @@ const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\
 /** In too many names and addresses to say which building is meant. */
 const COMMON = new Set('the a of and at in on for by st street ave av avenue blvd boulevard rd road dr drive pl place way ln lane ct court house apartments apartment apts apt unit building bldg north south east west n s e w los angeles ca'.split(' '));
 const SKIP = new Set(`show me us the a an all any every find see look up get give list open go to take bring please can could you i we want would like need of at in on for from with and or is are was were has have had there that this these it its what which who how many much did do does been be my our
-  repair repairs job jobs request requests work works order orders problem problems issue issues history building buildings unit units apartment apartments apt place page happened thing things now right today currently ever
+  repair repairs job jobs request requests work works order orders problem problems issue issues history building buildings unit units apartment apartments apt place page happened thing things now right currently ever everything total
   muestrame muestra ver abre abrir busca buscar quiero dame lista los las el la un una unos todas todos de del en por para con y o que cual cuales cuantas cuantos hay son es fue reparacion reparaciones trabajo trabajos problema problemas edificio edificios apartamento apartamentos apto pagina favor`.split(/\s+/));
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -38,11 +38,11 @@ const MONTH = '(january|february|march|april|may|june|july|august|september|octo
 const pad = (n: number) => String(n).padStart(2, '0');
 
 const TYPES: [RegExp, RepairType][] = [
-  [/\b(plumbing|plumber|plomeria)\b/, 'water'], [/\b(electrical|electricity|electric|electricidad)\b/, 'power'], [/\b(heating|calefaccion)\b/, 'heat'],
+  [/\b(plumbing|plumbers?|plomeria|plomeros?)\b/, 'water'], [/\b(electrical|electricity|electric|electricians?|electricistas?|electricidad)\b/, 'power'], [/\b(heating|calefaccion)\b/, 'heat'],
   [/\b(appliances?|aparatos?)\b/, 'appliance'], [/\b(painting|paint|pintura)\b/, 'shell'],
 ];
 
-export function ask(data: Data, asked: string, now: Day = today()): Understood {
+export function ask(data: Data, asked: string, now: Day = today(), live = false): Understood {
   let text = ` ${plain(asked)} `;
   /** Takes the first match out of the text. */
   const take = (re: RegExp): RegExpExecArray | null => {
@@ -52,7 +52,17 @@ export function ask(data: Data, asked: string, now: Day = today()): Understood {
   };
   const f: Find = {};
 
-  const how = /^ (how (do|can|would) (i|we|you)|how to|where (do|can) (i|we)|como)\b/.test(text);
+  if (/^ (hi|hello|hey|hola|help|help me|ayuda|what can (you|i|this) (do|ask)( here)?|que puede hacer|que puedo preguntar) $/.test(text)) return { say: t('Ask for a building, an apartment, a tenant, a worker, a kind of repair, photos, receipts or insurance, with a time if you like. For example: {example}. I open the page. I can fill in a new repair, but you press Save.', { example: t('“leaks at {building} last year”', { building: data.buildings[0]?.name ?? '' }) }), left: [], found: true };
+  if (/^ (thanks|thank you|thx|gracias)( so much| very much)? $/.test(text)) return { say: t('You’re welcome.'), left: [], found: true };
+
+  // A repair by its number
+  const byNumber = /^ (?:(?:please|show|me|open|see|find|the|ver|abre|abrir|muestrame|la|repair|request|job|work|order|number|no|reparacion|numero) )*#?(\d{3,6}) $/.exec(text);
+  if (byNumber && /\b(repair|request|job|order|reparacion)\b/.test(text)) {
+    const r = data.repairs.find((x) => x.number === Number(byNumber[1]));
+    return r ? { say: `${t('Repair {number}', { number: r.number })}.`, go: `repair-${r.id}`, left: [], found: true } : { say: t('There is no repair with number {number}.', { number: byNumber[1] }), left: [], found: true };
+  }
+
+  const how = /^ (how (do|can|would) (i|we|you)|how to|where (do|can) (i|we)|como|donde)\b/.test(text) || /^ (please )?(add|switch|change to|agregar?|cambiar?) (?!.*\b(repair|request|work order|reparacion)\b)/.test(text);
   if (how) {
     const known = HOW.find((h) => h.about.test(text));
     if (known) return { say: t(known.text), go: known.go, point: known.point, left: [], found: true };
@@ -69,6 +79,8 @@ export function ask(data: Data, asked: string, now: Day = today()): Understood {
   else if (take(/\b(last year|ano pasado)\b/)) [f.from, f.to] = [`${year - 1}-01-01`, `${year - 1}-12-31`];
   else if (take(/\b(this month|este mes)\b/)) f.from = `${now.slice(0, 7)}-01`;
   else if (take(/\b(last month|mes pasado)\b/)) [f.from, f.to] = [addMonths(`${now.slice(0, 7)}-01`, -1), addDays(`${now.slice(0, 7)}-01`, -1)];
+  else if (take(/\b(today|hoy)\b/)) f.from = f.to = now;
+  else if (take(/\b(yesterday|ayer)\b/)) f.from = f.to = addDays(now, -1);
   else if (take(/\b(this week|esta semana)\b/)) f.from = addDays(now, -new Date(`${now}T12:00`).getDay());
   else if (take(/\b(last week|semana pasada)\b/)) f.from = addDays(now, -7);
   else {
@@ -153,6 +165,8 @@ export function ask(data: Data, asked: string, now: Day = today()): Understood {
 
   const at = buildings.length === 1 && !units.length ? buildings[0] : undefined;
   const here = at ? `${at.name}: ` : '';
+  /** For pages that can't be limited to a time, so nobody takes the numbers for that time. */
+  const undated = () => (f.from || f.to ? ` ${t('This is for now. I can’t limit it to a date.')}` : '');
   const answer = (text: string, go?: string, more: Partial<Answer> = {}): Understood => ({ say: text, go, ...more, left: rest(), found: true });
 
   // The Review page: photos and receipts, and how workers and buildings do
@@ -190,8 +204,20 @@ export function ask(data: Data, asked: string, now: Day = today()): Understood {
     return answer(f.worker ? t('Here is how {name} does next to the others.', { name: f.worker }) : tab === 'workers' ? t('Here are the workers side by side.') : t('Here are the buildings side by side.'), go);
   }
 
+  // Things only a person can do. The place where they do it opens instead.
+  const said = plain(asked).replace(/^(please|can you|could you|por favor) /, '');
+  if (/^(call|phone|text|email|phone number|number|llamar?|telefono)\b/.test(said) && (f.worker || /\bworkers?\b/.test(said))) return { say: t('Phone numbers of the workers are here.'), go: 'workers', left: [], found: true };
+  if (/^(delete|remove|erase|close|mark|unmark|send(?! me)|assign|change|edit|cancel|update|move|schedule|finish|approve|call|text|email|borrar?|eliminar?|cerrar?|cierra|marcar?|enviar?|envia|asignar?|cambiar?|cancelar?|llamar?|manda)\b/.test(said)) {
+    const u = units.length === 1 ? units[0] : undefined;
+    const b = buildings.length === 1 ? buildings[0] : undefined;
+    const numbered = data.repairs.find((r) => new RegExp(`\\b${r.number}\\b`).test(said));
+    const go = numbered ? `repair-${numbered.id}` : u ? `unit-${u.id}` : b ? `building-${b.id}` : undefined;
+    const choices = units.length > 1 ? units.slice(0, 8).map((x) => ({ text: `${data.buildings.find((y) => y.id === x.buildingId)?.name}, ${t('Apt {label}', { label: x.label })}`, go: `unit-${x.id}` })) : undefined;
+    return { say: go || choices ? t('I can’t change or send anything, but you can do it on this page.') : t('I can’t change or send anything. Say which apartment, building or repair, and I’ll open it for you.'), go, choices, left: [], found: true };
+  }
+
   // Marks on apartments, by the name the office gave them
-  const mark = markKinds(data).find((k) => [k.name, t(k.name)].some((name) => plain(name) && take(new RegExp(` ${plain(name).replace(/[-/]/g, '\\$&')}(?= )`))));
+  const mark = markKinds(data).find((k) => [k.name, t(k.name)].some((name) => plain(name) && take(new RegExp(` ${plain(name).replace(/[-/]/g, '\\$&').replace(/[ao]$/, '[ao]s?')}(?= )`))));
   if (mark || take(/\b(marked|marks?|marcad[oa]s?|marcas?)\b/)) {
     const has = data.units.filter((u) => inPlace(u) && u.marks?.some((m) => !mark || m.kindId === mark.id));
     const what = mark ? `${t(mark.name)}: ` : '';
@@ -206,7 +232,9 @@ export function ask(data: Data, asked: string, now: Day = today()): Understood {
 
   // The state of the work
   const starts = /^ (please )?open\b/.test(` ${plain(asked)} `);
-  if (take(/\b(urgent|emergency|emergencies|urgentes?|emergencias?)\b/)) f.state = 'urgent';
+  if (take(/\b(?:(?:waiting for|without|with no|no|need|needs|needing|sin) (?:a |an |un )?(?:worker|trabajador)|unassigned|not assigned|nobody assigned|sin asignar)\b/)) {
+    f.state = 'unassigned';
+  } else if (take(/\b(urgent|emergency|emergencies|urgentes?|emergencias?)\b/)) f.state = 'urgent';
   else if (take(/\b(late|overdue|stuck|delayed|atrasad[oa]s?)\b/)) f.state = 'late';
   else if (take(/\b(closed|finished|done|completed|fixed|cerrad[oa]s?|terminad[oa]s?)\b/)) f.state = 'closed';
   else if (take(/\b(still open|unfinished|pending|not fixed|abiert[oa]s?|pendientes?)\b/) || (!starts && take(/\bopen\b/))) f.state = 'open';
@@ -216,27 +244,39 @@ export function ask(data: Data, asked: string, now: Day = today()): Understood {
     const current = currentPolicies(data, at?.id);
     take(/\b(soon|pronto)\b/);
     take(/\b(renew|renewals?|renewing|expire|expires|expired|expiring|ends?|ending|due|missing|company|companies|vence|vencen|vencid[oa]s?)\b/);
+    take(/\b(ended|late)\b/);
     const ended = current.filter((p) => levelOf(p, now) === 'late').length;
     const soon = current.filter((p) => levelOf(p, now) === 'soon').length;
     const missing = (at ? [at] : data.buildings).reduce((n, b) => n + missingKinds(data, b.id).length, 0);
     const calendar = Boolean(take(/\b(calendar|calendario)\b/));
-    return answer(`${here}${t('{n} policies on file. {ended} ended, {soon} to renew soon, {missing} missing.', { n: current.length, ended, soon, missing })}`,
+    return answer(`${here}${t('{n} policies on file. {ended} ended, {soon} to renew soon, {missing} missing.', { n: current.length, ended, soon, missing })}${undated()}`,
       at ? `building-${at.id}-insurance` : calendar ? 'insurance-calendar' : take(/\b(agents?|agentes?)\b/) ? 'insurance-agents' : 'insurance');
   }
+  if (take(/\b(rents?|renta|alquiler)\b/) && !units.length) {
+    const list = data.units.filter(inPlace);
+    return answer(`${here}${t('{money} in rent a month.', { money: money(list.reduce((n, u) => n + (u.rent ?? 0), 0)) })}${undated()}`, at ? `building-${at.id}-apartments` : 'apartments');
+  }
+  if (at && take(/\b(managers?|manages?|encargad[oa]s?)\b/)) {
+    const names = data.managers.filter((m) => m.buildingIds.includes(at.id)).map((m) => m.name);
+    delete f.by;
+    return answer(`${here}${names.length ? t('Managed by {names}.', { names: names.join(', ') }) : t('No manager written down.')}`, `building-${at.id}`);
+  }
+  if (live && take(/\b(people|managers?|logins?|personas|encargad[oa]s?)\b/)) return answer(t('Here are the people who use StateWide.'), 'people');
+  if (live && take(/\byardi\b/)) { take(/\b(upload|files?|subir|archivos?)\b/); return answer(t('Files from Yardi go here.'), 'yardi'); }
   if (take(/\b(vacant|vacancy|vacancies|empty|vacantes?|vacios?)\b/)) {
     const n = data.units.filter((u) => !u.tenant && inPlace(u)).length;
-    return answer(`${here}${t('{n} vacant.', { n: plural(n, 'apartment') })}`, at ? `building-${at.id}-apartments` : 'apartments-vacant');
+    return answer(`${here}${t('{n} vacant.', { n: plural(n, 'apartment') })}${undated()}`, at ? `building-${at.id}-apartments` : 'apartments-vacant');
   }
   if (take(/\b(leases?|contratos?)\b/)) {
     take(/\b(ends?|ending|expiring|expires?|soon|up|vencen?|pronto)\b/);
     const n = data.units.filter((u) => inPlace(u) && leaseEnding(u, now)).length;
-    return answer(`${here}${t('{n} with a lease that ended or ends within 60 days.', { n: plural(n, 'apartment') })}`, at ? `building-${at.id}-apartments` : 'apartments-ending');
+    return answer(`${here}${t('{n} with a lease that ended or ends within 60 days.', { n: plural(n, 'apartment') })}${undated()}`, at ? `building-${at.id}-apartments` : 'apartments-ending');
   }
   if (take(/\b(compare|comparison|comparar?)\b/) && (at || units.length === 1)) return answer(t('Compared with the others.'), at ? `building-${at.id}-compare` : `unit-${units[0].id}-compare`);
   if (take(/\b(weekly check|weekly|to check|revision semanal)\b/)) return answer(t('Here is the weekly check.'), 'check');
   if (!f.by && take(/\b(workers|trabajadores)\b/)) return answer(t('Here are the workers.'), 'repairs-workers');
-  if (take(/\b(calendar|visits|calendario|visitas)\b/)) return answer(t('Here are the planned visits.'), 'repairs-calendar');
-  if (take(/\b(needs? (me|us|attention)|alerts?|to do|alertas?)\b/)) {
+  if (take(/\b(calendar|visits?|coming|calendario|visitas?)\b/)) { take(/\b(tomorrow|next|week|manana|semana|proxima)\b/); return answer(t('Here are the planned visits.'), 'repairs-calendar'); }
+  if (take(/\b(needs? (me|us|attention)|what(?:s| is)? (?:going on|new|happening)|alerts?|to do|alertas?)\b/)) {
     const n = getAlerts(data, now).length;
     return answer(t('{n} to look at.', { n: plural(n, 'thing') }), 'home');
   }
@@ -247,7 +287,8 @@ export function ask(data: Data, asked: string, now: Day = today()): Understood {
   known.forEach((w) => take(new RegExp(` ${w}(?= )`)));
   if (known.length) f.words = known.join(' ');
   if (starts && (f.words || f.type || /\b(repairs?|jobs?|requests?)\b/.test(plain(asked))) && !units.length && !f.state) f.state = 'open';
-  if (take(/\b(cost|costs|spent|spend|spending|money|expensive|paid|costo|gastamos|gasto|dinero)\b/)) f.by ??= at || units.length ? 'year' : 'building';
+  const spent = Boolean(take(/\b(cost|costs|spent|spend|spending|money|expensive|paid|costo|gastamos|gasto|dinero)\b/));
+  if (spent) f.by ??= at || units.length ? 'year' : 'building';
 
   const filters = Boolean(f.type || f.words || f.worker || f.state || f.from || f.to || f.by);
   if (units.length > 1) {
@@ -269,15 +310,17 @@ export function ask(data: Data, asked: string, now: Day = today()): Understood {
     if (/\b(home|buildings|inicio|edificios)\b/.test(text)) { take(/\b(home|inicio)\b/); return answer(t('Here are all buildings.'), 'home'); }
     return { say: '', left: rest(), found: false };
   }
-  return { ...describe(data, f, now, most), left: rest(), found: true };
+  return { ...describe(data, f, now, most, spent), left: rest(), found: true };
 }
 
 /** What a search found, in a sentence, and the page that shows it. */
-export function describe(data: Data, f: Find, now: Day = today(), most = false): Answer {
+export function describe(data: Data, f: Find, now: Day = today(), most = false, spent = false): Answer {
   const list = findRepairs(data, f, now);
   const parts = partsOf(data, f).map((p) => p.text).join(', ');
-  const top = f.by && list.length ? groupRepairs(data, list, f.by)[0] : undefined;
-  const lead = top && (most || f.by !== 'year') ? ` ${t('Most: {name}, {n}.', { name: top.name, n: top.repairs.length })}` : '';
+  const groups = f.by && list.length ? groupRepairs(data, list, f.by) : [];
+  const dear = spent ? [...groups].sort((a, b) => b.spent - a.spent)[0] : undefined;
+  const top = groups.length ? groups[0] : undefined;
+  const lead = dear?.spent && (most || f.by !== 'year') ? ` ${t('Most spent: {name}, {money}.', { name: dear.name, money: money(dear.spent) })}` : spent ? '' : top && (most || f.by !== 'year') ? ` ${t('Most: {name}, {n}.', { name: top.name, n: top.repairs.length })}` : '';
   return { say: `${parts && `${parts}: `}${summary(list)}${lead}`, go: findRoute(f) };
 }
 
@@ -285,7 +328,11 @@ export function describe(data: Data, f: Find, now: Day = today(), most = false):
 const guessable = (w: string) => guessType(w) !== 'other' || /^(clog|broken|noise|smell|bug|roach|pest|mold|elevator|gate)/.test(w);
 
 /** How to do something: what was asked about, the page, the button there to point at, and what to say. */
-const HOW = [
+const HOW: { about: RegExp; go?: string; point?: string; text: string }[] = [
+  { about: /\b(spanish|english|language|espanol|ingles|idioma)\b/, text: say('Press Español or English, at the top right.') },
+  { about: /\b(mark|marcar?|marco)\b.*\b(apartments?|units?|apartamentos?)\b/, go: 'apartments', text: say('Open the apartment, pick a mark and write why.') },
+  { about: /\b(add|new|agreg\w*|anad\w*)\b.*\b(tenant|inquilin[oa])\b/, go: 'apartments', text: say('Open the apartment and press Edit.') },
+  { about: /\b(add|new|agreg\w*|anad\w*)\b.*\b(building|edificio)\b/, go: 'home', point: say('Add building'), text: say('Press the button that is lit up, here at the top.') },
   { about: /\b(add|enter|save|new|agreg\w*|anad\w*)\b.*\b(policy|insurance|seguro|poliza)\b/, go: 'insurance', point: say('Add policy'), text: say('Press the button that is lit up, here at the top.') },
   { about: /\b(add|new|agreg\w*|anad\w*)\b.*\b(workers?|trabajador\w*)\b/, go: 'workers', point: say('Add a worker'), text: say('Press the button that is lit up, here at the top.') },
   { about: /\b(add|new|report|start|agreg\w*|nuev\w*)\b.*\b(repair|request|work order|reparacion)\b/, go: 'repairs', point: say('New repair'), text: say('Press the button that is lit up. It is on every page.') },

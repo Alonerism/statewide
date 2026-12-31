@@ -75,7 +75,7 @@ export function Helper({ data, route }: { data: Data; route: string }) {
     const before = turns.filter((x) => x.answer?.say).slice(-3).map((x) => ({ asked: x.asked, said: x.answer!.say }));
     setText('');
     setTurns((all) => [...all.slice(-19), { id, asked: asked.trim() }]);
-    const own = ask(data, asked);
+    const own = ask(data, asked, undefined, LIVE);
     let answer: Answer = own;
     if (!own.found || own.left.length) {
       setBusy(true);

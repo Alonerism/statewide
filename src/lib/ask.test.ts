@@ -56,6 +56,20 @@ describe('asking for something', () => {
     expect(go('marked units at Alder')).toBe('building-b1-apartments');
     expect(find('late repairs')).toEqual({ state: 'late' });
   });
+  it('is useful without Claude, and says so when it can’t do something', () => {
+    expect(ask(data, 'what can you do?', now).say).toContain('I open the page');
+    expect(go('repair 1001')).toBe('repair-r1001');
+    expect(find('jobs waiting for a worker')).toEqual({ state: 'unassigned' });
+    expect(go('total rent')).toBe('apartments');
+    expect(go('who manages the Marlow')).toBe('building-b2');
+    expect(go('How do I add a building?')).toBe('home');
+    expect(go('what’s going on today')).toBe('home');
+    expect(ask(data, 'mark 2B at Alder as problematic', now)).toMatchObject({ go: 'unit-b1-2B', say: expect.stringContaining('can’t change') });
+    expect(ask(data, 'delete repair 1001', now)).toMatchObject({ go: 'repair-r1001', say: expect.stringContaining('can’t change') });
+    expect(ask(data, 'policies ending in march', now).say).toContain('can’t limit it to a date');
+    expect(ask(data, 'people', now).found).toBe(false);
+    expect(ask(data, 'people', now, true).go).toBe('people');
+  });
   it('fills in a new repair without saving it', () => {
     expect(ask(data, 'New urgent repair at Alder 2B: water under the sink', now).draft).toEqual({ buildingId: 'b1', unitId: 'b1-2B', title: 'Water under the sink', details: '', urgent: true });
   });
