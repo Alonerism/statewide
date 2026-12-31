@@ -4,6 +4,7 @@ import type { Repair } from '@/data/types';
 import type { Alert } from '@/lib/logic';
 import { showDay, today } from '@/lib/dates';
 import { KindIcon } from './kind';
+import { say, t } from '@/lib/language';
 import { useWords } from './words';
 
 /** Closes at once, unless something was typed: then it asks first. */
@@ -118,7 +119,7 @@ export function Field({ label, value, onChange, type = 'text', required, hint, r
         <textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
       ) : (
         // A number field drops what it doesn't know, so 1:30 became 130 and 12,50 became 1250. This one says so instead.
-        <input {...common} {...(type === 'number' ? { type: 'text', inputMode: 'decimal' as const, pattern: NUMBER, title: w.number } : { type, min, max, ...(type === 'tel' ? { pattern: PHONE, title: 'A phone number with at least 7 digits' } : {}) })}
+        <input {...common} {...(type === 'number' ? { type: 'text', inputMode: 'decimal' as const, pattern: NUMBER, title: w.number } : { type, min, max, ...(type === 'tel' ? { pattern: PHONE, title: t('A phone number with at least 7 digits') } : {}) })}
           list={suggestions ? `${id}-list` : undefined} onChange={(e) => onChange(e.target.value)} />
       )}
       {suggestions && <datalist id={`${id}-list`}>{suggestions.map((s) => <option key={s} value={s} />)}</datalist>}
@@ -127,17 +128,21 @@ export function Field({ label, value, onChange, type = 'text', required, hint, r
   );
 }
 
+const SURE = {
+  date: say('Delete this date for good?'), policy: say('Delete this policy for good?'), repair: say('Delete this repair for good?'), worker: say('Delete this worker for good?'),
+};
+
 /** Asks once more in place, so nothing is deleted by a stray click. */
-export function DeleteButton({ what, onDelete }: { what: string; onDelete: () => void }) {
+export function DeleteButton({ what, onDelete }: { what: keyof typeof SURE; onDelete: () => void }) {
   const [sure, setSure] = useState(false);
   return sure ? (
     <span className="sure">
-      Delete this {what} for good?
-      <button type="button" className="danger" onClick={onDelete}>Delete</button>
-      <button type="button" className="quiet" onClick={() => setSure(false)}>Keep</button>
+      {t(SURE[what])}
+      <button type="button" className="danger" onClick={onDelete}>{t('Delete')}</button>
+      <button type="button" className="quiet" onClick={() => setSure(false)}>{t('Keep')}</button>
     </span>
   ) : (
-    <button type="button" className="quiet" onClick={() => setSure(true)}>Delete</button>
+    <button type="button" className="quiet" onClick={() => setSure(true)}>{t('Delete')}</button>
   );
 }
 

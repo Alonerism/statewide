@@ -2,9 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Mail, MessageSquare, Phone } from 'lucide-react';
 import { LIVE, assignWorker, createJobLink, deleteWorker, markTold, saveWorker, updateRepair } from '@/data/store';
 import type { Data, Repair, Worker } from '@/data/types';
-import { relative, showDay } from '@/lib/dates';
+import { plural, relative, showDay } from '@/lib/dates';
+import { t } from '@/lib/language';
 import { unitName, workersOf } from '@/lib/logic';
 import { DeleteButton, Dialog, Field, Form } from './bits';
+import { showProblem, useManagerWords } from './managerWords';
 import { messageFor } from './PassOn';
 import { toast } from './toast';
 import './dispatch.css';
@@ -30,43 +32,43 @@ export function WorkerPicker({ data, repair: r, onPicked }: { data: Data; repair
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [keep, setKeep] = useState(false);
-  const give = (w: Pick<Worker, 'name' | 'phone'>) => {
-    assignWorker(r, w.name, w.phone, r.scheduledOn);
+  const give = (them: Pick<Worker, 'name' | 'phone'>) => {
+    assignWorker(r, them.name, them.phone, r.scheduledOn);
     setOther(false);
     onPicked?.();
   };
   return (
     <>
       <div className="two picker">
-        <Field label="Who does it?" value={other ? OTHER : listed?.id ?? (r.worker ? 'now' : '')} onChange={(v) => {
+        <Field label={t('Who does it?')} value={other ? OTHER : listed?.id ?? (r.worker ? 'now' : '')} onChange={(v) => {
           if (v === OTHER) return setOther(true);
           setOther(false);
-          const w = workers.find((x) => x.id === v);
-          if (w) give(w);
+          const them = workers.find((x) => x.id === v);
+          if (them) give(them);
         }} options={[
-          ...(r.worker ? [] : [{ value: '', label: 'Choose a worker' }]),
+          ...(r.worker ? [] : [{ value: '', label: t('Choose a worker') }]),
           ...(r.worker && !listed ? [{ value: 'now', label: r.worker }] : []),
-          ...workers.map((w) => ({ value: w.id, label: `${w.name}${w.name !== r.worker && jobsOf(data, w.name).length ? ` (has ${jobsOf(data, w.name).length})` : ''}` })),
-          { value: OTHER, label: 'Someone else…' },
+          ...workers.map((x) => ({ value: x.id, label: `${x.name}${x.name !== r.worker && jobsOf(data, x.name).length ? ` (${t('has {n}', { n: jobsOf(data, x.name).length })})` : ''}` })),
+          { value: OTHER, label: t('Someone else…') },
         ]} />
         {r.worker && !other && (
-          <Field label="Visit day" type="date" value={r.scheduledOn ?? ''} onChange={(on) => {
+          <Field label={t('Visit day')} type="date" value={r.scheduledOn ?? ''} onChange={(on) => {
             assignWorker(r, r.worker, r.workerPhone ?? '', on || null);
-            if (on && r.toldOn) toast(`${r.worker} doesn’t know the new day yet. Send it again.`);
+            if (on && r.toldOn) toast(t('{who} doesn’t know the new day yet. Send it again.', { who: r.worker }));
           }} />
         )}
       </div>
       {other && (
-        <Form submit="Give them the job" aside={<button type="button" className="quiet" onClick={() => setOther(false)}>Cancel</button>} onSubmit={() => {
-          const w = { name: name.trim(), phone: phone.trim() };
-          if (keep) saveWorker({ ...w, email: '' });
-          give(w);
+        <Form submit={t('Give them the job')} aside={<button type="button" className="quiet" onClick={() => setOther(false)}>{t('Cancel')}</button>} onSubmit={() => {
+          const them = { name: name.trim(), phone: phone.trim() };
+          if (keep) saveWorker({ ...them, email: '' });
+          give(them);
         }}>
           <div className="two">
-            <Field label="Name" required value={name} onChange={setName} autoFocus />
-            <Field label="Phone number" type="tel" required value={phone} onChange={setPhone} />
+            <Field label={t('Name')} required value={name} onChange={setName} autoFocus />
+            <Field label={t('Phone number')} type="tel" required value={phone} onChange={setPhone} />
           </div>
-          <label className="check"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Add them to the list for next time</label>
+          <label className="check"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> {t('Add them to the list for next time')}</label>
         </Form>
       )}
     </>
@@ -88,49 +90,48 @@ export function SendJob({ data, repair: r }: { data: Data; repair: Repair }) {
     setCalling(false);
     if (r.toldOn) return;
     markTold(r.id);
-    toast(`Marked as sent to ${r.worker}`, () => updateRepair(r.id, { toldOn: null }));
+    toast(t('Marked as sent to {who}', { who: r.worker }), () => updateRepair(r.id, { toldOn: null }));
   };
   if (wrong) return <p role="alert" className="bad">{wrong}</p>;
-  if (!link) return <p className="facts">Getting the link…</p>;
+  if (!link) return <p className="facts">{t('Getting the link…')}</p>;
   const text = messageFor(data, r, link);
   const body = encodeURIComponent(text);
   // Only workers who like email have an address on the list, so it goes first for them.
   const byEmail = Boolean(worker?.email);
   const look = (first: boolean) => `button ${first && !r.toldOn ? 'primary' : ''}`;
-  const again = r.toldOn ? 'again' : `it to ${r.worker}`;
-  const textIt = phone && <a className={look(!byEmail)} href={`sms:${phone}?&body=${body}`} onClick={told}><MessageSquare /> {byEmail ? 'Text' : `Text ${again}`}</a>;
+  const textIt = phone && <a className={look(!byEmail)} href={`sms:${phone}?&body=${body}`} onClick={told}><MessageSquare /> {byEmail ? t('Text') : r.toldOn ? t('Text again') : t('Text it to {who}', { who: r.worker })}</a>;
   return (
-    <div className="send" role="group" aria-label={`Send it to ${r.worker}`}>
-      {byEmail && <a className={look(true)} href={`mailto:${worker!.email}?subject=${encodeURIComponent(r.title)}&body=${body}`} onClick={told}><Mail /> Email {again}</a>}
+    <div className="send" role="group" aria-label={t('Send it to {who}', { who: r.worker })}>
+      {byEmail && <a className={look(true)} href={`mailto:${worker!.email}?subject=${encodeURIComponent(r.title)}&body=${body}`} onClick={told}><Mail /> {r.toldOn ? t('Email again') : t('Email it to {who}', { who: r.worker })}</a>}
       {textIt}
-      {phone && <a className="button" href={`tel:${phone}`} onClick={() => { if (!r.toldOn) setCalling(true); }}><Phone /> Call</a>}
+      {phone && <a className="button" href={`tel:${phone}`} onClick={() => { if (!r.toldOn) setCalling(true); }}><Phone /> {t('Call')}</a>}
       {calling && !r.toldOn && (
         <div className="reached" role="status">
-          <b>Did you reach {r.worker}?</b>
-          <div><button onClick={told}>Yes</button><button onClick={() => setCalling(false)}>No answer</button></div>
+          <b>{t('Did you reach {who}?', { who: r.worker })}</b>
+          <div><button onClick={told}>{t('Yes')}</button><button onClick={() => setCalling(false)}>{t('No answer')}</button></div>
         </div>
       )}
       <div className="links">
-        <a href={LIVE ? link : `#job-${r.id}`} target={LIVE ? '_blank' : undefined} rel="noreferrer">See what {r.worker} gets</a>
-        <button className="link" onClick={() => void navigator.clipboard.writeText(text).then(() => { toast('Copied. Paste it anywhere.'); told(); }, () => toast('This browser does not allow copying'))}>Copy the message</button>
+        <a href={LIVE ? link : `#job-${r.id}`} target={LIVE ? '_blank' : undefined} rel="noreferrer">{t('See what {who} gets', { who: r.worker })}</a>
+        <button className="link" onClick={() => void navigator.clipboard.writeText(text).then(() => { toast(t('Copied. Paste it anywhere.')); told(); }, () => toast(t('This browser does not allow copying')))}>{t('Copy the message')}</button>
       </div>
     </div>
   );
 }
 
-export const toldText = (r: Repair) => (r.toldOn ? `Sent to ${r.worker} ${relative(r.toldOn)}` : `Not sent to ${r.worker} yet`);
+export const toldText = (r: Repair) => (r.toldOn ? t('Sent to {who} {when}', { who: r.worker, when: relative(r.toldOn) }) : t('Not sent to {who} yet', { who: r.worker }));
 
 function WorkerForm({ worker, onClose }: { worker?: Worker; onClose: () => void }) {
   const [name, setName] = useState(worker?.name ?? '');
   const [phone, setPhone] = useState(worker?.phone ?? '');
   const [email, setEmail] = useState(worker?.email ?? '');
   return (
-    <Dialog title={worker ? `Edit ${worker.name}` : 'Add a worker'} onClose={onClose}>
-      <Form submit={worker ? 'Save changes' : 'Add worker'} aside={worker && <DeleteButton what="worker" onDelete={() => { deleteWorker(worker.id); onClose(); }} />}
-        onSubmit={() => { saveWorker({ id: worker?.id, name: name.trim(), phone: phone.trim(), email: email.trim() }); onClose(); toast(worker ? 'Saved' : `${name.trim()} is on the list`); }}>
-        <Field label="Name or company" required value={name} onChange={setName} autoFocus />
-        <Field label="Phone number" type="tel" required={!email.trim()} value={phone} onChange={setPhone} />
-        <Field label="Email" type="email" value={email} onChange={setEmail} hint="Only if they like to get jobs by email." />
+    <Dialog title={worker ? t('Edit {who}', { who: worker.name }) : t('Add a worker')} onClose={onClose}>
+      <Form submit={worker ? t('Save changes') : t('Add worker')} aside={worker && <DeleteButton what="worker" onDelete={() => { deleteWorker(worker.id); onClose(); }} />}
+        onSubmit={() => { saveWorker({ id: worker?.id, name: name.trim(), phone: phone.trim(), email: email.trim() }); onClose(); toast(worker ? t('Saved') : t('{who} is on the list', { who: name.trim() })); }}>
+        <Field label={t('Name or company')} required value={name} onChange={setName} autoFocus />
+        <Field label={t('Phone number')} type="tel" required={!email.trim()} value={phone} onChange={setPhone} />
+        <Field label={t('Email')} type="email" value={email} onChange={setEmail} hint={t('Only if they like to get jobs by email.')} />
       </Form>
     </Dialog>
   );
@@ -138,7 +139,7 @@ function WorkerForm({ worker, onClose }: { worker?: Worker; onClose: () => void 
 
 export function AddWorker() {
   const [open, setOpen] = useState(false);
-  return <><button type="button" onClick={() => setOpen(true)}>Add a worker</button>{open && <WorkerForm onClose={() => setOpen(false)} />}</>;
+  return <><button type="button" onClick={() => setOpen(true)}>{t('Add a worker')}</button>{open && <WorkerForm onClose={() => setOpen(false)} />}</>;
 }
 
 /** All of a worker's unsent jobs in one text, each with its own link. */
@@ -151,45 +152,46 @@ function SendAll({ data, worker, jobs }: { data: Data; worker: Worker; jobs: Rep
     Promise.all(ids.split(',').map(createJobLink)).then(setLinks, (e: Error) => setWrong(e.message));
   }, [ids]);
   if (wrong) return <p role="alert" className="bad">{wrong}</p>;
-  if (links.length !== jobs.length) return <p className="facts">Getting the links…</p>;
+  if (links.length !== jobs.length) return <p className="facts">{t('Getting the links…')}</p>;
   const body = encodeURIComponent(jobs.map((r, i) => messageFor(data, r, links[i])).join('\n\n'));
   const told = () => {
     jobs.forEach((r) => markTold(r.id));
-    toast(`${jobs.length} jobs marked as sent to ${worker.name}`, () => jobs.forEach((r) => updateRepair(r.id, { toldOn: null })));
+    toast(t('{n} jobs marked as sent to {who}', { n: jobs.length, who: worker.name }), () => jobs.forEach((r) => updateRepair(r.id, { toldOn: null })));
   };
   const phone = worker.phone.replace(/[^\d+]/g, '');
   const Button = ({ href, children }: { href: string; children: ReactNode }) => <a className="button" href={href} onClick={told}>{children}</a>;
   return (
     <div className="acts">
-      {worker.email && <Button href={`mailto:${worker.email}?subject=${encodeURIComponent(`${jobs.length} jobs`)}&body=${body}`}><Mail /> Email the {jobs.length} not sent yet</Button>}
-      {phone && <Button href={`sms:${phone}?&body=${body}`}><MessageSquare /> {worker.email ? 'Text them' : `Text the ${jobs.length} not sent yet`}</Button>}
+      {worker.email && <Button href={`mailto:${worker.email}?subject=${encodeURIComponent(plural(jobs.length, 'job'))}&body=${body}`}><Mail /> {t('Email the {n} not sent yet', { n: jobs.length })}</Button>}
+      {phone && <Button href={`sms:${phone}?&body=${body}`}><MessageSquare /> {worker.email ? t('Text them') : t('Text the {n} not sent yet', { n: jobs.length })}</Button>}
     </div>
   );
 }
 
 export function WorkerList({ data }: { data: Data }) {
+  const m = useManagerWords();
   const [open, setOpen] = useState('');
   const [editing, setEditing] = useState<Worker | null>(null);
   const list = [...(data.workers ?? [])].sort((a, b) => a.name.localeCompare(b.name));
   return (
     <>
-      {!list.length && <p className="empty">Nobody is on the list yet.</p>}
+      {!list.length && <p className="empty">{t('Nobody is on the list yet.')}</p>}
       <ul className="rows">
-        {list.map((w) => {
-          const jobs = jobsOf(data, w.name);
+        {list.map((x) => {
+          const jobs = jobsOf(data, x.name);
           const unsent = jobs.filter((r) => !r.toldOn);
-          const shown = open === w.id && jobs.length > 0;
+          const shown = open === x.id && jobs.length > 0;
           return (
-            <li key={w.id}>
+            <li key={x.id}>
               <div>
-                <span className="grow"><b>{w.name}</b><small>{[w.phone, w.email].filter(Boolean).join('. ')}</small></span>
-                {jobs.length > 0 && <button aria-expanded={shown} onClick={() => setOpen(shown ? '' : w.id)}>{jobs.length === 1 ? '1 job' : `${jobs.length} jobs`}</button>}
-                <button className="quiet" aria-label={`Edit ${w.name}`} onClick={() => setEditing(w)}>Edit</button>
+                <span className="grow"><b>{x.name}</b><small>{[x.phone, x.email].filter(Boolean).join('. ')}</small></span>
+                {jobs.length > 0 && <button aria-expanded={shown} onClick={() => setOpen(shown ? '' : x.id)}>{plural(jobs.length, 'job')}</button>}
+                <button className="quiet" aria-label={t('Edit {who}', { who: x.name })} onClick={() => setEditing(x)}>{t('Edit')}</button>
               </div>
               {shown && (
                 <section className="has">
-                  {unsent.length > 1 && <SendAll data={data} worker={w} jobs={unsent} />}
-                  <ul>{jobs.map((r) => <li key={r.id}><b>{r.title}</b><small>{data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}. {r.scheduledOn && `Visit ${showDay(r.scheduledOn, false)}. `}{r.toldOn ? `Sent ${relative(r.toldOn)}` : 'Not sent yet'}</small></li>)}</ul>
+                  {unsent.length > 1 && <SendAll data={data} worker={x} jobs={unsent} />}
+                  <ul>{jobs.map((r) => <li key={r.id}><b>{showProblem(m, r.title)}</b><small>{data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}. {r.scheduledOn && `${t('Visit {day}', { day: showDay(r.scheduledOn, false) })}. `}{r.toldOn ? t('Sent {when}', { when: relative(r.toldOn) }) : t('Not sent yet')}</small></li>)}</ul>
                 </section>
               )}
             </li>
