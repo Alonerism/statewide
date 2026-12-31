@@ -1,0 +1,29 @@
+import type { ReactNode } from 'react';
+
+export interface View {
+  id: string;
+  /** What the person does, such as "Manager". People with the same one share a button. */
+  does: string;
+  name: string;
+}
+
+/** Moves between everybody's views. In the sample for anyone, and in the real program only for the owner's account. */
+export function ViewBar({ views, at, onPick, children }: { views: View[]; at: string; onPick: (id: string) => void; children?: ReactNode }) {
+  const now = views.find((v) => v.id === at);
+  const kinds = [...new Set(views.map((v) => v.does))];
+  const same = views.filter((v) => v.does === now?.does);
+  return (
+    <div className="viewbar">
+      <nav aria-label="Switch view">
+        <span>View as</span>
+        {kinds.map((does) => <button key={does} type="button" aria-pressed={does === now?.does} onClick={() => { if (does !== now?.does) onPick(views.find((v) => v.does === does)!.id); }}>{does}</button>)}
+      </nav>
+      {same.length > 1 && (
+        <select aria-label="Which one" value={at} onChange={(e) => onPick(e.target.value)}>
+          {same.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+        </select>
+      )}
+      {children}
+    </div>
+  );
+}
