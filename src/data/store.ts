@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { nextDue } from '@/lib/logic';
 import { today } from '@/lib/dates';
 import { markKinds } from '@/lib/marks';
-import { showIn, type Language } from '@/lib/language';
+import { showIn, t, type Language } from '@/lib/language';
 import { newId } from './ids';
 import { listenToPage, phone, tellPage } from './phone';
 import { sampleData } from './sample';
@@ -16,7 +16,7 @@ import type { Building, Data, Day, ImportColumns, MarkKind, Note, Photo, Policy,
 export { LIVE, type Session } from './sync';
 export { newId } from './ids';
 
-const KEY = 'statewide-sample-v8';
+const KEY = 'statewide-sample-v9';
 const nothing: Data = { managers: [], buildings: [], units: [], repairs: [], policies: [], reminders: [] };
 
 function load(): Data {
@@ -61,7 +61,7 @@ function set(next: Data): boolean {
     if (phone) tellPage({ kind: 'data', data });
     saveProblem = '';
   } catch {
-    saveProblem = 'Not saved. The sample ran out of space in this browser. Press Start over at the top to clear it.';
+    saveProblem = t('Not saved. The sample ran out of space in this browser. Press Start over at the top to clear it.');
   }
   tell();
   return saveProblem === '';

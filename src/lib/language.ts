@@ -1,4 +1,4 @@
-import { es } from '@/words/es';
+import { es, server } from '@/words/es';
 
 export type Language = 'en' | 'es';
 
@@ -55,3 +55,16 @@ export const t = (text: string, values: Record<string, string | number> = {}): s
 
 /** Marks a text in a list or constant, where it is read once. Pass it to t() when it is shown. */
 export const say = <T extends string>(text: T): T => text;
+
+const plain = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** For a text that comes from the server with its numbers and names already in it. Others stay as they are. */
+export function heard(text: string): string {
+  if (language !== 'es' || Object.hasOwn(es, text)) return t(text);
+  for (const pattern of Object.keys(server)) {
+    if (!pattern.includes('{')) continue;
+    const found = text.match(new RegExp(`^${pattern.split(/\{(\w+)\}/).map((part, i) => (i % 2 ? `(?<${part}>.+?)` : plain(part))).join('')}$`));
+    if (found) return t(pattern, found.groups);
+  }
+  return text;
+}

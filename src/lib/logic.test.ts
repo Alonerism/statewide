@@ -85,7 +85,7 @@ describe('repairs on the list', () => {
   });
   it('does not forget a job that was passed on', () => {
     const old = { status: 'scheduled', worker: '', reportedOn: addDays(today(), -9) };
-    expect(list(old)[0].detail).toContain('no worker yet after 9 days');
+    expect(list(old)[0].detail).toContain('no worker yet, sent 9 days ago');
     expect(list({ ...old, worker: 'Manny' })).toEqual([]);
     expect(list({ ...old, worker: 'Manny', reportedOn: addDays(today(), -14) })[0].detail).toContain('Manny has it');
   });

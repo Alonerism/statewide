@@ -496,7 +496,8 @@ button.link { min-height: 0; padding: 0; border: 0; background: none; text-decor
 .fortnight .due-date { overflow-wrap: break-word; }
 .toast p { display: flex; align-items: center; gap: 4px; }
 .toast button { flex: none; white-space: nowrap; }
-@media (max-width: 1020px) { .side nav .wide { display: none; } }
+.side nav .narrow { display: none; }
+@media (max-width: 1020px) { .side nav .wide { display: none; } .side nav .narrow { display: inline; } }
 @media (max-width: 640px) {
   .card .acts.more > * { flex: 1 1 auto; }
   .card.answered { padding: 10px 14px; }

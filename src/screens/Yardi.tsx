@@ -7,7 +7,7 @@ import { go } from '@/lib/route';
 import { Back, Dialog, Field, Form } from '@/ui/bits';
 import { toast } from '@/ui/toast';
 import './yardi.css';
-import { say, t } from '@/lib/language';
+import { heard, say, t } from '@/lib/language';
 
 const at = (iso: string) => showDay(toDay(new Date(iso)));
 const message = (e: unknown) => (e as Error).message;
@@ -57,7 +57,7 @@ export function YardiFiles() {
       {files && files.length > 0 && (
         <ul className="rows">
           {files.map((f) => {
-            const text = <span className="grow"><b>{f.name}</b><small>{t('{day}, from {name}', { day: at(f.receivedAt), name: f.sentBy })}{f.status !== 'waiting' && `. ${outcome(f)}`}{f.status === 'waiting' && f.held && `. ${t(f.held)}`}</small></span>;
+            const text = <span className="grow"><b>{f.name}</b><small>{t('{day}, from {name}', { day: at(f.receivedAt), name: f.sentBy })}{f.status !== 'waiting' && `. ${outcome(f)}`}{f.status === 'waiting' && f.held && `. ${heard(f.held)}`}</small></span>;
             return <li key={f.id}>{f.status === 'waiting' ? <a href={`#yardi-${f.id}`}>{text}<span className="tag urgent">{outcome(f)}</span></a> : <div>{text}</div>}</li>;
           })}
         </ul>
@@ -129,7 +129,7 @@ export function YardiReview({ id }: { id: string }) {
     <main className={review.confirmed && !columns ? 'column' : undefined}>
       <Back href="yardi">{t('Yardi files')}</Back>
       <h1>{review.file.name}</h1>
-      {review.file.held && <p className="note back-note"><b>{t('Not saved by itself:')}</b> {t(review.file.held)}</p>}
+      {review.file.held && <p className="note back-note"><b>{t('Not saved by itself:')}</b> {heard(review.file.held)}</p>}
       {review.confirmed && !columns
         ? <Changes key={review.changes.map((c) => c.id).join()} review={review} onColumns={() => setColumns(true)} onStale={again} />
         : <Columns review={review} onDone={(r) => { setReview(r); setColumns(false); }} />}
@@ -244,7 +244,7 @@ function Changes({ review, onColumns, onStale }: { review: ImportReview; onColum
       <p className="facts">{[real.length ? t('{changes} to look over.', { changes: plural(real.length, 'change') }) : t('Nothing to change.'), review.same > 0 && t('{apartments} the same in both.', { apartments: plural(review.same, 'apartment') }), review.asOf && t('The report is from {day}.', { day: showDay(review.asOf) })].filter(Boolean).join(' ')}</p>
       {review.newerSaved && <p className="note back-note" role="alert"><b>{t('This report is older than one you already saved, from {day}.', { day: showDay(review.newerSaved) })}</b> {t('Saving it would bring back earlier tenants and rents.')}</p>}
       {review.warnings.length > 0 && (
-        <div className="note back-note"><b>{t('Not everything could be read')}</b><ul>{review.warnings.map((w) => <li key={w}>{t(w)}</li>)}</ul></div>
+        <div className="note back-note"><b>{t('Not everything could be read')}</b><ul>{review.warnings.map((w) => <li key={w}>{heard(w)}</li>)}</ul></div>
       )}
       <Form submit={real.length ? t('Save {changes}', { changes: plural(ticked.length, 'change') }) : t('Done with this file')} busy={real.length && !ticked.length ? t('Nothing ticked') : ''}
         onSubmit={() => finish(() => approveImport(review.file.id, ticked), real.length ? t('{changes} saved', { changes: plural(ticked.length, 'change') }) : t('Done'))}

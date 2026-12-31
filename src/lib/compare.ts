@@ -1,5 +1,5 @@
 import type { Data, Day, Repair } from '@/data/types';
-import { addMonths, daysBetween, money, today } from './dates';
+import { addMonths, daysBetween, money, plural, today } from './dates';
 import { byLabel, costOf } from './logic';
 import { locale, say, t } from './language';
 import { REPAIR_TYPES, typeOf, type RepairType } from './repairTypes';
@@ -115,7 +115,7 @@ export function showValue(value: number | null, measure: Measure): string {
   if (value === null) return t('No data');
   if (measure === 'cost') return money(Math.round(value));
   const n = value.toLocaleString(locale(), { maximumFractionDigits: 1 });
-  return measure === 'days' ? `${n} ${t(n === '1' ? 'day' : 'days')}` : n;
+  return measure === 'days' ? plural(Number(value.toFixed(1)), 'day') : n;
 }
 
 type Phrases = Record<'more' | 'even' | 'same' | 'times' | 'percentMore' | 'percentLess', string>;
@@ -135,12 +135,12 @@ const phrases: Record<Measure, Phrases> = {
   },
 };
 
-/** The sentence at the top. `at` is the English word before the place: at a building, in an apartment. */
-export function compared(mine: number, other: number, measure: Measure, words: { name: string; others: string; at: 'in' | 'at' }): string {
+/** The sentence at the top. `at` is the word before the place: at a building, in an apartment. */
+export function compared(mine: number, other: number, measure: Measure, words: { name: string; others: string; at: string }): string {
   const ratio = mine / other;
   const [how, n]: [keyof Phrases, number] = !other ? [mine ? 'more' : 'even', 0]
     : ratio >= 0.9 && ratio <= 1.1 ? ['same', 0]
       : ratio >= 1.95 ? ['times', ratio >= 10 ? Math.round(ratio) : Number(ratio.toFixed(1))]
         : [ratio > 1 ? 'percentMore' : 'percentLess', Math.round(Math.abs(ratio - 1) * 100)];
-  return t(phrases[measure][how], { ...words, at: t(words.at === 'in' ? 'in' : 'at'), n });
+  return t(phrases[measure][how], { ...words, at: t(words.at), n });
 }

@@ -94,7 +94,7 @@ describe.skipIf(!base)('server', () => {
     expect(data.markKinds).toEqual(sample.markKinds);
     expect(sorted(data.policies)).toEqual(sorted(sample.policies).map((p) => ({ ...p, files: [] })));
     expect(sorted(data.reminders)).toEqual(sorted(sample.reminders));
-    expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', hours: null, finishedOn: null, managerSays: '', workerPhone: '', toldOn: null, earlier: [], tenant: '', stuck: '', seenBy: '', ...r, photos: [] })));
+    expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', hours: null, finishedOn: null, managerSays: '', workerPhone: '', toldOn: null, earlier: [], tenant: '', stuck: '', seenBy: '', ...r, photos: [], receipts: undefined })));
     expect(me.role).toBe('office');
     expect(users).toHaveLength(3 + (sample.dispatchers ?? []).length);
     expect(JSON.stringify(users)).not.toContain('scrypt');

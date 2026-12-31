@@ -37,7 +37,7 @@ export function Compare({ data, building, unit }: { data: Data; building: Buildi
     if (c.other === null) return t('Nothing to compare {name} with in the {period}', { name, period });
     if (!c.mine) return t(measure === 'cost' ? 'Nothing was spent on {name} in the {period}' : 'No repairs for {name} in the {period}', { name, period });
     if (Math.min(c.mineRepairs, c.otherRepairs) < FEW) return t('Too few repairs in the {period} to compare yet', { period });
-    return `${compared(c.mine, c.other, measure, { name, others, at: unit ? 'in' : 'at' })}${unit ? '' : measure === 'cost' ? t(', per apartment') : measure === 'count' ? t(', for its size') : ''}`;
+    return `${compared(c.mine, c.other, measure, { name, others, at: unit ? say('in') : say('at') })}${unit ? '' : measure === 'cost' ? t(', per apartment') : measure === 'count' ? t(', for its size') : ''}`;
   };
 
   const top = Math.max(c.average ?? 0, ...c.rows.map((r) => r.value ?? 0));

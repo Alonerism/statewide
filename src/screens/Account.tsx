@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { choosePassword, enterWithLink, signIn } from '@/data/store';
 import { Form } from '@/ui/bits';
 import { Sky } from '@/ui/Facade';
+import { LanguageSwitch } from '@/ui/LanguageSwitch';
 import { Logo } from '@/ui/Logo';
 import { t } from '@/lib/language';
 
@@ -10,9 +11,10 @@ export function Front({ title, children }: { title: string; children: ReactNode 
     <main className="front">
       <Sky />
       <section className="card">
-        <p className="logo"><Logo /> {t('StateWide')}</p>
+        <p className="logo"><Logo /> StateWide</p>
         <h1>{title}</h1>
         {children}
+        <LanguageSwitch />
       </section>
     </main>
   );

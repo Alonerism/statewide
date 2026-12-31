@@ -22,9 +22,9 @@ export async function loadSample(db: Db, d: Data) {
         await tx.query('insert into unit_marks (id, unit_id, kind_id, reason, marked_by, marked_on, tenant) values ($1, $2, $3, $4, $5, $6, $7)', [m.id, u.id, m.kindId, m.reason, m.by, m.on, m.tenant]);
     for (const r of d.repairs) {
       await tx.query(
-        `insert into repairs (id, number, building_id, unit_id, title, details, urgent, status, worker, scheduled_on, reported_on, done_on, work_done, cost, reported_by, approved_by, sent_back, hours, finished_on, manager_says, worker_phone, told_on)
-         values ($1, nextval('repair_number'), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
-        [r.id, r.buildingId, r.unitId, r.title, r.details, r.urgent, r.status, r.worker, r.scheduledOn, r.reportedOn, r.doneOn, r.workDone, r.cost, r.reportedBy, r.approvedBy, r.sentBack, r.hours, r.finishedOn, r.managerSays ?? '', r.workerPhone ?? '', r.toldOn]);
+        `insert into repairs (id, number, building_id, unit_id, title, details, urgent, status, worker, scheduled_on, reported_on, done_on, work_done, cost, reported_by, approved_by, sent_back, hours, finished_on, manager_says, worker_phone, told_on, earlier)
+         values ($1, nextval('repair_number'), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
+        [r.id, r.buildingId, r.unitId, r.title, r.details, r.urgent, r.status, r.worker, r.scheduledOn, r.reportedOn, r.doneOn, r.workDone, r.cost, r.reportedBy, r.approvedBy, r.sentBack, r.hours, r.finishedOn, r.managerSays ?? '', r.workerPhone ?? '', r.toldOn, JSON.stringify(r.earlier ?? [])]);
       for (const n of r.notes)
         await tx.query('insert into notes (id, repair_id, written_on, text, written_by) values ($1, $2, $3, $4, $5)', [n.id, r.id, n.on, n.text, n.by]);
     }

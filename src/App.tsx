@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CircleUserRound, ClipboardCheck, DoorOpen, FileUp, House, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
+import { CircleUserRound, ClipboardCheck, DoorOpen, FileUp, House, Images, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
 import { LIVE, finishWork, markStuck, resetSample, setViewer, useData, useSession, useViewer, viewAs } from '@/data/store';
 import { MOST_HITS, addressLine, search } from '@/lib/logic';
 import { phone } from '@/data/phone';
@@ -16,6 +16,7 @@ import { LinkedJob } from '@/screens/LinkedJob';
 import { ManagerApp } from '@/screens/ManagerApp';
 import { People } from '@/screens/People';
 import { RepairPage, Repairs } from '@/screens/Repairs';
+import { Review } from '@/screens/Review';
 import { YardiFiles, YardiReview, useWaitingFiles } from '@/screens/Yardi';
 import { UnitPage } from '@/screens/UnitPage';
 import { RepairForm } from '@/ui/forms';
@@ -26,7 +27,8 @@ import { UrgentNow } from '@/ui/UrgentNow';
 import { ViewBar, type View } from '@/ui/ViewBar';
 import { Back } from '@/ui/bits';
 import { LanguageSwitch } from '@/ui/LanguageSwitch';
-import { useLanguage } from '@/ui/words';
+import { Speech, languages, useLanguage } from '@/ui/words';
+import { ManagerSpeech, managerLanguages } from '@/ui/managerWords';
 import type { Data, User } from '@/data/types';
 import { t } from '@/lib/language';
 
@@ -38,6 +40,7 @@ function Screen({ data, route }: { data: Data; route: string }) {
   if (page === 'people' && LIVE) return <People data={data} />;
   if (page === 'yardi' && LIVE) return id ? <YardiReview key={id} id={route.slice(6)} /> : <YardiFiles />;
   if (page === 'insurance') return <Insurance data={data} view={id} />;
+  if (page === 'review') return <Review data={data} route={route} />;
   if (page === 'apartments') return <Apartments data={data} filter={id} kind={rest.join('-')} />;
   if (page === 'building') {
     const b = data.buildings.find((x) => x.id === id);
@@ -77,9 +80,13 @@ function SearchBox({ data }: { data: Data }) {
 }
 
 export function App() {
-  const { status, offline } = useSession();
   // Everything is drawn again in the other language.
-  useLanguage();
+  const [language] = useLanguage();
+  return <Speech.Provider value={languages[language]}><ManagerSpeech.Provider value={managerLanguages[language]}><Page /></ManagerSpeech.Provider></Speech.Provider>;
+}
+
+function Page() {
+  const { status, offline } = useSession();
   const route = useRoute();
   if (LIVE && route.startsWith('password-')) return <><Toasts /><ChoosePassword token={route.slice(9)} /></>;
   if (LIVE && route.startsWith('m-')) return <EnterWithLink token={route.slice(2)} />;
@@ -164,14 +171,15 @@ function Office({ route }: { route: string }) {
       <Toasts />
       <div className="shell">
         <header className="side">
-          <a className="logo" href="#home"><Logo /> {t('StateWide')}</a>
+          <a className="logo" href="#home"><Logo /> StateWide</a>
           <button className="orange" onClick={() => setAdding(true)}><Plus /> {t('New repair')}</button>
           <nav aria-label={t('Main')}>
             <a {...tab('home', ['home', 'building'])}><House /> {t('Home')}</a>
             <a {...tab('repairs', ['repairs', 'repair', 'workers'])}><Wrench /> {t('Repairs')}{fresh > 0 && <em aria-label={t('{n} to pass on', { n: fresh })}>{fresh}</em>}</a>
-            <a {...tab('check', ['check'])}><ClipboardCheck /> <span><span className="wide">{t('Weekly')} </span>{t('check')}</span>{waiting > 0 && <em aria-label={t('{n} to check', { n: waiting })}>{waiting}</em>}</a>
+            <a {...tab('check', ['check'])}><ClipboardCheck /> <span className="wide">{t('Weekly check')}</span><span className="narrow">{t('Check')}</span>{waiting > 0 && <em aria-label={t('{n} to check', { n: waiting })}>{waiting}</em>}</a>
             <a {...tab('apartments', ['apartments', 'unit'])}><DoorOpen /> {t('Apartments')}</a>
             <a {...tab('insurance', ['insurance'])}><ShieldCheck /> {t('Insurance')}</a>
+            <a {...tab('review', ['review'])}><Images /> {t('Review')}</a>
           </nav>
         </header>
         <div className="page">
@@ -181,7 +189,7 @@ function Office({ route }: { route: string }) {
             <nav aria-label={t('Office')}>
               <LanguageSwitch />
               {me && <>
-                <a className="button quiet" href="#yardi" aria-label={files ? t('Yardi files, {n} waiting', { n: files }) : t('Yardi files')}><FileUp /> <span>{t('Yardi')}</span>{files > 0 && <em>{files}</em>}</a>
+                <a className="button quiet" href="#yardi" aria-label={files ? t('Yardi files, {n} waiting', { n: files }) : t('Yardi files')}><FileUp /> <span>Yardi</span>{files > 0 && <em>{files}</em>}</a>
                 <a className="button quiet" href="#people" aria-label={t('People')}><CircleUserRound /> <span>{t('People')}</span></a>
               </>}
             </nav>

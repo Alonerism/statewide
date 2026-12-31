@@ -1,4 +1,4 @@
-import { showIn, t } from '@/lib/language';
+import { heard, showIn, t } from '@/lib/language';
 import { keepWaiting, readWaiting } from './outbox';
 import type { Data, ImportColumns, ImportFile, ImportReview, SendKey, User } from './types';
 
@@ -65,7 +65,7 @@ export async function request(method: string, path: string, body?: object, heade
   // A proxy answers with these while the app itself is down or restarting.
   if ([502, 503, 504].includes(res.status)) throw new Unreachable(t('StateWide is not answering. Try again in a minute.'));
   const { error } = await res.json().catch(() => ({ error: '' }));
-  throw new Refused(t(error || 'Something went wrong.'), res.status);
+  throw new Refused(error ? heard(error) : t('Something went wrong.'), res.status);
 }
 
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
