@@ -37,12 +37,12 @@ class Refused extends Error {
 }
 class Unreachable extends Error {}
 
-async function call(method: string, path: string, body?: object): Promise<Response> {
+export async function call(method: string, path: string, body?: object, headers?: Record<string, string>): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
       method,
-      headers: { 'x-statewide': '1', ...(body && !(body instanceof Blob) ? { 'content-type': 'application/json' } : {}) },
+      headers: { 'x-statewide': '1', ...(body && !(body instanceof Blob) ? { 'content-type': 'application/json' } : {}), ...headers },
       body: body instanceof Blob ? body : body && JSON.stringify(body),
     });
   } catch {
@@ -208,6 +208,8 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
     dismissError: () => update({ error: '' }),
     signIn: (email: string, password: string) => enter('/session', { email, password }),
     choosePassword: (token: string, password: string) => enter('/password', { token, password }),
+    /** A manager's personal link. */
+    enterWithLink: (token: string) => enter('/session/link', { token }),
     async signOut() {
       await call('DELETE', '/session');
       queue.splice(0).forEach((r) => r.settle?.(false));
@@ -237,6 +239,17 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
       setAutomatic: async (id: string, automatic: boolean) => void (await call('PUT', `/send-keys/${id}`, { automatic })),
       revokeKey: async (id: string) => void (await call('DELETE', `/send-keys/${id}`)),
     },
+    /** A link that opens this manager's page. Makes another one each time, and the earlier ones keep working. */
+    async createEntryLink(userId: string): Promise<string> {
+      return (await (await call('POST', `/users/${userId}/entry`)).json()).url;
+    },
+    /** Turns off every link of this manager, and signs out their devices. */
+    removeEntryLinks: async (userId: string) => void (await call('DELETE', `/users/${userId}/entry`)),
+    /** A link that opens this repair for the worker, for 60 days or until the office closes it. */
+    async createJobLink(repairId: string): Promise<string> {
+      return (await (await call('POST', `/repairs/${repairId}/link`)).json()).url;
+    },
+    removeJobLinks: async (repairId: string) => void (await call('DELETE', `/repairs/${repairId}/link`)),
     async createPasswordLink(userId: string): Promise<string> {
       return (await (await call('POST', `/users/${userId}/link`)).json()).url;
     },
