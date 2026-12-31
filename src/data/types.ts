@@ -182,6 +182,8 @@ export interface ImportReview {
   columns: ImportColumns;
   /** The property code for the whole file, when no column has it. */
   property: string;
+  /** The file names each building on a row of its own, so nobody has to say where its code is. */
+  titled: boolean;
   /** False until someone has confirmed the columns for this kind of report. There are no changes to show before that. */
   confirmed: boolean;
   changes: ImportChange[];

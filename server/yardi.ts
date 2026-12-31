@@ -89,10 +89,27 @@ const usual: [ImportField, RegExp][] = [
   ['leaseEndsOn', /^(lease[ _-]*(to|end|ends|expiration|expires|exp\.?)([ _-]*date)?|expiration|lease[ _-]*exp.*)$/i],
 ];
 
+/** Yardi puts long headings on two lines, such as Actual above Rent. A title above the headings fills only a cell or two. */
+const fullHeadings = (table: Table, at: number, row: string[]) => {
+  const above = table[at - 1] ?? [];
+  return above.filter(Boolean).length < 3 ? row : row.map((c, i) => `${above[i] ?? ''} ${c}`.trim());
+};
+
+/** A building's code and address on a row of its own, above its apartments. */
+function titleRow(row: string[], columns: ImportColumns): { code: string; address: string } | null {
+  if (columns.property !== undefined || columns.unit === undefined || !row[0] || !/\S\s\S/.test(row[1] ?? '') || row[0].length > 30 || row.slice(2).some(Boolean)) return null;
+  return { code: row[0], address: row[1].slice(0, 200).replace(/[\s,]+$/, '') };
+}
+
+/** True when the first row under the headings names a building. Then nobody has to type its code. */
+export const hasTitleRows = (table: Table, headingRow: number, columns: ImportColumns) =>
+  (table[headingRow] ?? []).filter(Boolean).length > 3 && !!titleRow(table[headingRow + 1] ?? [], columns);
+
 /** A first try at the headings and columns, for the office to check. */
 export function guess(table: Table): { headingRow: number; columns: ImportColumns } {
   let best = { headingRow: 0, columns: {} as ImportColumns };
-  table.slice(0, TOP).forEach((row, headingRow) => {
+  table.slice(0, TOP).forEach((own, headingRow) => {
+    const row = fullHeadings(table, headingRow, own);
     const columns: ImportColumns = {};
     for (const [field, words] of usual) {
       if (columns[field] !== undefined) continue;
@@ -103,7 +120,7 @@ export function guess(table: Table): { headingRow: number; columns: ImportColumn
   });
   // Some reports have the tenant's code under Tenant or Resident, and the name in a column of its own.
   const { tenant } = best.columns;
-  const name = (table[best.headingRow] ?? []).findIndex((c) => /^name$/i.test(c));
+  const name = fullHeadings(table, best.headingRow, table[best.headingRow] ?? []).findIndex((c) => /^name$/i.test(c));
   const below = tenant === undefined ? [] : table.slice(best.headingRow + 1).map((r) => r[tenant] ?? '').filter((c) => c && !/vacan/i.test(c));
   if (name >= 0 && !Object.values(best.columns).includes(name) && below.length && below.filter((c) => /^[a-z]{0,3}\d{3,}$/i.test(c)).length > below.length / 2) best.columns.tenant = name;
   return best;
@@ -168,12 +185,21 @@ export function readUnits(table: Table, headingRow: number, columns: ImportColum
   const buildings = new Map<string, FileBuilding>();
   const found = new Map<string, FileUnit>();
   const headings = JSON.stringify(table[headingRow]);
+  const titles = hasTitleRows(table, headingRow, columns);
+  let address = '';
   let last = '';
   let future = false;
   let later = 0;
   table.slice(headingRow + 1).forEach((row, i) => {
     // Long reports print the headings again on each page.
     if (JSON.stringify(row) === headings) return;
+    const title = titles ? titleRow(row, columns) : null;
+    if (title) {
+      last = title.code;
+      address = title.address;
+      future = false;
+      return;
+    }
     const get = (f: ImportField) => (columns[f] === undefined ? '' : (row[columns[f]!] ?? '').slice(0, 200));
     const code = get('property');
     // Reports often name the property once, and leave it out on the rows below.
@@ -182,18 +208,19 @@ export function readUnits(table: Table, headingRow: number, columns: ImportColum
       last = code;
     }
     const unit = get('unit');
-    if (!unit || /total/i.test(`${code} ${unit}`)) return;
+    // The sums at the end have a count where the apartment goes, and say what it is where the tenant goes.
+    if (!unit || /total/i.test(`${code} ${unit}`) || /^(grand )?total\b|^%/i.test(get('tenant'))) return;
     // Section titles. Someone who has not moved in yet does not fill the apartment.
     if (/\b(residents|tenants|applicants)\b/i.test(unit)) return void (future = /future|applicants/i.test(unit));
     if (future) return void later++;
-    const where = columns.property === undefined ? property : last;
+    const where = columns.property === undefined && !titles ? property : last;
     if (!where) return void warnings.push(`Row with apartment ${unit}: no property code.`);
     if (unit.length > 30 || where.length > 30) return void warnings.push(`Row ${headingRow + i + 2}: “${unit}” does not look like an apartment.`);
 
     let b = buildings.get(same(where));
     if (!b) buildings.set(same(where), (b = { code: where, name: '', address: '', units: [] }));
     b.name ||= get('building');
-    b.address ||= get('address');
+    b.address ||= get('address') || address;
 
     const vacant = /^\W*(vacant|vacancy)\b/i;
     const line: FileUnit = { code: unit };

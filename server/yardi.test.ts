@@ -101,6 +101,19 @@ describe('comparing', () => {
     expect(warnings).toEqual(['1 future tenant was left out, because they have not moved in yet.']);
     expect(compare(buildings, [])).toMatchObject({ changes: [{ shown: { fields: [{ field: 'apartments', to: '1, 2, 3. 1 vacant, $2,751 in rent a month.' }] } }] });
   });
+  it('reads the way this Yardi prints a rent roll: headings on two lines, buildings on rows of their own, sums at the end', async () => {
+    const roll = ['Rent Roll', 'As of Date: 12/30/2026', 'Select By: Move In Date', ',Unit,,,,Potential,Actual,,,Move,Move', 'Unit,Type,Code,Name,Sqft,Rent,Rent,Rent/Sqft,Deposit,In,Out', '',
+      '900,"1 Example Ave.,"', '', '01,1+1bd,abc,"Mina Cho, Al Cho",0.0,"1,522.00","1,500.00",0.00,273.00,08/18/00,', '02,1+1bd,,VACANT,0.0,"2,400.00",,0.00,0.00,,', '',
+      '901,2 Example St', '1.5,retail,def,Lee Park,0.0,900.00,900.00,0.00,0.00,01/01/01,', '',
+      '3,,,Total,0.0,"4,822.00","2,400.00",0.00,273.00,,', '2,,,Total Occupied,0.0,"2,422.00","2,400.00",1.00', '66.6,,,% Occupied,91.27,97.24,97.24', '1,,,Total Vacant,0.0,"2,400.00",,1.00', '33.3,,,% Vacant,8.73,2.76'];
+    const table = await readTable(csv(roll.join('\r\n')));
+    const { headingRow, columns } = guess(table);
+    expect(columns).toEqual({ unit: 0, tenant: 3, rent: 6 });
+    expect(readUnits(table, headingRow, columns, '')).toEqual({ warnings: [], buildings: [
+      { code: '900', name: '', address: '1 Example Ave.', units: [{ code: '01', tenant: 'Mina Cho, Al Cho', rent: 1500 }, { code: '02', tenant: '' }] },
+      { code: '901', name: '', address: '2 Example St', units: [{ code: '1.5', tenant: 'Lee Park', rent: 900 }] },
+    ] });
+  });
   it('lists what the file has not got, with nothing to approve', () => {
     const r = compare(file({ code: '1' }), known([unit('1'), unit('2')]));
     expect(r.changes.map((c) => [c.shown.kind, c.shown.label, c.step])).toEqual([['missing', '2', null]]);

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { ImportColumns, ImportFile, ImportReview, SendKey } from '../src/data/types';
 import { body, key, stop, type Env } from './app';
 import { transaction, type Db, type Tx } from './db';
-import { compare, doubts, guess, headingsOf, readTable, readUnits, TOP, UnreadableFile, type KnownBuilding } from './yardi';
+import { compare, doubts, guess, hasTitleRows, headingsOf, readTable, readUnits, TOP, UnreadableFile, type KnownBuilding } from './yardi';
 
 const KEEP_DAYS = 30;
 const MAX_WAITING = 50;
@@ -86,10 +86,11 @@ async function look(q: Pick<Db, 'query'>, id: string) {
   const plan = at >= 0
     ? { headingRow: at, columns: layouts.find((l) => l.headings.equals(headingsOf(top[at]))).columns as ImportColumns }
     : guess(table);
-  const confirmed = at >= 0 && (plan.columns.property !== undefined || property !== '');
+  const titled = hasTitleRows(table, plan.headingRow, plan.columns);
+  const confirmed = at >= 0 && (plan.columns.property !== undefined || property !== '' || titled);
   const { buildings, warnings } = confirmed ? readUnits(table, plan.headingRow, plan.columns, property) : { buildings: [], warnings: [] };
   const result = compare(buildings, confirmed ? await knownBuildings(q) : []);
-  const review: ImportReview = { file, rows: top, ...plan, property, confirmed, changes: result.changes.map((x) => x.shown), same: result.same, warnings };
+  const review: ImportReview = { file, rows: top, ...plan, property, titled, confirmed, changes: result.changes.map((x) => x.shown), same: result.same, warnings };
   return { review, result, table };
 }
 
@@ -154,8 +155,9 @@ export function addImports(api: Hono<Env>, db: Db) {
     const id = key(c);
     const plan = await body(c, columnsBody);
     if (plan.columns.unit === undefined && plan.columns.property === undefined) throw stop(400, 'Pick the column with the apartments, or the one with the property codes.');
-    if (plan.columns.property === undefined && !plan.property) throw stop(400, 'Pick the column with the property code, or type the code for this file.');
     const { table } = await look(db, id);
+    if (plan.columns.property === undefined && !plan.property && !hasTitleRows(table, plan.headingRow, plan.columns))
+      throw stop(400, 'Pick the column with the property code, or type the code for this file.');
     if (!table[plan.headingRow]) throw stop(400, 'Pick the row with the headings.');
     await transaction(db, c.get('me').id, async (tx) => {
       await tx.query('update imports set property = $2 where id = $1', [id, plan.columns.property === undefined ? plan.property : '']);
