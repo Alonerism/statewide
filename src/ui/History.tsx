@@ -50,10 +50,12 @@ export function History({ data, buildingId, unitId }: { data: Data; buildingId: 
       {!items.length && <p className="empty">Nothing recorded yet. Past repairs can be added too, with the date they were done.</p>}
       {years.map((y) => {
         const list = items.filter((i) => yearOf(i.on) === y);
-        const total = list.reduce((sum, i) => sum + (i.cost ?? 0), 0);
+        // Insurance is far bigger than any repair, so the two never go into one number.
+        const paid = filter === 'insurance' ? 'insurance' : 'repair';
+        const total = list.reduce((sum, i) => sum + (i.kind === paid ? i.cost ?? 0 : 0), 0);
         return (
           <section className="year" key={y}>
-            <h3>{y}{total > 0 && <small>{money(total)}</small>}</h3>
+            <h3>{y}{total > 0 && <small>{money(total)} on {paid === 'repair' ? 'repairs' : 'insurance'}</small>}</h3>
             <ul className="rows">
               {list.map((i) => {
                 const body = (

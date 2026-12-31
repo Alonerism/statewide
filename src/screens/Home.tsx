@@ -35,14 +35,17 @@ export function Home({ data }: { data: Data }) {
   ];
   return (
     <main className="home">
-      <section className="scene" aria-label="Your buildings">
+      <section className={whole ? 'scene whole' : 'scene'} aria-label="Your buildings">
         <Sky />
         <div className="scene-head">
           <div>
             <h1>{hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}</h1>
             <p>{now ? `${plural(now, 'thing')} ${now === 1 ? 'needs' : 'need'} you now.` : 'Nothing is urgent right now.'} Pick a building to look inside.</p>
           </div>
-          <button onClick={() => setAdding(true)}><Plus /> Add building</button>
+          <div className="acts">
+            {many && <button onClick={() => setWhole(!whole)}>{whole ? 'Show only the busiest' : `See all ${data.buildings.length} buildings`}</button>}
+            <button onClick={() => setAdding(true)}><Plus /> Add building</button>
+          </div>
         </div>
         <div className="street-row">
           {street.map((b) => {
@@ -56,7 +59,6 @@ export function Home({ data }: { data: Data }) {
             );
           })}
         </div>
-        {many && <button className="quiet more" onClick={() => setWhole(!whole)}>{whole ? 'Show fewer buildings' : `Show all ${data.buildings.length} buildings`}</button>}
       </section>
 
       <section className="todo">

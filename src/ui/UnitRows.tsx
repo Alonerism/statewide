@@ -5,7 +5,7 @@ import { byLabel, leaseEnding } from '@/lib/logic';
 /** Rent of the occupied apartments together, in whole dollars. */
 export const rentOf = (units: Unit[]) => Math.round(units.reduce((s, u) => s + (u.tenant ? u.rent ?? 0 : 0), 0));
 
-/** Apartments with tenant, lease and rent. */
+/** Apartments with tenant, lease and rent. Cents only show on the apartment's own page. */
 export function UnitRows({ units }: { units: Unit[] }) {
   return (
     <ul className="rows flats">
@@ -17,7 +17,7 @@ export function UnitRows({ units }: { units: Unit[] }) {
               {u.tenant ? <b>{u.tenant}</b> : <b className="vacant">Vacant</b>}
               {u.leaseEndsOn && <small className={leaseEnding(u) ? 'bad' : ''}>Lease ends {showDay(u.leaseEndsOn)}</small>}
             </span>
-            {u.rent !== null && <span className="num">{money(u.rent)}</span>}
+            {u.rent !== null && <span className="num">{money(Math.round(u.rent))}</span>}
           </a>
         </li>
       ))}

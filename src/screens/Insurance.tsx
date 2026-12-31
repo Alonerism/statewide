@@ -11,6 +11,7 @@ export function Insurance({ data, view }: { data: Data; view: string }) {
   const [form, setForm] = useState<{ task: PolicyTask; buildingId?: string } | null>(null);
   const current = currentPolicies(data);
   const count = (level: string) => current.filter((p) => levelOf(p) === level).length;
+  const [onlyNeeds, setOnlyNeeds] = useState(false);
   const missing = data.buildings.reduce((n, b) => n + missingKinds(data, b.id).length, 0);
   const total = current.reduce((s, p) => s + (p.premium ?? 0), 0);
   const needs = [count('late') && `${count('late')} ended`, count('soon') && `${count('soon')} to renew soon`, missing && `${missing} missing`].filter(Boolean);
@@ -30,7 +31,8 @@ export function Insurance({ data, view }: { data: Data; view: string }) {
         <a {...tab('agents')}><UsersRound /> Agents</a>
         <a {...tab('calendar')}><CalendarDays /> Calendar</a>
       </nav>
-      {at === 'buildings' && <BuildingGrid {...show} onAdd={(b, kind) => setForm({ task: { do: 'add', kind }, buildingId: b.id })} />}
+      {at === 'buildings' && needs.length > 0 && <label className="check"><input type="checkbox" checked={onlyNeeds} onChange={(e) => setOnlyNeeds(e.target.checked)} /> Show only what needs attention</label>}
+      {at === 'buildings' && <BuildingGrid {...show} onlyNeeds={onlyNeeds && needs.length > 0} onAdd={(b, kind) => setForm({ task: { do: 'add', kind }, buildingId: b.id })} />}
       {at === 'agents' && <AgentBoard {...show} />}
       {at === 'calendar' && <EndCalendar {...show} />}
       {open && !form && <PolicyDialog data={data} policy={open} onClose={() => setOpenId(null)}
