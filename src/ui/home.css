@@ -11,25 +11,26 @@
 .skyline > .urgent-now { margin: 0 32px 14px; }
 
 .avenue { display: grid; grid-template-columns: repeat(var(--across), minmax(0, 1fr)); }
-.avenue > a { display: grid; grid-template-rows: subgrid; grid-row: span 3; justify-items: center; padding-top: 12px; color: inherit; text-decoration: none; }
-.avenue > a > .pin { grid-row: 1; align-self: end; z-index: 1; min-width: 30px; height: 30px; border-width: 2px; }
-.avenue .facade { grid-row: 2; align-self: end; --h: 10px; --gap: 3px; width: clamp(64px, calc(var(--columns) * 15px + 16px), calc(100% - 18px)); max-width: none; transform-origin: bottom; transition: transform .18s ease-out; }
+.avenue > a { display: grid; grid-template-rows: 1fr auto; grid-template-rows: subgrid; grid-row: span 2; justify-items: center; color: inherit; text-decoration: none; }
+.avenue > a > div:first-child { grid-row: 1; align-self: end; display: grid; justify-items: center; width: 100%; padding-top: 14px; }
+.avenue .pin { z-index: 1; min-width: 30px; height: 30px; border-width: 2px; }
+.avenue .facade { --h: 10px; --gap: 3px; width: clamp(64px, calc(var(--columns) * 15px + 16px), calc(100% - 18px)); max-width: none; transform-origin: bottom; transition: transform .18s ease-out; }
 .avenue .floor { grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); }
 .avenue .wall { padding: 9px 8px 0; }
 .avenue .roof { margin-top: 12px; }
 .avenue > a:hover .facade { transform: scale(1.06); }
-.house-sign { grid-row: 3; align-self: stretch; justify-self: stretch; display: grid; align-content: start; justify-items: center; gap: 1px; padding: 9px 6px 16px; border-top: 6px solid #9dbdf3; background: #fff; text-align: center; }
+.house-sign { grid-row: 2; align-self: stretch; justify-self: stretch; display: grid; align-content: start; justify-items: center; gap: 1px; padding: 9px 6px 16px; border-top: 6px solid #9dbdf3; background: #fff; text-align: center; }
 .house-sign .b-name { justify-items: center; font-size: 15px; font-weight: 650; line-height: 1.25; text-wrap: balance; }
 .house-sign .b-code { font-size: 17px; }
 .house-sign small { font-size: 14px; }
 .house-sign .vacant { justify-self: center; margin-top: 3px; padding: 0 9px; border-radius: 10px; font-weight: 600; }
 .avenue > a:hover .b-name { color: var(--blue); }
-.park { grid-row: span 3; display: grid; grid-template-rows: subgrid; grid-template-columns: repeat(3, auto); justify-content: center; gap: 0 14px; }
-.park i { grid-row: 1 / 3; }
-.park::after { content: ''; grid-row: 3; grid-column: 1 / -1; width: 100vw; border-top: 6px solid #9dbdf3; background: #fff; justify-self: center; }
-.park i { position: relative; align-self: end; width: 38px; height: 46px; margin-bottom: 14px; border-radius: 50% 50% 46% 46%; background: #6fc3a0; }
-.park i:nth-child(2) { width: 48px; height: 62px; background: #57b18d; }
-.park i::after { content: ''; position: absolute; left: calc(50% - 3px); top: 60%; bottom: -14px; width: 6px; border-radius: 3px; background: #7d5139; }
+.park { position: relative; display: grid; grid-row: span 2; grid-template-rows: subgrid; }
+.park > span { grid-row: 1; display: flex; align-items: flex-end; justify-content: center; gap: 14px; }
+.park::after { content: ''; grid-row: 2; border-top: 6px solid #9dbdf3; background: #fff; }
+.park i { position: relative; width: 36px; height: 44px; margin-bottom: 16px; border-radius: 50% 50% 46% 46%; background: #8fb8f7; }
+.park i:nth-child(2) { width: 46px; height: 60px; background: #6f9ff0; }
+.park i::after { content: ''; position: absolute; left: calc(50% - 3px); top: 62%; bottom: -16px; width: 6px; border-radius: 3px; background: #2f66d6; }
 
 .under-street { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 10px; }
 .under-street .legend { justify-content: flex-start; margin: 0; }

@@ -178,11 +178,24 @@ export function floors(units: Unit[], widest = WIDEST): Unit[][] | null {
   return all.some((row) => row.length > widest) ? null : all;
 }
 
-/** Even rows in plain order, for buildings whose labels don't say the floor. */
-export function evenRows(units: Unit[]): Unit[][] {
-  const perRow = Math.min(14, Math.max(2, Math.ceil(Math.sqrt(units.length * 1.3))));
-  const sorted = [...units].sort(byLabel);
-  return Array.from({ length: Math.ceil(sorted.length / perRow) }, (_, i) => sorted.slice(i * perRow, (i + 1) * perRow));
+/** The room for windows across a building's page, on the smallest computer, in pixels. */
+const ROOM = 840;
+export const WINDOW_GAP = 9;
+const LONGEST_ROW = 16;
+const MOST_ROWS = 7;
+/** What the longest label of these units needs. */
+export const windowWidth = (units: Unit[]) => Math.max(2, ...units.map((u) => u.label.length)) * 10 + 7;
+
+/**
+ * The rows of a drawn front, so that the whole building fits on one screen: its real floors, or else as many windows side by side as look like a building.
+ * A long floor goes in two or three rows, so its numbers stay together.
+ */
+export function frontRows(units: Unit[]): Unit[][] {
+  const most = Math.min(LONGEST_ROW, Math.floor(ROOM / (windowWidth(units) + WINDOW_GAP)));
+  const inRows = (list: Unit[], each: number) => Array.from({ length: Math.ceil(list.length / each) }, (_, i) => list.slice(i * each, (i + 1) * each));
+  const real = floors(units, Infinity)?.flatMap((floor) => inRows(floor, Math.ceil(floor.length / Math.ceil(floor.length / most))));
+  if (real && real.length <= MOST_ROWS) return real;
+  return inRows([...units].sort(byLabel), Math.min(most, Math.max(2, Math.ceil(Math.sqrt(units.length * 1.7)), Math.ceil(units.length / MOST_ROWS))));
 }
 
 /** Many buildings have no name of their own and go by their address. This is empty for those, so it isn't shown twice. */

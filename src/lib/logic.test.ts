@@ -3,7 +3,7 @@ import { sampleData } from '@/data/sample';
 import type { Data, Policy, Reminder, Unit } from '@/data/types';
 import { addDays, addMonths, daysBetween, today, twelveMonths } from './dates';
 import { renewalDraft } from './insurance';
-import { addressLine, byName, callLink, codeName, evenRows, floorOf, floors, getAlerts, getHistory, groupChecks, groupUninsured, missingFrom, nextDue, parseUnits, search, unitLight } from './logic';
+import { addressLine, byName, callLink, codeName, floorOf, floors, frontRows, getAlerts, getHistory, groupChecks, groupUninsured, missingFrom, nextDue, parseUnits, search, unitLight } from './logic';
 
 const NOW = '2026-12-30';
 const empty: Data = {
@@ -108,7 +108,11 @@ describe('building front', () => {
     expect(floors(['Rear', '1', '2', 'Front', '3'].map(unit))).toBeNull();
     expect(floors(['10562', '10562.5', '10564'].map(unit))).toBeNull();
     expect(floors(Array.from({ length: 45 }, (_, i) => unit(String(4601 + i))))).toBeNull();
-    expect(evenRows(['2', '10', '1'].map(unit)).flat().map((u) => u.label)).toEqual(['1', '2', '10']);
+    expect(frontRows(['2', '10', '1'].map(unit)).flat().map((u) => u.label)).toEqual(['1', '2', '10']);
+    // Two floors of 40: each keeps its numbers together, and the upper floor is on top.
+    const long = frontRows(Array.from({ length: 80 }, (_, i) => unit(String((i < 40 ? 101 : 161) + i))));
+    expect(long.map((r) => r.length)).toEqual([14, 14, 12, 14, 14, 12]);
+    expect(long[0][0].label).toBe('201');
     expect(floors([])).toBeNull();
   });
   it('gives odd labels their own row and keeps the floors', () => {

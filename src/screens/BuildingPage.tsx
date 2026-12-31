@@ -3,12 +3,13 @@ import { Pencil, Plus } from 'lucide-react';
 import type { Building, Data, Reminder } from '@/data/types';
 import { daysBetween, money, plural, relative, showDay, today, yearOf } from '@/lib/dates';
 import { t } from '@/lib/language';
-import { addressLine, getAlerts, getHistory, REMINDER_WARNING_DAYS } from '@/lib/logic';
-import { AlertList, Back } from '@/ui/bits';
+import { addressLine, frontRows, getAlerts, getHistory, REMINDER_WARNING_DAYS, windowWidth } from '@/lib/logic';
+import { AlertList } from '@/ui/bits';
 import { BuildingInsurance } from '@/ui/BuildingInsurance';
 import { Compare } from '@/ui/Compare';
+import { CameFrom } from '@/ui/CameFrom';
 import { BuildingName } from '@/ui/BuildingName';
-import { Front, Key, Sky, frontRows } from '@/ui/Facade';
+import { Front, Key, Sky } from '@/ui/Facade';
 import { BuildingForm, ReminderDoneForm, ReminderForm, RepairForm } from '@/ui/forms';
 import { KindIcon } from '@/ui/kind';
 import { UnitRows, rentOf, vacantIn } from '@/ui/UnitRows';
@@ -20,8 +21,8 @@ type Open =
   | { what: 'done'; reminder: Reminder }
   | null;
 
-/** Up to this many windows side by side, the building stands next to its name. */
-const BESIDE = 6;
+/** Up to this width in pixels, the building stands next to its name. */
+const BESIDE = 410;
 
 export function BuildingPage({ data, building: b, tab }: { data: Data; building: Building; tab: string }) {
   const [open, setOpen] = useState<Open>(null);
@@ -33,14 +34,14 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
   const reminders = data.reminders.filter((r) => r.buildingId === b.id && !r.closed).sort((x, y) => x.dueOn.localeCompare(y.dueOn));
 
   /** A large building takes the whole width, so all of it is seen at once. */
-  const long = Math.max(0, ...frontRows(units).map((r) => r.length)) > BESIDE;
+  const long = Math.max(0, ...frontRows(units).map((r) => r.length)) * (windowWidth(units) + 14) > BESIDE;
 
   return (
     <main>
       <section className={`scene inside ${tab ? 'slim' : long ? 'broad' : ''}`}>
         <Sky />
         <div className="about">
-          <Back href="home">{t('All buildings')}</Back>
+          <CameFrom data={data} href="home" label={t('All buildings')} />
           <h1><BuildingName building={b} stacked /></h1>
           {addressLine(b) && <p>{b.address}</p>}
           <p>{units.length ? `${plural(units.length, 'apartment')}, ${vacantIn(units)}` : t('No apartments yet')}{manager && <><br />{t('Manager: {name}', { name: manager.name })}</>}</p>

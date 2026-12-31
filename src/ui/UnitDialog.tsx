@@ -41,7 +41,7 @@ export function UnitFacts({ unit: u, spent }: { unit: Unit; spent: string }) {
   return (
     <dl className="unit-facts">
       <div className="unit-who"><dt>{u.tenant ? t('Tenant') : since ? t('Vacant since') : t('Vacant')}</dt>
-        <dd>{u.tenant || (since ? <>{showDay(since)}<small>{plural(daysBetween(since, today()), 'day')}</small></> : t('Nobody lives here'))}{u.phone && <a href={callLink(u.phone)}><Phone /> {u.phone}</a>}</dd></div>
+        <dd>{u.tenant || (since ? <>{showDay(since)}<small>{plural(daysBetween(since, today()), 'day')}</small></> : <>{t('Nobody lives here')}<small>{t('Since when is not on file.')}</small></>)}{u.phone && <a href={callLink(u.phone)}><Phone /> {u.phone}</a>}</dd></div>
       <div><dt>{t('Rent')}</dt><dd>{u.rent === null ? t('Not set') : t('{money} a month', { money: money(u.rent) })}</dd></div>
       {u.tenant && <div><dt>{t('Lease ends')}</dt><dd>{leaseShown(u)}{u.leaseEndsOn && leaseEnding(u) && <small className="bad">{relative(u.leaseEndsOn)}</small>}</dd></div>}
       <div><dt>{t('Repairs so far')}</dt><dd>{spent}</dd></div>
@@ -82,7 +82,7 @@ export function UnitDialog({ data, unit, onClose }: { data: Data; unit: Unit; on
                   </button></li>
                 ))}
               </ul>
-            ) : <p className="empty">{t('No repairs here so far.')}</p>}
+            ) : <p className="empty">{open.length ? t('Nothing else was repaired here so far.') : t('No repairs here so far.')}</p>}
           </section>
         </div>
         <div className="unit-side">

@@ -55,8 +55,10 @@ export function Home({ data }: { data: Data }) {
             const vacant = units.filter((u) => !u.tenant).length;
             return (
               <a key={b.id} href={`#building-${b.id}`}>
-                {mine.length > 0 && <span className={`pin ${mine.some((r) => r.urgent && r.status !== 'review') ? 'urgent' : ''}`} title={plural(mine.length, 'open repair')}>{mine.length}</span>}
-                <Facade data={data} building={b} small />
+                <div>
+                  {mine.length > 0 && <span className={`pin ${mine.some((r) => r.urgent && r.status !== 'review') ? 'urgent' : ''}`} title={plural(mine.length, 'open repair')}>{mine.length}</span>}
+                  <Facade data={data} building={b} small />
+                </div>
                 <span className="house-sign">
                   <BuildingName building={b} stacked />
                   <small>{plural(units.length, 'apartment')}</small>
@@ -66,7 +68,7 @@ export function Home({ data }: { data: Data }) {
             );
           })}
           {/* The street goes on to the end of the last row. */}
-          {missing > 0 && <span className="park" style={{ gridColumn: `span ${missing}` }} aria-hidden><i /><i /><i /></span>}
+          {missing > 0 && <span className="park" style={{ gridColumn: `span ${missing}` }} aria-hidden><span><i /><i /><i /></span></span>}
         </div>
       </section>
       <div className="under-street">

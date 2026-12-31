@@ -3,7 +3,7 @@ import { ChevronRight, Printer } from 'lucide-react';
 import { getHistory, type HistoryItem } from '@/lib/logic';
 import { titleShown } from '@/lib/problems';
 import { money, showDay, yearOf } from '@/lib/dates';
-import { typeOf, type RepairType } from '@/lib/repairTypes';
+import { typeClass, typeOf, type RepairType } from '@/lib/repairTypes';
 import type { Data } from '@/data/types';
 import { KindIcon } from './kind';
 import { StoryDialog } from './Story';
@@ -64,7 +64,7 @@ export function History({ data, buildingId, unitId }: { data: Data; buildingId: 
         return (
           <section className="year" key={y}>
             <h3>{y}{total > 0 && <small>{t(paid === 'repair' ? '{cost} on repairs' : '{cost} on insurance', { cost: money(total) })}</small>}</h3>
-            <ul className="rows">
+            <ul className="rows kind-rows">
               {list.map((i) => {
                 const body = (
                   <>
@@ -77,7 +77,7 @@ export function History({ data, buildingId, unitId }: { data: Data; buildingId: 
                     {i.repair && <ChevronRight className="go" aria-hidden />}
                   </>
                 );
-                return <li key={i.id}>{i.repair ? <button type="button" className="row-button" onClick={() => setStory(i.repair!.id)}>{body}</button> : <div>{body}</div>}</li>;
+                return <li key={i.id} className={i.repair ? `kind-card ${typeClass(i.repair)}` : 'kind-card not-repair'}>{i.repair ? <button type="button" className="row-button" onClick={() => setStory(i.repair!.id)}>{body}</button> : <div>{body}</div>}</li>;
               })}
             </ul>
           </section>

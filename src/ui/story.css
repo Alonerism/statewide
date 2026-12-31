@@ -19,6 +19,7 @@ dialog.wide-box { width: min(920px, calc(100vw - 24px)); }
 
 /* A row that opens a box instead of a page. */
 .row-button { display: flex; align-items: center; justify-content: flex-start; gap: 14px; width: 100%; min-height: 64px; padding: 9px 8px; border: 0; border-radius: 12px; background: none; color: var(--ink); font-weight: 400; text-align: left; }
+.rows > li > .row-button { width: calc(100% + 16px); margin: 0 -8px; }
 .row-button:hover { background: #f4f8ff; }
 .row-button b { display: block; }
 .row-button small { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
@@ -27,3 +28,10 @@ dialog.wide-box { width: min(920px, calc(100vw - 24px)); }
 /* The totals close the history, in the middle and under a line. */
 .all-told { width: min(620px, 100%); margin: 40px auto 0; padding: 24px 28px; border-radius: 22px; background: #f4f8ff; }
 .all-told .sum-up { max-width: none; margin-top: 10px; }
+/* The history, each entry in the color of its kind. */
+.kind-rows { display: grid; gap: 8px; margin-top: 12px; }
+.kind-rows > li + li { border-top: 1.5px solid color-mix(in srgb, var(--type) 32%, #fff); }
+.kind-rows > .not-repair { --type: #9dbdf3; --type-soft: #fff; }
+.kind-rows > li > :is(.row-button, div) { width: 100%; min-height: 62px; margin: 0; padding: 8px 16px 8px 12px; border-radius: 8px; background: none; }
+.kind-rows > li > .row-button:hover { background: #ffffff99; }
+.kind-rows .kind { background: #fff; }
