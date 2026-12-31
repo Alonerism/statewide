@@ -86,6 +86,14 @@ describe('comparing', () => {
     const { buildings } = await read('Prop,Unit,Tenant,Lease To\n670,1,New,02/31/2027');
     expect(compare(buildings, known([unit('1')])).changes[0].shown.fields.map((f) => f.field)).toEqual(['tenant', 'phone']);
   });
+  it('adds buildings from a list of properties that has no apartments', async () => {
+    const { buildings, warnings } = await read('Property List\nCode,Property Name,Address,Units,Rent\n205,,205 Example St,12,1000\n0610,Maple,610 Example Ave,3,500\nPrinted today\nTotal,,,15,1500'.replace('Code', 'Property'));
+    expect(warnings).toEqual([]);
+    expect(buildings).toEqual([{ code: '205', name: '', address: '205 Example St', units: [] }, { code: '0610', name: 'Maple', address: '610 Example Ave', units: [] }]);
+    const result = compare(buildings, known([unit('1')]).map((b) => ({ ...b, code: '610', yardi_code: null })));
+    expect(result.changes.map((c) => c.shown)).toMatchObject([{ kind: 'building', buildingName: '205 Example St', fields: [{ field: 'address', to: '205 Example St' }] }]);
+    expect(result.links).toMatchObject([{ table: 'buildings', code: '0610' }]);
+  });
   it('lists what the file has not got, with nothing to approve', () => {
     const r = compare(file({ code: '1' }), known([unit('1'), unit('2')]));
     expect(r.changes.map((c) => [c.shown.kind, c.shown.label, c.step])).toEqual([['missing', '2', null]]);

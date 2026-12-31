@@ -155,7 +155,7 @@ function Columns({ review, onDone }: { review: ImportReview; onDone: (r: ImportR
       <p className="facts">Check what each column holds. You do this once for each kind of report.</p>
       <Form submit="Show what would change" onSubmit={async () => {
         setWrong('');
-        if (columns.unit === undefined) return setWrong('Pick the column with the apartments.');
+        if (columns.unit === undefined && columns.property === undefined) return setWrong('Pick the column with the apartments, or the one with the property codes.');
         try {
           onDone(await setImportColumns(review.file.id, { headingRow, columns, property: columns.property === undefined ? property.trim() : '' }));
         } catch (e) {
@@ -188,8 +188,9 @@ function Columns({ review, onDone }: { review: ImportReview; onDone: (r: ImportR
         <div className="two">
           <Field label="Which row has the headings?" value={String(headingRow)} onChange={(v) => setHeadingRow(Number(v))}
             options={review.rows.map((row, r) => ({ value: String(r), label: `Row ${r + 1}: ${row.filter(Boolean).slice(0, 3).join(', ') || 'empty'}` }))} />
-          {columns.property === undefined && <Field label="Property code in Yardi" required value={property} onChange={setProperty} hint="No column has it, so the whole file counts as this one building." />}
+          {columns.unit !== undefined && columns.property === undefined && <Field label="Property code in Yardi" required value={property} onChange={setProperty} hint="No column has it, so the whole file counts as this one building." />}
         </div>
+        {columns.unit === undefined && <p className="facts">No column has apartments, so this file only adds buildings.</p>}
         {wrong && <p role="alert" className="bad">{wrong}</p>}
       </Form>
     </>

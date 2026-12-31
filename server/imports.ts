@@ -153,7 +153,7 @@ export function addImports(api: Hono<Env>, db: Db) {
   api.put('/imports/:id/columns', async (c) => {
     const id = key(c);
     const plan = await body(c, columnsBody);
-    if (plan.columns.unit === undefined) throw stop(400, 'Pick the column with the apartment.');
+    if (plan.columns.unit === undefined && plan.columns.property === undefined) throw stop(400, 'Pick the column with the apartments, or the one with the property codes.');
     if (plan.columns.property === undefined && !plan.property) throw stop(400, 'Pick the column with the property code, or type the code for this file.');
     const { table } = await look(db, id);
     if (!table[plan.headingRow]) throw stop(400, 'Pick the row with the headings.');

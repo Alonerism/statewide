@@ -134,8 +134,31 @@ function day(text: string): string | null {
   return date.getUTCMonth() === m - 1 && date.getUTCDate() === d ? date.toISOString().slice(0, 10) : null;
 }
 
+/** A list of properties has no column with apartments. Then each row is a building. */
+function readProperties(table: Table, headingRow: number, columns: ImportColumns) {
+  const warnings: string[] = [];
+  const buildings = new Map<string, FileBuilding>();
+  const headings = JSON.stringify(table[headingRow]);
+  table.slice(headingRow + 1).forEach((row, i) => {
+    const get = (f: 'property' | 'building' | 'address') => (columns[f] === undefined ? '' : (row[columns[f]!] ?? '').slice(0, 200));
+    const code = get('property');
+    if (!code || /total/i.test(code) || JSON.stringify(row) === headings) return;
+    const [name, address] = [get('building'), get('address')];
+    // Titles and footers fill a single cell.
+    if ((columns.building !== undefined || columns.address !== undefined) && !name && !address) return;
+    if (code.length > 30) return void warnings.push(`Row ${headingRow + i + 2}: “${code}” does not look like a property code.`);
+    const before = buildings.get(same(code));
+    if (!before) buildings.set(same(code), { code, name, address, units: [] });
+    else if ((name && name !== before.name) || (address && address !== before.address)) warnings.push(`${code} is there more than once. Used the first one.`);
+  });
+  return { buildings: [...buildings.values()], warnings: short(warnings) };
+}
+
+const short = (warnings: string[]) => (warnings.length > 50 ? [...warnings.slice(0, 50), `And ${warnings.length - 50} more.`] : warnings);
+
 /** Turns rows into buildings with apartments. Titles, totals and blank lines have no apartment and are passed over. */
 export function readUnits(table: Table, headingRow: number, columns: ImportColumns, property: string): { buildings: FileBuilding[]; warnings: string[] } {
+  if (columns.unit === undefined) return readProperties(table, headingRow, columns);
   const warnings: string[] = [];
   const buildings = new Map<string, FileBuilding>();
   const found = new Map<string, FileUnit>();
@@ -188,7 +211,7 @@ export function readUnits(table: Table, headingRow: number, columns: ImportColum
       for (const [k, v] of Object.entries(line)) if (before[k as keyof FileUnit] === undefined || before[k as keyof FileUnit] === '') Object.assign(before, { [k]: v });
     }
   });
-  return { buildings: [...buildings.values()], warnings: warnings.length > 50 ? [...warnings.slice(0, 50), `And ${warnings.length - 50} more.`] : warnings };
+  return { buildings: [...buildings.values()], warnings: short(warnings) };
 }
 
 export interface KnownUnit { id: string; label: string; yardi_code: string | null; tenant: string; phone: string; rent: number | null; lease_ends_on: string | null }
@@ -229,12 +252,14 @@ export function compare(file: FileBuilding[], known: KnownBuilding[]): Compariso
       const name = fb.name || fb.address || `Property ${fb.code}`;
       add({
         kind: 'building', buildingName: name, label: '',
-        fields: [...(fb.address ? [{ field: 'address' as const, from: '', to: fb.address }] : []), { field: 'apartments', from: '', to: fb.units.map((u) => u.code).join(', ') }],
+        fields: [...(fb.address ? [{ field: 'address' as const, from: '', to: fb.address }] : []), ...(fb.units.length ? [{ field: 'apartments' as const, from: '', to: fb.units.map((u) => u.code).join(', ') }] : [])],
       }, { do: 'building', building: { ...fb, name } });
       continue;
     }
     used.add(b.id);
     if (!b.yardi_code) out.links.push({ table: 'buildings', id: b.id, code: fb.code });
+    // From a list of properties. It says nothing about apartments, so none are missing.
+    if (!fb.units.length) continue;
     const matched = new Set<string>();
     for (const fu of fb.units) {
       const left = b.units.filter((u) => !matched.has(u.id));

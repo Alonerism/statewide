@@ -55,7 +55,8 @@ The server checks this on every request, in `app.ts` and `data.ts`. The screens 
 
 ## Files from Yardi
 
-The office adds a rent roll or unit list as `.xlsx` or `.csv`. The first time a kind of report comes in, someone checks which
+The office adds a rent roll, unit list or property list as `.xlsx` or `.csv`. A property list has no apartments, so it only adds
+buildings. The first time a kind of report comes in, someone checks which
 column holds what. After that, files with the same headings go straight to a list of new, changed and missing apartments. Only
 the changes that the office ticks are saved. Nothing is deleted, and repairs, photos, notes and insurance are never touched.
 
