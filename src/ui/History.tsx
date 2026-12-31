@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Printer } from 'lucide-react';
 import { getHistory, type HistoryItem } from '@/lib/logic';
 import { money, showDay, yearOf } from '@/lib/dates';
 import { typeOf, type RepairType } from '@/lib/repairTypes';
@@ -45,6 +46,7 @@ export function History({ data, buildingId, unitId }: { data: Data; buildingId: 
         </div>
       )}
       {repairs.length >= WORTH_A_CHART && <Timeline data={data} repairs={repairs} showUnit={unitId === undefined} type={type} onType={setType} />}
+      {items.length > 0 && <button className="quiet print" onClick={() => print()}><Printer /> Print this history</button>}
       {!items.length && <p className="empty">Nothing recorded yet. Past repairs can be added too, with the date they were done.</p>}
       {years.map((y) => {
         const list = items.filter((i) => yearOf(i.on) === y);

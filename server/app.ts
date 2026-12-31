@@ -280,11 +280,12 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
   api.get('/data', compress(), etag({ weak: true }), async (c) => {
     const seen = c.get('seen');
     const me = seen ?? c.get('me');
-    const users = seen || me.role === 'office' ? await listUsers(db) : [];
+    const everyone = me.role === 'manager' && !seen ? [] : await listUsers(db);
+    const users = seen || me.role === 'office' ? everyone : [];
     c.header('cache-control', 'private, no-cache');
     c.header('vary', 'x-view-as', { append: true });
     const viewedBy = seen ? { id: c.get('me').id, name: c.get('me').name } : null;
-    return c.json({ me, viewedBy, users, data: await readAll(db, me, users) });
+    return c.json({ me, viewedBy, users, data: await readAll(db, me, everyone) });
   });
 
   const canSee = (me: User, buildingId: string) => me.role !== 'manager' || me.buildingIds.includes(buildingId);
@@ -524,11 +525,33 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     return c.json(linkTo('m', await change(c, (tx) => createHomeLink(tx, me.id))));
   });
 
+  /** A manager takes back their own request. Once the office passed it on, only the office can stop it. */
+  api.post('/repairs/:id/cancel', async (c) => {
+    const me = c.get('me');
+    const repairId = key(c);
+    noDispatcher(me);
+    await change(c, async (tx) => {
+      const { rows } = await tx.query('select reported_by_id, building_id, status, sent_back, earlier, deleted_at from repairs where id = $1 for update', [repairId]);
+      const r = rows[0];
+      if (!r || !canSee(me, r.building_id) || r.reported_by_id !== me.id) throw stop(404, 'That request is not one of yours.');
+      if (r.deleted_at) return;
+      if (r.status !== 'new' || r.sent_back || r.earlier.length) throw stop(409, 'The office is already working on this. Call them to cancel it.');
+      await tx.query('update repairs set deleted_at = now() where id = $1', [repairId]);
+    });
+    return send(c, {});
+  });
+
   // The office only, from here on
 
   api.use(async (c, next) => {
     if (c.get('me').role !== 'office') throw stop(403, 'Only the office can do that.');
     await next();
+  });
+
+  api.put('/office', async (c) => {
+    const { urgentPhone } = await body(c, z.object({ urgentPhone: phoneNumber }));
+    await change(c, (tx) => tx.query('update office set urgent_phone = $1', [urgentPhone]));
+    return send(c, { urgentPhone });
   });
 
   api.post('/repairs/:id/send-back', async (c) => {

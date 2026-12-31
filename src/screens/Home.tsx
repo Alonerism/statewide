@@ -2,30 +2,31 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { Data } from '@/data/types';
 import { plural } from '@/lib/dates';
-import { byName, getAlerts, groupUninsured, leaseEnding } from '@/lib/logic';
+import { byName, getAlerts, groupChecks, groupUninsured, leaseEnding } from '@/lib/logic';
 import { AlertList } from '@/ui/bits';
 import { Facade, Sky } from '@/ui/Facade';
 import { BuildingForm } from '@/ui/forms';
 
 const SHOWN = 5;
 
-/** The street holds this many buildings. With more, the ones with open repairs come first. */
-const STREET = 8;
+/** With more buildings than this, the street is one row of the busiest, so what needs attention stays on the first screen. */
+const MANY = 8;
+const ROW = 4;
 
 export function Home({ data }: { data: Data }) {
   const [adding, setAdding] = useState(false);
   const [whole, setWhole] = useState(false);
   const [all, setAll] = useState(false);
-  const alerts = groupUninsured(getAlerts(data));
+  const alerts = groupChecks(groupUninsured(getAlerts(data)));
   const now = alerts.filter((a) => a.level === 'late').length;
   const hour = new Date().getHours();
   const open = data.repairs.filter((r) => r.status !== 'done');
   const work = (id: string) => open.filter((r) => r.buildingId === id).reduce((n, r) => n + (r.urgent ? 100 : 1), 0);
-  const many = data.buildings.length > STREET;
+  const many = data.buildings.length > MANY;
   const sorted = [...data.buildings].sort(byName);
-  const street = !many ? data.buildings : whole ? sorted : sorted.sort((a, b) => work(b.id) - work(a.id)).slice(0, STREET);
+  const street = !many ? data.buildings : whole ? sorted : sorted.sort((a, b) => work(b.id) - work(a.id)).slice(0, ROW);
   const figures: [number, string, string][] = [
-    [open.filter((r) => r.status !== 'review').length, 'open repairs', 'repairs'],
+    [open.filter((r) => r.status !== 'review').length, 'repairs not fixed yet', 'repairs'],
     [open.filter((r) => r.status === 'review').length, 'finished, to check', 'check'],
     [data.units.filter((u) => !u.tenant).length, 'vacant apartments', 'apartments-vacant'],
     [data.units.filter((u) => leaseEnding(u)).length, 'leases ending soon', 'apartments-ending'],

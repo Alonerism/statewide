@@ -75,6 +75,7 @@ function merge(saved: Saved[]) {
       workers: s.workers ? upsertAll(data.workers ?? [], s.workers) : data.workers,
       policies: upsertAll(data.policies, s.policies),
       reminders: upsertAll(data.reminders, s.reminders),
+      urgentPhone: s.urgentPhone ?? data.urgentPhone,
     };
   }
   tell();
@@ -267,6 +268,20 @@ export function saveWorker(draft: Draft<Worker>): string {
 export function deleteWorker(id: string) {
   set({ ...data, workers: data.workers?.filter((w) => w.id !== id) });
   send({ method: 'DELETE', path: `/workers/${id}` });
+}
+
+/** A manager takes back their own request. The server refuses once the office has passed it on. True once it is gone. */
+export async function cancelRequest(id: string): Promise<boolean> {
+  if (!LIVE) return set({ ...data, repairs: data.repairs.filter((r) => r.id !== id) });
+  const gone = await deliver({ method: 'POST', path: `/repairs/${id}/cancel` });
+  if (gone) set({ ...data, repairs: data.repairs.filter((r) => r.id !== id) });
+  return gone;
+}
+
+/** Office only. Empty hides it from the managers. */
+export function saveUrgentPhone(urgentPhone: string) {
+  set({ ...data, urgentPhone });
+  send({ method: 'PUT', path: '/office', body: { urgentPhone } });
 }
 
 export function deleteRepair(id: string) {

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 export interface View {
   id: string;
@@ -12,8 +12,14 @@ export function ViewBar({ views, at, onPick, children }: { views: View[]; at: st
   const now = views.find((v) => v.id === at);
   const kinds = [...new Set(views.map((v) => v.does))];
   const same = views.filter((v) => v.does === now?.does);
+  const bar = useRef<HTMLDivElement>(null);
+  // On a phone the bar is wider than the screen.
+  useEffect(() => {
+    const on = bar.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (on && bar.current) bar.current.scrollLeft = on.offsetLeft - 40;
+  }, [now?.does]);
   return (
-    <div className="viewbar">
+    <div className="viewbar" ref={bar}>
       <nav aria-label="Switch view">
         <span>View as</span>
         {kinds.map((does) => <button key={does} type="button" aria-pressed={does === now?.does} onClick={() => { if (does !== now?.does) onPick(views.find((v) => v.does === does)!.id); }}>{does}</button>)}

@@ -189,6 +189,8 @@ export interface Data {
   managers: Manager[];
   dispatchers?: Dispatcher[];
   workers?: Worker[];
+  /** Whom managers call when something can't wait. Empty until the office fills it in. */
+  urgentPhone?: string;
   buildings: Building[];
   units: Unit[];
   repairs: Repair[];

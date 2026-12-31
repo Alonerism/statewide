@@ -3,7 +3,7 @@ import { sampleData } from '@/data/sample';
 import type { Data, Policy, Reminder, Unit } from '@/data/types';
 import { addDays, addMonths, daysBetween, today, twelveMonths } from './dates';
 import { renewalDraft } from './insurance';
-import { addressLine, evenRows, floorOf, floors, getAlerts, getHistory, groupUninsured, nextDue, parseUnits, search, unitLight } from './logic';
+import { addressLine, evenRows, floorOf, floors, getAlerts, getHistory, groupChecks, groupUninsured, nextDue, parseUnits, search, unitLight } from './logic';
 
 const NOW = '2026-12-30';
 const empty: Data = {
@@ -83,6 +83,18 @@ describe('repairs on the list', () => {
     expect(list({})).toEqual([]);
     expect(list({ sentBack: 'Still drips' })[0].detail).toContain('pass it on again');
   });
+  it('does not forget a job that was passed on', () => {
+    const old = { status: 'scheduled', worker: '', reportedOn: addDays(today(), -9) };
+    expect(list(old)[0].detail).toContain('no worker yet after 9 days');
+    expect(list({ ...old, worker: 'Manny' })).toEqual([]);
+    expect(list({ ...old, worker: 'Manny', reportedOn: addDays(today(), -14) })[0].detail).toContain('Manny has it');
+  });
+  it('puts finished work on one line, and what the manager calls unfixed apart', () => {
+    const d = sampleData();
+    const review = { ...d.repairs[0], status: 'review' as const, doneOn: null };
+    const alerts = getAlerts({ ...empty, buildings: d.buildings, repairs: ['', 'yes', 'no'].map((managerSays, i) => ({ ...review, id: `r${i}`, managerSays: managerSays as 'yes' })) }, today());
+    expect(groupChecks(alerts).filter((a) => !a.id.startsWith('uninsured')).map((a) => [a.level, a.title.replace(review.title, 'X')])).toEqual([['late', 'Not fixed: X'], ['soon', '2 finished jobs to check']]);
+  });
 });
 
 describe('building front', () => {
@@ -161,6 +173,13 @@ describe('search', () => {
     expect(search(d, 'dana').some((h) => h.href.startsWith('unit-'))).toBe(true);
     expect(search(d, '5550110')[0].detail).toContain('555-0110');
     expect(search(d, '  ')).toEqual([]);
+  });
+  it('finds repairs by worker and by number, and managers by name', () => {
+    const d = sampleData();
+    const r = d.repairs.find((x) => x.status === 'done' && x.worker)!;
+    expect(search(d, `#${r.number}`)[0].href).toBe(`repair-${r.id}`);
+    expect(search(d, r.worker)[0].detail).toContain(r.worker);
+    expect(search(d, d.managers[0].name)[0].detail).toContain('Manager');
   });
 });
 

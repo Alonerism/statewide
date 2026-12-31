@@ -39,7 +39,7 @@ export function VisitCalendar({ data, repairs }: { data: Data; repairs: Repair[]
             <section key={day} className={`${visits.length ? '' : 'no-visits'} ${day === now ? 'this-day' : ''} ${day < now ? 'gone' : ''}`}>
               <h3>{weekday(day)} <b>{Number(day.slice(8))}</b>{day === now && <small> Today</small>}</h3>
               {visits.map((r) => (
-                <a key={r.id} className={`due-date ${level(r)}`} href={`#repair-${r.id}`}><span>{r.title}<small>{place(data, r)}</small>{r.worker && <small>{r.worker}</small>}</span></a>
+                <a key={r.id} title={[place(data, r), r.worker].filter(Boolean).join('. ')} className={`due-date ${level(r)}`} href={`#repair-${r.id}`}><span>{r.title}<small>{unitName(data, r.unitId)}</small></span></a>
               ))}
             </section>
           );

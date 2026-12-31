@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CircleUserRound, ClipboardCheck, DoorOpen, FileUp, House, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
 import { LIVE, finishWork, resetSample, setViewer, useData, useSession, useViewer, viewAs } from '@/data/store';
-import { addressLine, search, unitName } from '@/lib/logic';
+import { MOST_HITS, addressLine, search, unitName } from '@/lib/logic';
 import { useRoute } from '@/lib/route';
 import { ChoosePassword, EnterWithLink, Loading, SignIn } from '@/screens/Account';
 import { Apartments } from '@/screens/Apartments';
@@ -62,7 +62,8 @@ function SearchBox({ data }: { data: Data }) {
         onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) { location.hash = hits[0].href; setText(''); } }} />
       {text.trim() && (
         <ul className="hits rows">
-          {hits.map((h) => <li key={h.id}><a href={`#${h.href}`} onClick={() => setText('')}><span className="grow"><b>{h.title}</b><small>{h.detail}</small></span></a></li>)}
+          {hits.slice(0, MOST_HITS).map((h) => <li key={h.id}><a href={`#${h.href}`} onClick={() => setText('')}><span className="grow"><b>{h.title}</b><small>{h.detail}</small></span></a></li>)}
+          {hits.length > MOST_HITS && <li className="empty">There are more. Type another word, such as the building.</li>}
           {!hits.length && <li className="empty">Nothing matches “{text.trim()}”.</li>}
         </ul>
       )}
@@ -159,7 +160,7 @@ function Office({ route }: { route: string }) {
           <nav aria-label="Main">
             <a {...tab('home', ['home', 'building'])}><House /> Home</a>
             <a {...tab('repairs', ['repairs', 'repair', 'workers'])}><Wrench /> Repairs{fresh > 0 && <em aria-label={`${fresh} to pass on`}>{fresh}</em>}</a>
-            <a {...tab('check', ['check'])}><ClipboardCheck /> Weekly check{waiting > 0 && <em aria-label={`${waiting} to check`}>{waiting}</em>}</a>
+            <a {...tab('check', ['check'])}><ClipboardCheck /> <span><span className="wide">Weekly </span>check</span>{waiting > 0 && <em aria-label={`${waiting} to check`}>{waiting}</em>}</a>
             <a {...tab('apartments', ['apartments', 'unit'])}><DoorOpen /> Apartments</a>
             <a {...tab('insurance', ['insurance'])}><ShieldCheck /> Insurance</a>
           </nav>

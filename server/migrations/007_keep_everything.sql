@@ -23,3 +23,12 @@ alter table imports add column as_of date;
 
 -- Why the worker could not finish yet, such as a missing part or nobody home. Empty once that no longer holds.
 alter table repairs add column stuck text not null default '';
+
+-- One row for the whole office.
+create table office (
+  id            text primary key default 'office' check (id = 'office'),
+  -- Whom a manager calls when something can't wait. Empty until the office fills it in.
+  urgent_phone  text not null default ''
+);
+insert into office default values;
+create trigger log_change after insert or update or delete on office for each row execute function log_change();

@@ -17,7 +17,7 @@ export function messageFor(data: Data, r: Repair, link: string): string {
     r.sentBack && `Still wrong: ${r.sentBack}`,
     r.scheduledOn && `Visit: ${showDay(r.scheduledOn)}`,
     unit?.tenant && `Tenant: ${unit.tenant}${unit.phone ? `, ${unit.phone}` : ''}`,
-    `When it is fixed, open this: ${link}`,
+    `Open this when you get there, and add a photo before and after: ${link}`,
   ].filter(Boolean).join('\n');
 }
 
@@ -33,15 +33,20 @@ export function PassOn({ data, repairs, again = false }: { data: Data; repairs: 
   const [text, setText] = useState('');
   const [page, setPage] = useState('');
   const [wrong, setWrong] = useState('');
-  const many = repairs.length > 1;
+  /** The jobs in the copied message. The list on screen can change before "I sent it" is pressed. */
+  const [copiedJobs, setCopiedJobs] = useState<string[]>([]);
+  const many = (state === 'idle' ? repairs : copiedJobs).length > 1;
   /** The jobs show up on the dispatcher's page. Without one, the message goes to a worker, with links. */
   const to = data.dispatchers?.[0];
   const mark = () => {
-    repairs.filter((r) => r.status === 'new').forEach((r) => updateRepair(r.id, { status: 'scheduled' }));
-    toast(many ? `${repairs.length} jobs marked as passed on` : 'Marked as passed on');
+    const sent = data.repairs.filter((r) => copiedJobs.includes(r.id) && r.status === 'new');
+    sent.forEach((r) => updateRepair(r.id, { status: 'scheduled' }));
+    setState('idle');
+    toast(many ? `${sent.length} jobs marked as passed on` : 'Marked as passed on', () => sent.forEach((r) => updateRepair(r.id, { status: 'new' })));
   };
   const copy = async () => {
     setWrong('');
+    setCopiedJobs(repairs.map((r) => r.id));
     const message = to ? Promise.resolve(headsUp(data, repairs)) : Promise.all(repairs.map((r) => createJobLink(r.id))).then((links) => {
       setPage(LIVE ? links[0] : `#job-${repairs[0].id}`);
       return repairs.map((r, i) => messageFor(data, r, links[i])).join('\n\n');
@@ -56,7 +61,7 @@ export function PassOn({ data, repairs, again = false }: { data: Data; repairs: 
     }
   };
   if (state === 'idle') {
-    return <div className="pass"><button type="button" className={again ? undefined : 'primary'} onClick={() => void copy()}><Copy /> {again ? 'Copy the message again' : many ? `Copy one message with all ${repairs.length}` : 'Copy the message'}</button>{wrong && <p role="alert" className="bad">{wrong}</p>}</div>;
+    return <div className="pass"><button type="button" className={again ? undefined : 'primary'} onClick={() => void copy()}><Copy /> {again ? 'Copy the message again' : many ? `Copy one message with ${repairs.length} jobs` : 'Copy the message'}</button>{wrong && <p role="alert" className="bad">{wrong}</p>}</div>;
   }
   return (
     <div className="pass open">
@@ -70,10 +75,10 @@ export function PassOn({ data, repairs, again = false }: { data: Data; repairs: 
           </>
         )}
         {!many && !to && <a className="button" href={page} target={LIVE ? '_blank' : undefined} rel="noreferrer">See the worker’s page</a>}
-        {!many && LIVE && again && <button type="button" className="quiet" onClick={() => void removeJobLinks(repairs[0].id).then(() => { setState('idle'); toast('All links to this job are off'); }, (e: Error) => setWrong(e.message))}>Turn off the links</button>}
+        {!many && LIVE && again && <button type="button" className="quiet" onClick={() => void removeJobLinks(copiedJobs[0]).then(() => { setState('idle'); toast('All links to this job are off'); }, (e: Error) => setWrong(e.message))}>Turn off the links</button>}
       </div>
       {wrong && <p role="alert" className="bad">{wrong}</p>}
-      {many && <small>Marks {plural(repairs.length, 'job')} as passed on.</small>}
+      {many && <small>Marks these {plural(copiedJobs.length, 'job')} as passed on.</small>}
     </div>
   );
 }

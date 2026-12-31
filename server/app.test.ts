@@ -491,7 +491,8 @@ describe.skipIf(!base)('server', () => {
       expect(data.units.every((u) => places.has(u.id) && u.rent === null && !u.notes && u.leaseEndsOn === null)).toBe(true);
       expect(data.units.find((u) => u.id === 'b2-402')?.phone).toBeTruthy();
       expect(data.buildings.every((b) => !b.notes)).toBe(true);
-      expect([users, data.managers, data.policies, data.reminders, data.dispatchers]).toEqual([[], [], [], [], []]);
+      expect(data.managers.flatMap((m) => m.buildingIds).every((b) => data.buildings.some((x) => x.id === b))).toBe(true);
+      expect([users, [], data.policies, data.reminders, data.dispatchers]).toEqual([[], [], [], [], []]);
       expect((await office.data()).data.dispatchers).toContainEqual({ id: 'd1', name: 'Sam Sender', phone: '' });
     });
     it('gives the job to someone on the list, or to someone else', async () => {
@@ -658,6 +659,21 @@ describe.skipIf(!base)('server', () => {
       expect(await office.repair('n3')).toMatchObject({ worker: 'Robert Lee', workerPhone: '818 555 0111' });
       expect((await viaJob(token, 'GET', '/job')).status).toBe(200);
       expect(await office.status('PUT', '/workers/n9', { name: 'Robert Lee', phone: 'abc 12', email: '' })).toBe(400);
+    });
+    it('lets a manager take back a request until the office acts on it', async () => {
+      await ramon.ask('POST', '/repairs', request('n5'));
+      const celia = await enter('m2');
+      expect(await celia.status('POST', '/repairs/n5/cancel')).toBe(404);
+      for (let i = 0; i < 2; i++) expect(await ramon.status('POST', '/repairs/n5/cancel')).toBe(200);
+      expect(await office.repair('n5')).toBeUndefined();
+      expect((await db.query("select user_id from changes where record_id = 'n5' and after ->> 'deleted_at' is not null")).rows[0].user_id).toBe('m1');
+      expect(await ramon.status('POST', '/repairs/n3/cancel')).toBe(409);
+    });
+    it('shows managers the number for urgent calls, which only the office sets', async () => {
+      expect(await ramon.status('PUT', '/office', { urgentPhone: '818 555 0100' })).toBe(403);
+      expect((await ramon.data()).data.urgentPhone).toBe('');
+      expect(await office.status('PUT', '/office', { urgentPhone: '818 555 0100' })).toBe(200);
+      expect((await ramon.data()).data.urgentPhone).toBe('818 555 0100');
     });
     it('refuses a year or a cost that can only be a slip', async () => {
       expect(await ramon.status('POST', '/repairs', request('n4', { reportedOn: '0202-12-30' }))).toBe(400);
