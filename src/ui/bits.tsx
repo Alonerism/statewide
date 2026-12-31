@@ -154,7 +154,7 @@ export function Status({ repair: r }: { repair: Repair }) {
   if (r.status === 'new' && r.sentBack) return <span className="tag urgent">{t('Still open')}</span>;
   if (r.urgent) return <span className="tag urgent">{t('Urgent')}</span>;
   if (r.status === 'scheduled' && r.scheduledOn && r.scheduledOn < today()) return <span className="tag review">{t('Visit was {day}', { day: showDay(r.scheduledOn, false) })}</span>;
-  if (r.status === 'scheduled') return <span className="tag open">{r.scheduledOn ? t('Visit {day}', { day: showDay(r.scheduledOn, false) }) : t('Passed on')}</span>;
+  if (r.status === 'scheduled') return <span className="tag open">{r.scheduledOn ? t('Visit {day}', { day: showDay(r.scheduledOn, false) }) : r.worker ? t('No visit date yet') : t('Needs a worker')}</span>;
   return <span className="tag new">{t('New')}</span>;
 }
 

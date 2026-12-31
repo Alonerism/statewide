@@ -38,7 +38,7 @@ import { t } from '@/lib/language';
 
 function Screen({ data, route }: { data: Data; route: string }) {
   const [page, id = '', ...rest] = route.split('-');
-  if (page === 'repairs') return <Repairs data={data} view={id} />;
+  if (page === 'repairs') return <Repairs data={data} route={route} />;
   if (page === 'workers') return <main className="column"><Back href="repairs-workers">{t('Repairs')}</Back><div className="title"><h1>{t('Workers')}</h1><AddWorker /></div><WorkerList data={data} /></main>;
   if (page === 'check') return <Check key={route} data={data} repairId={route.slice(6)} />;
   if (page === 'people' && LIVE) return <People data={data} />;
@@ -178,7 +178,7 @@ function Office({ route }: { route: string }) {
     const name = job ? '' : (manager?.name ?? data.dispatchers?.[0]?.name ?? '').split(' ')[0];
     return <>{bar}<Toasts /><PhoneView key={job ? `job-${job.id}` : viewer} data={data} viewer={job ? 'office' : viewer} job={job}
       title={job ? t('The worker’s phone') : name ? t('{name}’s phone', { name }) : t('The phone that sends workers')}
-      about={job ? t('A worker gets a text with a link. It opens one job, with nothing to install and no password.') : manager ? t('A manager reports a problem here, and says at the end if it is fixed.') : t('Every job the office passes on lands here. Pick a worker and send it.')}
+      about={job ? t('A worker gets a text with a link. It opens one job, with nothing to install and no password.') : manager ? t('A manager reports a problem here, and says at the end if it is fixed.') : t('Every job the office sends out lands here. Pick a worker and send it.')}
       onOpenJob={(id) => { setViewer('office'); location.hash = `worker-${id}`; }} /></>;
   }
   if (job) {
@@ -197,7 +197,7 @@ function Office({ route }: { route: string }) {
           <button className="orange" onClick={() => setAdding(true)}><Plus /> {t('New repair')}</button>
           <nav aria-label={t('Main')}>
             <a {...tab('home', ['home', 'building'])}><House /> {t('Home')}</a>
-            <a {...tab('repairs', ['repairs', 'repair', 'workers', 'find'])}><Wrench /> {t('Repairs')}{fresh > 0 && <em aria-label={t('{n} to pass on', { n: fresh })}>{fresh}</em>}</a>
+            <a {...tab('repairs', ['repairs', 'repair', 'workers', 'find'])}><Wrench /> {t('Repairs')}{fresh > 0 && <em aria-label={t('{n} new requests to send out', { n: fresh })}>{fresh}</em>}</a>
             <a {...tab('check', ['check'])}><ClipboardCheck /> <span className="wide">{t('Weekly check')}</span><span className="narrow">{t('Check')}</span>{waiting > 0 && <em aria-label={t('{n} to check', { n: waiting })}>{waiting}</em>}</a>
             <a {...tab('apartments', ['apartments', 'unit'])}><DoorOpen /> {t('Apartments')}</a>
             <a {...tab('insurance', ['insurance'])}><ShieldCheck /> {t('Insurance')}</a>
