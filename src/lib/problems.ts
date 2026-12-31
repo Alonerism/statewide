@@ -1,5 +1,5 @@
 import type { RepairType } from '@/data/types';
-import { currentLanguage } from './language';
+import { currentLanguage, t } from './language';
 
 /**
  * What a manager can pick, under the same kinds the office counts by, with the Spanish next to it.
@@ -30,8 +30,13 @@ export const PROBLEMS: { type: RepairType; es: string; list: [en: string, es: st
 ];
 
 /** The last one was a button until December 2026, so older reports still have it. */
-const spanish = new Map([...PROBLEMS.flatMap((g) => g.list), ['Appliance broken', 'Aparato dañado']] as [string, string][]);
+const spanish = new Map([...PROBLEMS.flatMap((g) => g.list), ['Appliance broken', 'Aparato descompuesto']] as [string, string][]);
 export const problemInSpanish = (title: string) => spanish.get(title) ?? title;
 export const isListed = (title: string) => PROBLEMS.some((g) => g.list.some(([en]) => en === title));
 /** A repair's name as it is read on screen. It is always kept in English when it came from the list. */
 export const titleShown = (title: string) => (currentLanguage() === 'es' ? problemInSpanish(title) : title);
+/** StateWide starts some notes itself, always in English. The rest of a note stays as it was typed. */
+export const noteShown = (text: string) => {
+  const m = /^(Not finished yet|Still open): ([^]*)$/.exec(text);
+  return !m ? text : m[1] === 'Still open' ? t('Still open: {why}', { why: m[2] }) : t('Not finished yet: {why}', { why: m[2] });
+};

@@ -13,7 +13,7 @@ const en = {
   whole: 'Whole building', apt: 'Apt', apartment: 'Apartment', building: 'Building',
   day: (d: Day) => showDay(d, false), ago: (d: Day): string => relative(d),
   // Where a request stands
-  done: 'Done', checking: 'Office is checking', isFixed: 'Is it fixed?', stillOpen: 'Still open', visit: (d: Day) => `Visit ${showDay(d, false)}`,
+  done: 'Done', doneList: 'Done', checking: 'Office is checking', isFixed: 'Is it fixed?', stillOpen: 'Still open', visit: (d: Day) => `Visit ${showDay(d, false)}`,
   passed: 'Passed to a worker', sent: 'Sent to office', urgent: 'Urgent',
   // First page
   hi: 'Hi', intro: 'Something broken? Send it with photos and the office takes it from there.', report: 'Report a problem',
@@ -51,31 +51,31 @@ const es: ManagerWords = {
   whole: 'Todo el edificio', apt: 'Apto.', apartment: 'Apartamento', building: 'Edificio',
   day: (d) => showDay(d, false, 'es'),
   ago: (d) => { const n = daysBetween(d, today()); return n <= 0 ? 'hoy' : n === 1 ? 'ayer' : `hace ${n} días`; },
-  done: 'Terminado', checking: 'La oficina lo revisa', isFixed: '¿Quedó arreglado?', stillOpen: 'Sigue abierto', visit: (d) => `Visita: ${showDay(d, false, 'es')}`,
-  passed: 'Pasado a un trabajador', sent: 'Enviado a la oficina', urgent: 'Urgente',
-  hi: 'Hola,', intro: '¿Algo se descompuso? Mándelo con fotos y la oficina se encarga.', report: 'Reportar un problema',
+  done: 'Terminada', doneList: 'Terminadas', checking: 'La oficina la revisa', isFixed: '¿Quedó arreglado?', stillOpen: 'Sigue abierta', visit: (d) => `Visita: ${showDay(d, false, 'es')}`,
+  passed: 'Ya la tiene un trabajador', sent: 'Enviada a la oficina', urgent: 'Urgente',
+  hi: 'Hola,', intro: '¿Algo se descompuso? Repórtelo con fotos y la oficina se encarga.', report: 'Reportar un problema',
   sendingReport: (t) => `Enviando su reporte${t && `: ${t}`}. No cierre esta página hasta que termine.`,
   unfinished: (t) => `No terminó su último reporte${t && `: ${t}`}.`, finish: 'Terminar y enviar', remove: 'Borrarlo',
-  nothing: 'No hay nada abierto en este momento.', fewer: 'Mostrar menos', all: (n) => `Mostrar todos (${n})`,
+  nothing: 'No hay solicitudes abiertas en este momento.', fewer: 'Mostrar menos', all: (n) => `Mostrar todas (${n})`,
   yes: 'Sí', no: 'No', thanks: 'Gracias',
-  noBuilding: 'Todavía no tiene un edificio asignado. Pida a la oficina que lo agregue.', step: (n) => `Paso ${n} de 3`,
+  noBuilding: 'Todavía no tiene un edificio asignado. Pida a la oficina que le agregue uno.', step: (n) => `Paso ${n} de 3`,
   where: '¿Dónde es?', find: 'Escriba el número de apartamento', noMatch: (t) => `Ningún apartamento coincide con “${t}”.`, shared: 'Todo el edificio o área común',
   what: '¿Qué pasa?', problem: 'Problema', choose: 'Elija de la lista', other: 'Otro (escríbalo)', words: 'Dígalo en pocas palabras', group: (g) => g.es, isUrgent: 'Urgente, alguien debe venir hoy', next: 'Siguiente',
   addPhotos: 'Agregar fotos', morePhotos: 'Agregar más fotos', adding: 'Agregando fotos…', sending: 'Enviando…', send: 'Enviar a la oficina', sendBare: 'Enviar sin fotos',
   noRoom: 'No hay espacio para guardar estas fotos. Envíe el reporte antes de cerrar esta página.',
-  hint: 'Cuándo empezó, qué tan grave es y cuándo puede entrar alguien. Si otro apartamento también lo tiene, escríbalo aquí.',
+  hint: 'Cuándo empezó, qué tan grave es y cuándo puede entrar alguien. Si otro apartamento tiene el mismo problema, escríbalo aquí.',
   bare: 'Todavía no hay fotos. Una foto ayuda al trabajador a traer las piezas correctas.',
   failed: 'No se envió todo. Su reporte sigue aquí. Intente otra vez o quite una foto. No se enviará dos veces.',
-  openUnit: 'Ya está abierto en este apartamento', openWhole: 'Ya está abierto para todo el edificio', sentOn: (when) => `enviado ${when}`, andMore: (n) => `y ${n} más`,
+  openUnit: 'Ya hay solicitudes abiertas en este apartamento', openWhole: 'Ya hay solicitudes abiertas para todo el edificio', sentOn: (when) => `enviada ${when}`, andMore: (n) => `y ${n} más`,
   has: 'La oficina ya tiene su solicitud.', follow: 'Puede seguirla aquí.', onIt: (who) => `${who} se está encargando.`,
-  sentDot: 'Enviado a la oficina.', nobody: 'Todavía nadie ha contestado. Aquí verá quién se encarga.', sentAt: (when) => `Enviado ${when}.`,
-  saidYes: 'Usted dijo que quedó arreglado. La oficina lo cerrará.', saidNo: 'Usted dijo que no quedó arreglado. Dígale abajo a la oficina qué falta.', changeAnswer: 'Cambiar mi respuesta',
-  workDone: 'Qué se hizo', worker: 'Trabajador', notes: 'Notas', addNote: 'Agregar nota', stillWrong: '¿Qué falta?', somethingNew: 'Avise a la oficina de algo nuevo',
+  sentDot: 'Enviada a la oficina.', nobody: 'Todavía nadie ha contestado. Aquí verá quién se encarga.', sentAt: (when) => `Enviada ${when}.`,
+  saidYes: 'Usted dijo que quedó arreglado. La oficina cerrará la solicitud.', saidNo: 'Usted dijo que no quedó arreglado. Dígale abajo a la oficina qué sigue mal.', changeAnswer: 'Cambiar mi respuesta',
+  workDone: 'Qué se hizo', worker: 'Trabajador', notes: 'Notas', addNote: 'Agregar nota', stillWrong: '¿Qué sigue mal?', somethingNew: 'Avise a la oficina de algo nuevo',
   photosSent: 'Fotos enviadas a la oficina', again: 'Se descompuso otra vez', brokeAgain: (d) => `Se descompuso otra vez. Se arregló el ${showDay(d, true, 'es')}.`, finishFirst: 'Primero termine o borre su último reporte',
-  takeBack: '¿Retirar esta solicitud?', cancel: 'Cancelarla', keep: 'Dejarla', cancelled: 'Cancelada', mistake: '¿La envió por error? Cancélela',
+  takeBack: '¿Cancelar esta solicitud?', cancel: 'Cancelarla', keep: 'Dejarla', cancelled: 'Cancelada', mistake: '¿La envió por error? Cancélela',
   toHome: 'Poner StateWide en mi pantalla de inicio', toHomeTitle: 'Póngalo en su pantalla de inicio', close: 'Listo',
   iPhone: ['Toque el botón Compartir de su navegador.', 'Elija Agregar a Inicio y luego Agregar.'], android: ['Abra el menú de su navegador, casi siempre tres puntos.', 'Elija Agregar a la pantalla principal.'],
-  openIcon: 'Abra el ícono nuevo antes de una hora. Si se lo pide, toque “Open on this phone”.',
+  openIcon: 'Abra el ícono nuevo antes de una hora. Si se lo pide, toque “Abrir en este teléfono”.',
 };
 
 export const managerLanguages: Record<Language, ManagerWords> = { en, es };
@@ -85,4 +85,4 @@ export const useManagerWords = () => useContext(ManagerSpeech);
 
 /** Reports from the list are saved in English, so the office reads those in English whichever language the manager uses. */
 export const showProblem = (w: ManagerWords, title: string) => (w === es ? problemInSpanish(title) : title);
-export const placeName = (w: ManagerWords, data: Data, unitId: string | null) => (unitId ? `${w.apt} ${data.units.find((u) => u.id === unitId)?.label ?? '?'}` : w.whole);
+export const placeName = (w: ManagerWords, data: Data, unitId: string | null) => (unitId ? `${w.apt}\u00a0${data.units.find((u) => u.id === unitId)?.label ?? '?'}` : w.whole);

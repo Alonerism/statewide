@@ -50,8 +50,10 @@ export const fill = (text: string, values: Record<string, string | number>) => t
 /**
  * The text in the language on screen. The English text is written where it is used, and its Spanish stands in src/words/es.
  * A test finds texts without Spanish, so write them out: t('Open {n} files', { n }), not t(`Open ${n} files`).
+ * Spanish often needs another form of the same words, such as for something feminine. t('Vacant#many') has its own Spanish, and
+ * nobody sees what is after the #.
  */
-export const t = (text: string, values: Record<string, string | number> = {}): string => fill((language === 'es' && Object.hasOwn(es, text) && es[text]) || text, values);
+export const t = (text: string, values: Record<string, string | number> = {}): string => fill((language === 'es' && Object.hasOwn(es, text) && es[text]) || text.replace(/#\w+$/, ''), values);
 
 /** Marks a text in a list or constant, where it is read once. Pass it to t() when it is shown. */
 export const say = <T extends string>(text: T): T => text;

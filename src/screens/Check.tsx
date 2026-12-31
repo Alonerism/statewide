@@ -163,7 +163,7 @@ export function Check({ data, repairId }: { data: Data; /** The job to start at,
                     <article className="card" key={r.id} id={`job-${r.id}`}>
                       <div><h3><a href={`#repair-${r.id}`}>{titleShown(r.title)}</a></h3><small>{place(r)}</small></div>
                       {others.length > 0 && <p className="facts">{t('Also manages this building: {names}', { names: others.map((o) => [o.name, o.phone].filter(Boolean).join(', ')).join('. ') })}</p>}
-                      <p className="reported"><small>{t('Reported {when}', { when: relative(r.reportedOn) })}</small>{r.details}</p>
+                      <p className="reported"><small>{t('Reported {when}#repair', { when: relative(r.reportedOn) })}</small>{r.details}</p>
                       <Photos photos={r.photos} />
                       <Verdict repair={r} onDone={() => done(id, [r.id])} />
                     </article>
@@ -173,7 +173,7 @@ export function Check({ data, repairId }: { data: Data; /** The job to start at,
                 {waiting.length > 0 && (
                   <details className="fold">
                     <summary><b>{t('Not finished yet')}</b><span className="num">{waiting.length}</span></summary>
-                    <ul className="rows">{waiting.map((r) => <li key={r.id}><a href={`#repair-${r.id}`}><span className="grow"><b>{titleShown(r.title)}</b><small>{place(r)}. {r.status === 'new' ? t('Not passed on yet') : r.worker || t('No worker yet')}. {t('Sent {when}', { when: relative(r.reportedOn) })}</small></span></a></li>)}</ul>
+                    <ul className="rows">{waiting.map((r) => <li key={r.id}><a href={`#repair-${r.id}`}><span className="grow"><b>{titleShown(r.title)}</b><small>{place(r)}. {r.status === 'new' ? t('Not passed on yet') : r.worker || t('No worker yet')}. {t('Sent {when}#repair', { when: relative(r.reportedOn) })}</small></span></a></li>)}</ul>
                   </details>
                 )}
               </>

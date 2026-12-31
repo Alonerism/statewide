@@ -6,7 +6,7 @@ import { colorOf, kindsUsed } from '@/lib/marks';
 import { Key } from '@/ui/Facade';
 import { UnitRows, rentOf, vacantIn } from '@/ui/UnitRows';
 
-const filters = [['', say('All')], ['vacant', say('Vacant')], ['repairs', say('Repairs')], ['ending', say('Lease ending soon')], ['marked', say('Marked')]];
+const filters = [['', say('All')], ['vacant', say('Vacant#many')], ['repairs', say('Repairs')], ['ending', say('Lease ending soon')], ['marked', say('Marked')]];
 
 export function Apartments({ data, filter, kind }: { data: Data; filter: string; kind: string }) {
   const kinds = kindsUsed(data, data.units);

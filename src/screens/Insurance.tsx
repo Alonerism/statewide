@@ -26,7 +26,7 @@ export function Insurance({ data, view }: { data: Data; view: string }) {
         <h1>{t('Insurance')}</h1>
         <button onClick={() => setForm({ task: { do: 'add' } })}><Plus /> {t('Add policy')}</button>
       </div>
-      <p className="facts">{needs.length > 0 && <><b className="bad">{needs.join(', ')}.</b> </>}{t(current.length === 1 ? '{n} policy in {buildings}, {cost} a year.' : '{n} policies in {buildings}, {cost} a year.', { n: current.length, buildings: plural(data.buildings.length, 'building'), cost: money(total) })}</p>
+      <p className="facts">{needs.length > 0 && <><b className="bad">{needs.join(', ').replace(/^\p{Ll}/u, (c) => c.toUpperCase())}.</b> </>}{t(current.length === 1 ? '{n} policy in {buildings}, {cost} a year.' : '{n} policies in {buildings}, {cost} a year.', { n: current.length, buildings: plural(data.buildings.length, 'building'), cost: money(total) })}</p>
       <nav className="chips links" aria-label={t('Insurance views')}>
         <a {...tab('buildings')}><LayoutGrid /> {t('Buildings')}</a>
         <a {...tab('agents')}><UsersRound /> {t('Agents')}</a>

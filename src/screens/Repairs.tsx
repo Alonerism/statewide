@@ -3,7 +3,7 @@ import { CalendarDays, Check, CircleCheck, List, UsersRound } from 'lucide-react
 import { addNote, addPhotos, deleteRepair, finishWork, reopenRepair, sendBack, updateRepair } from '@/data/store';
 import type { Data, Repair } from '@/data/types';
 import { daysBetween, money, plural, relative, showDay, today } from '@/lib/dates';
-import { titleShown } from '@/lib/problems';
+import { noteShown, titleShown } from '@/lib/problems';
 import { byName, costOf, isStuck, missingFrom, unitName, workersOf } from '@/lib/logic';
 import { CorrectRepair, EarlierVisits, TenantThen } from '@/ui/RepairExtras';
 import { REPAIR_TYPES, typeOf, type RepairType } from '@/lib/repairTypes';
@@ -13,7 +13,7 @@ import { Back, DeleteButton, Dialog, Field, Form, Status } from '@/ui/bits';
 import { PhotoInput, Photos } from '@/ui/Photos';
 import { VisitCalendar, WorkerBoard } from '@/ui/RepairViews';
 import { FinishForm, WorkForm } from '@/ui/forms';
-import { SendJob, WorkerPicker, toldText } from '@/ui/Assign';
+import { SendJob, WorkerPicker } from '@/ui/Assign';
 import { PassOn } from '@/ui/PassOn';
 import { toast } from '@/ui/toast';
 import { useKept } from '@/ui/useKept';
@@ -42,7 +42,7 @@ export function Repairs({ data, view }: { data: Data; view: string }) {
   const groups: [string, Repair[]][] = [
     [t('New, pass these on'), fresh],
     [t('Call about these'), open.filter(needsCall).sort((a, b) => urgentFirst(a, b) || oldest(a, b))],
-    [t('Passed on'), open.filter((r) => r.status === 'scheduled' && !needsCall(r)).sort((a, b) => urgentFirst(a, b) || oldest(a, b))],
+    [t('Passed on#many'), open.filter((r) => r.status === 'scheduled' && !needsCall(r)).sort((a, b) => urgentFirst(a, b) || oldest(a, b))],
     [t('Finished, to check this week'), open.filter((r) => r.status === 'review' && !unfixed(r)).sort(oldest)],
   ];
   return (
@@ -80,14 +80,14 @@ export function Repairs({ data, view }: { data: Data; view: string }) {
                   <KindIcon title={r.title} type={r.type} hot={r.urgent} />
                   <span className="grow">
                     <b>{titleShown(r.title)}</b>
-                    <small>{data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}. {r.worker ? `${r.worker}. ` : r.status === 'scheduled' ? `${t('No worker yet')}. ` : ''}{r.status === 'review' ? reportLine(r) : t('Sent {when}', { when: relative(r.reportedOn) })}</small>
+                    <small>{data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}. {r.worker ? `${r.worker}. ` : r.status === 'scheduled' ? `${t('No worker yet')}. ` : ''}{r.status === 'review' ? reportLine(r) : t('Sent {when}#repair', { when: relative(r.reportedOn) })}</small>
                     {r.status === 'scheduled' && r.stuck && <small className="why">{r.stuck}</small>}
                     {unfixed(r) && <small className="why">{t('The manager says it is not fixed')}</small>}
                     {r.status === 'review' && missingFrom(r).length > 0 && <small className="why">{t('Missing: {things}', { things: missingFrom(r).join(', ') })}</small>}
                   </span>
                   <Status repair={r} />
                 </a>
-                {r.status === 'scheduled' && <button aria-label={t('{name} is finished', { name: titleShown(r.title) })} onClick={() => setLogging(r.id)}>{t('It is finished')}</button>}
+                {r.status === 'scheduled' && <button aria-label={t('{name} is finished', { name: titleShown(r.title) })} onClick={() => setLogging(r.id)}>{t('It is finished#repair')}</button>}
               </li>
             ))}
           </ul>
@@ -104,7 +104,7 @@ const reportLine = (r: Repair) => [r.finishedOn ? t('Finished {when}', { when: r
 function LogWork({ data, repair: r, onClose }: { data: Data; repair: Repair; onClose: () => void }) {
   const place = `${data.buildings.find((b) => b.id === r.buildingId)?.name}, ${unitName(data, r.unitId)}`;
   return (
-    <Dialog title={r.status === 'review' ? t('Edit the report') : t('Finished: {title}', { title: titleShown(r.title) })} onClose={onClose}>
+    <Dialog title={r.status === 'review' ? t('Edit the report') : t('Finished: {title}#repair', { title: titleShown(r.title) })} onClose={onClose}>
       <p className="facts">{place}. {t('Fill this in when the worker calls or texts you instead of using the link.')}</p>
       <WorkForm key={r.id} repair={r} submit={t('Save')} suggestions={workersOf(data)} onSend={async (work, photos, was) => {
         const ok = await finishWork(r.id, work, photos, was);
@@ -225,11 +225,11 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
             </>
           ) : r.status === 'scheduled' && (
             <>
-              <h2>{r.scheduledOn ? t(missed ? '{name} was due {day}' : '{name} is going {day}', { name: r.worker || t('Someone'), day: showDay(r.scheduledOn, false) }) : r.worker ? t('Passed on to {name}', { name: r.worker }) : t('Passed on')}</h2>
+              <h2>{r.scheduledOn ? t(missed ? '{name} was due {day}' : '{name} is going {day}', { name: r.worker || t('Someone'), day: showDay(r.scheduledOn, false) }) : r.worker ? t('Passed on to {name}', { name: r.worker }) : t('Passed on#many')}</h2>
               {r.stuck && <p className="note back-note"><b>{t('{name} can’t finish yet', { name: r.worker || t('The worker') })}</b><br />{r.stuck}</p>}
-              <p>{missed ? t('The visit date has passed. Was it fixed?') : r.worker ? `${toldText(r)}. ${t('You will see it here when it is finished.')}` : to ? t('{name} is picking a worker.', { name: to.name }) : t('You will see it here when the worker reports it finished.')}</p>
+              <p>{missed ? t('The visit date has passed. Was it fixed?') : r.worker ? `${r.toldOn ? t('Sent to {who} {when}#repair', { who: r.worker, when: relative(r.toldOn) }) : t('Not sent to {who} yet#repair', { who: r.worker })}. ${t('You will see it here when it is finished.')}` : to ? t('{name} is picking a worker.', { name: to.name }) : t('You will see it here when the worker reports it finished.')}</p>
               <div className="acts">
-                <button className="primary" onClick={() => setOpen('work')}><Check /> {t('It is finished')}</button>
+                <button className="primary" onClick={() => setOpen('work')}><Check /> {t('It is finished#repair')}</button>
                 {!to && <PassOn data={data} repairs={[r]} again />}
                 <button className="quiet" onClick={() => setOpen('assign')}>{t('Set who and when')}</button>
                 {!r.worker && <button className="quiet" onClick={() => updateRepair(r.id, { status: 'new' })}>{t('Not passed on after all')}</button>}
@@ -252,7 +252,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
             <>
               <h2>{t('Fixed {day}', { day: showDay(r.doneOn!) })}</h2>
               {r.workDone && <p>{r.workDone}</p>}
-              <p className="facts">{[r.worker && t('By {name}', { name: r.worker }), costOf(r) !== null && money(costOf(r)!), r.hours != null && plural(r.hours, 'hour'), r.approvedBy && t('closed by {name}', { name: r.approvedBy }), r.doneOn! > r.reportedOn ? t('{days} after it was sent in', { days: plural(daysBetween(r.reportedOn, r.doneOn!), 'day') }) : t('the same day')].filter(Boolean).join(', ')}</p>
+              <p className="facts">{[r.worker && t('By {name}', { name: r.worker }), costOf(r) !== null && money(costOf(r)!), r.hours != null && plural(r.hours, 'hour'), r.approvedBy && t('closed by {name}', { name: t(r.approvedBy) }), r.doneOn! > r.reportedOn ? t('{days} after it was sent in', { days: plural(daysBetween(r.reportedOn, r.doneOn!), 'day') }) : t('the same day')].filter(Boolean).join(', ')}</p>
               <div className="acts">
                 <button onClick={() => setOpen('finish')}>{r.cost === null ? t('Add the cost') : t('Edit')}</button>
                 <button className="quiet" onClick={() => reopenRepair(r)}>{t('Reopen')}</button>
@@ -287,7 +287,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
           <h2>{t('Notes')}</h2>
           <p className="facts">{t('The building manager can read these.')}</p>
           {r.notes.length > 0 && (
-            <ul className="rows">{r.notes.map((n) => <li key={n.id}><div><time dateTime={n.on}>{showDay(n.on, false)}</time><span className="grow">{n.text}{n.by && <small>{n.by}</small>}</span></div></li>)}</ul>
+            <ul className="rows">{r.notes.map((n) => <li key={n.id}><div><time dateTime={n.on}>{showDay(n.on, false)}</time><span className="grow">{noteShown(n.text)}{n.by && <small>{t(n.by)}</small>}</span></div></li>)}</ul>
           )}
           <form className="inline" onSubmit={(e) => { e.preventDefault(); if (!note.trim()) return; const text = note.trim(); setNote(''); void addNote(r.id, text).then((ok) => { if (!ok) setNote(text); }); }}>
             <input id="note" aria-label={t('New note')} placeholder={t('Write a note')} value={note} onChange={(e) => setNote(e.target.value)} />

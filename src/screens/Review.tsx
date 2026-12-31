@@ -47,7 +47,7 @@ function Period({ pick, set }: Omit<Props, 'data'>) {
   const exact = pick.from || pick.to;
   return (
     <select aria-label={t('Period')} value={exact ? 'exact' : pick.months} onChange={(e) => set({ months: Number(e.target.value), from: '', to: '' })}>
-      {exact && <option value="exact">{pick.from && pick.to ? t('{from} to {to}', { from: showDay(pick.from), to: showDay(pick.to) }) : pick.from ? t('Since {day}', { day: showDay(pick.from) }) : t('Until {day}', { day: showDay(pick.to) })}</option>}
+      {exact && <option value="exact">{pick.from && pick.to ? t('{from} to {to}#days', { from: showDay(pick.from), to: showDay(pick.to) }) : pick.from ? t('Since {day}', { day: showDay(pick.from) }) : t('Until {day}', { day: showDay(pick.to) })}</option>}
       {PERIODS.map((m) => <option key={m} value={m}>{t(periodNames[m])}</option>)}
     </select>
   );
@@ -80,7 +80,7 @@ function PhotoWall({ data, pick, set }: Props) {
   const workers = new Map<string, string>();
   for (const name of [...all.map((s) => s.worker), pick.worker]) if (name.trim() && !workers.has(sameName(name))) workers.set(sameName(name), name.trim());
   const narrowed = pick.building || pick.unit || pick.worker || pick.type || pick.months || pick.from || pick.to;
-  const kinds: [PhotoKind | '', string][] = [['', `${t('All')} ${found.length}`], ['before', `${t('Before')} ${count('before')}`], ['after', `${t('After')} ${count('after')}`], ['receipt', `${t('Receipts')} ${count('receipt')}`]];
+  const kinds: [PhotoKind | '', string][] = [['', `${t('All#photos')} ${found.length}`], ['before', `${t('Before')} ${count('before')}`], ['after', `${t('After')} ${count('after')}`], ['receipt', `${t('Receipts')} ${count('receipt')}`]];
 
   if (!all.length) return <p className="empty">{t('No photos yet. Those from managers and workers show up here by themselves.')}</p>;
   return (
@@ -326,7 +326,7 @@ function Buildings({ data, pick, set }: Props) {
             <tr>
               <th scope="col">{t('Building')}</th>
               {REPAIR_TYPES.map((x) => { const Icon = typeIcons[x.id]; return <th scope="col" key={x.id}><span className={`type-${x.id}`}><Icon aria-hidden /> {t(shortTypes[x.id])}</span></th>; })}
-              <th scope="col">{t('All')}</th>
+              <th scope="col">{t('All#total')}</th>
             </tr>
           </thead>
           <tbody>

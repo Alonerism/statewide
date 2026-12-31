@@ -30,7 +30,7 @@ function Point({ dot, data, type, width, showUnit, open, setOpen }: { dot: Dot; 
       onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
     >
       <button type="button" aria-expanded={open} onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
-        aria-label={many ? `${plural(list.length, 'repair')}, ${t('{from} to {to}', { from: showDay(repairDay(list[list.length - 1])), to: showDay(repairDay(list[0])) })}` : `${list[0].title}, ${about(list[0])}`}>
+        aria-label={many ? `${plural(list.length, 'repair')}, ${t('{from} to {to}#days', { from: showDay(repairDay(list[list.length - 1])), to: showDay(repairDay(list[0])) })}` : `${list[0].title}, ${about(list[0])}`}>
         <i className={`${many ? 'many' : ''} ${pending ? 'pending' : ''}`}>{many && list.length}</i>
         {dot.label && <span className={`name ${dot.label.side}`} style={{ maxWidth: dot.label.room }}>{dot.label.text}</span>}
       </button>

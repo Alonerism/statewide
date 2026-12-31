@@ -102,7 +102,7 @@ export const place = (data: Data, r: Pick<Repair, 'unitId'>) => (r.unitId ? t('A
 /** What each part of the search says, so a screen can show it and take it away again. */
 export function partsOf(data: Data, f: Find): { key: 'buildings' | 'unit' | 'type' | 'words' | 'worker' | 'state' | 'dates'; text: string }[] {
   const names = f.buildings?.map((id) => data.buildings.find((b) => b.id === id)?.name ?? '?') ?? [];
-  const states: Record<FindState, string> = { open: t('Still open'), closed: t('All closed'), urgent: t('Urgent'), late: t('Running late'), unassigned: t('Nobody assigned') };
+  const states: Record<FindState, string> = { open: t('Still open#many'), closed: t('All closed'), urgent: t('Urgent#many'), late: t('Running late'), unassigned: t('Nobody assigned') };
   const parts: ReturnType<typeof partsOf> = [];
   if (f.words) parts.push({ key: 'words', text: `“${f.words}”` });
   if (f.type) parts.push({ key: 'type', text: typeName(f.type) });
@@ -114,7 +114,7 @@ export function partsOf(data: Data, f: Find): { key: 'buildings' | 'unit' | 'typ
   if (f.worker) parts.push({ key: 'worker', text: f.worker });
   if (f.state) parts.push({ key: 'state', text: states[f.state] });
   if (f.from && f.from === f.to) parts.push({ key: 'dates', text: showDay(f.from) });
-  else if (f.from && f.to) parts.push({ key: 'dates', text: t('{from} to {to}', { from: showDay(f.from), to: showDay(f.to) }) });
+  else if (f.from && f.to) parts.push({ key: 'dates', text: t('{from} to {to}#days', { from: showDay(f.from), to: showDay(f.to) }) });
   else if (f.from) parts.push({ key: 'dates', text: t('Since {day}', { day: showDay(f.from) }) });
   else if (f.to) parts.push({ key: 'dates', text: t('Until {day}', { day: showDay(f.to) }) });
   return parts;

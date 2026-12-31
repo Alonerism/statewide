@@ -5,7 +5,8 @@ import { SignOut } from './People';
 import { KeepOnPhone } from '@/ui/KeepOnPhone';
 import type { Data, Manager, Photo, Repair } from '@/data/types';
 import { today } from '@/lib/dates';
-import { PROBLEMS, isListed } from '@/lib/problems';
+import { PROBLEMS, isListed, noteShown } from '@/lib/problems';
+import { t } from '@/lib/language';
 import { byLabel, floors } from '@/lib/logic';
 import { go } from '@/lib/route';
 import { Back, Field, Form } from '@/ui/bits';
@@ -111,7 +112,7 @@ function Requests({ data, repairs, manager }: { data: Data; repairs: Repair[]; m
       ))}
       {(open.length > 0 || !waiting.length) && <h2>{w.yours}</h2>}
       {open.length ? list(open) : !waiting.length && <p className="empty">{w.nothing}</p>}
-      {done.length > 0 && <><h2>{w.done}</h2>{list(older ? done : done.slice(0, 3))}</>}
+      {done.length > 0 && <><h2>{w.doneList}</h2>{list(older ? done : done.slice(0, 3))}</>}
       {done.length > 3 && <button className="quiet" onClick={() => setOlder(!older)}>{older ? w.fewer : w.all(done.length)}</button>}
       <KeepOnPhone />
     </main>
@@ -330,7 +331,7 @@ function Request({ data, manager, repair: r, sent }: { data: Data; manager: Mana
       {r.worker && r.status !== 'done' && <p className="report">{w.worker}: {r.worker}</p>}
 
       {(open || unfixed || r.notes.length > 0) && <h2>{w.notes}</h2>}
-      {r.notes.length > 0 && <ul className="rows">{r.notes.map((n) => <li key={n.id}><div><time dateTime={n.on}>{w.day(n.on)}</time><span className="grow">{n.text}{n.by && <small>{n.by}</small>}</span></div></li>)}</ul>}
+      {r.notes.length > 0 && <ul className="rows">{r.notes.map((n) => <li key={n.id}><div><time dateTime={n.on}>{w.day(n.on)}</time><span className="grow">{noteShown(n.text)}{n.by && <small>{t(n.by)}</small>}</span></div></li>)}</ul>}
       {(open || unfixed) && (
         <>
           <Form submit={w.addNote} onSubmit={async () => { if (note.trim() && await addNote(r.id, note.trim())) setNote(''); }}>

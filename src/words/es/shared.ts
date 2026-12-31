@@ -1,7 +1,7 @@
 /** Dates, counts and small parts that every page uses. */
 export const shared: Record<string, string> = {
   today: 'hoy', tomorrow: 'mañana', yesterday: 'ayer', 'in {n} days': 'en {n} días', '{n} days ago': 'hace {n} días',
-  'No connection. Your changes will be sent when it is back.': 'Sin conexión. Sus cambios se enviarán cuando regrese.',
+  'No connection. Your changes will be sent when it is back.': 'Sin conexión. Sus cambios se enviarán cuando regrese la conexión.',
   // After a number
   day: 'día',
   days: 'días',

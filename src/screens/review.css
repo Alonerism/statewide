@@ -1,7 +1,7 @@
 /* Review: photos, workers and buildings side by side */
 .review > .chips a { gap: 8px; }
 .review .picks { margin-top: 18px; }
-.review .picks select { flex: 0 1 210px; }
+.review .picks select { flex: 0 1 232px; }
 .kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 12px; }
 .kinds .ranges button { white-space: nowrap; }
 .get { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-left: auto; }

@@ -59,7 +59,7 @@ export function PolicyDetails({ data, policy: p, onTask }: { data: Data; policy:
           : closing
             ? <span className="sure">{t('Stop renewal warnings for this policy?')}
                 <button onClick={() => savePolicy({ ...p, closedOn: today() })}>{t('Stop them')}</button>
-                <button className="quiet" onClick={() => setClosing(false)}>{t('Keep')}</button>
+                <button className="quiet" onClick={() => setClosing(false)}>{t('Keep#warnings')}</button>
               </span>
             : <button className="quiet" onClick={() => setClosing(true)}>{t('No longer needed')}</button>}
       </div>

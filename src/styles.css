@@ -360,7 +360,7 @@ dialog > header { display: flex; align-items: center; justify-content: space-bet
 
 /* Many apartments */
 .neighbors { display: flex; gap: 8px; }
-.neighbors select { flex: 0 1 190px; width: auto; }
+.neighbors select { flex: 0 1 220px; width: auto; }
 .fold { border-bottom: 1px solid var(--line); }
 .fold summary { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; align-items: center; min-height: 64px; padding: 8px 4px; list-style: none; }
 .fold summary::-webkit-details-marker { display: none; }
