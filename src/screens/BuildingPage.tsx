@@ -34,16 +34,16 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
           <Back href="home">All buildings</Back>
           <h1>{b.name}</h1>
           <p>{b.address}</p>
-          <p>{plural(units.length, 'apartment')}, {units.filter((u) => !u.tenant).length} vacant{manager && <><br />Manager: {manager.name}</>}</p>
+          <p>{units.length ? `${plural(units.length, 'apartment')}, ${units.filter((u) => !u.tenant).length} vacant` : 'No apartments yet'}{manager && <><br />Manager: {manager.name}</>}</p>
           <div className="acts">
-            <button onClick={() => setOpen({ what: 'building' })}><Pencil /> Edit building</button>
+            <button onClick={() => setOpen({ what: 'building' })}><Pencil /> {units.length ? 'Edit building' : 'Add its apartments'}</button>
           </div>
         </div>
         <div className="stand">
           <Facade data={data} building={b} links />
         </div>
       </section>
-      <p className="legend">Pick a window to open that apartment. <span><i className="open" /> open repair</span> <span><i className="urgent" /> urgent</span></p>
+      {units.length > 0 && <p className="legend">Pick a window to open that apartment. <span><i className="open" /> open repair</span> <span><i className="urgent" /> urgent</span></p>}
       <div className="column">
         {b.notes && <p className="note">{b.notes}</p>}
         {tab === '' && alerts.length > 0 && <><h2>What needs you</h2><AlertList alerts={alerts} /></>}

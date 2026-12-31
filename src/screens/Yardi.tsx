@@ -46,7 +46,7 @@ export function YardiFiles() {
   return (
     <main className="column">
       <h1>Yardi files</h1>
-      <p className="facts">Save a unit or rent roll report in Yardi as Excel or CSV and add it here. You see what would change before anything is saved.</p>
+      <p className="facts">Save a property list or rent roll in Yardi as Excel or CSV and add it here. You see what would change before anything is saved.</p>
       <div className="photo-input yardi-add">
         <label className="button" htmlFor="yardi-file"><FileUp /> {busy ? 'Reading the file…' : 'Add a Yardi file'}</label>
         <input id="yardi-file" className="hidden" type="file" accept=".xlsx,.csv" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void add(f); }} />
@@ -66,7 +66,10 @@ export function YardiFiles() {
   );
 }
 
-/** For an office computer that sends the files by itself. Rarely needed, so it stays folded. */
+/**
+ * For an office computer that sends the files by itself. That plan is on hold, so this only shows where a key exists
+ * already. To bring it back, drop the line that returns null.
+ */
 function Keys() {
   const [keys, wrong, again, setKeys] = useLoaded<SendKey[]>(listSendKeys);
   const [name, setName] = useState('');
@@ -83,6 +86,7 @@ function Keys() {
       again();
     }
   };
+  if (!keys?.length) return null;
   return (
     <details className="keys">
       <summary>Let an office computer send files by itself</summary>
@@ -235,7 +239,7 @@ function Changes({ review, onColumns, onStale }: { review: ImportReview; onColum
   );
   return (
     <>
-      <p className="facts">{real.length ? `${plural(real.length, 'change')} to look over. ` : 'Nothing to change. '}{plural(review.same, 'apartment')} the same in both.</p>
+      <p className="facts">{real.length ? `${plural(real.length, 'change')} to look over. ` : 'Nothing to change. '}{review.same > 0 && `${plural(review.same, 'apartment')} the same in both.`}</p>
       {review.warnings.length > 0 && (
         <div className="note back-note"><b>Not everything could be read</b><ul>{review.warnings.map((w) => <li key={w}>{w}</li>)}</ul></div>
       )}
