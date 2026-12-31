@@ -23,6 +23,8 @@ const label = () => { if (page) page.documentElement.lang = language; };
 label();
 
 export const currentLanguage = () => language;
+/** For dates and times that the browser writes out. */
+export const locale = () => (language === 'es' ? 'es-US' : 'en-US');
 
 /** Changes the whole page at once, and is kept on this device. data/store.ts also keeps it for the person who is signed in. */
 export function showIn(next: Language) {

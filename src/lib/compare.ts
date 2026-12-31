@@ -1,6 +1,7 @@
 import type { Data, Day, Repair } from '@/data/types';
 import { addMonths, daysBetween, money, today } from './dates';
 import { byLabel, costOf } from './logic';
+import { locale, say, t } from './language';
 import { REPAIR_TYPES, typeOf, type RepairType } from './repairTypes';
 import { repairDay } from './timeline';
 
@@ -71,8 +72,8 @@ function compare(members: Member[], id: string, against: string, measure: Measur
     mine: measureOf(me, measure, per),
     other: measureOf(other, measure, per),
     average: measureOf(others, measure, per),
-    types: REPAIR_TYPES.map((t) => ({ type: t.id, name: t.label, mine: measureOf(only(me, t.id), measure, per), other: measureOf(only(other, t.id), measure, per) }))
-      .filter((t) => t.mine || t.other),
+    types: REPAIR_TYPES.map(({ id: type, label }) => ({ type, name: label, mine: measureOf(only(me, type), measure, per), other: measureOf(only(other, type), measure, per) }))
+      .filter((x) => x.mine || x.other),
     mineRepairs: me.repairs.filter(usable).length,
     otherRepairs: other.repairs.filter(usable).length,
     noCost: [...me.repairs, ...other.repairs].filter((r) => r.status === 'done' && costOf(r) === null).length,
@@ -103,7 +104,7 @@ export function compareUnits(data: Data, id: string, measure: Measure, months: n
   const repairs = data.repairs.filter(inside(months, now));
   const buildingId = data.units.find((u) => u.id === id)!.buildingId;
   const members = data.units.filter((u) => u.buildingId === buildingId).sort(byLabel).map((u) => ({
-    id: u.id, name: `Apt ${u.label}`, href: `unit-${u.id}-compare`,
+    id: u.id, name: t('Apt {label}', { label: u.label }), href: `unit-${u.id}-compare`,
     repairs: repairs.filter((r) => r.unitId === u.id),
     size: 1,
   }));
@@ -111,17 +112,35 @@ export function compareUnits(data: Data, id: string, measure: Measure, months: n
 }
 
 export function showValue(value: number | null, measure: Measure): string {
-  if (value === null) return 'No data';
+  if (value === null) return t('No data');
   if (measure === 'cost') return money(Math.round(value));
-  const n = value.toLocaleString('en-US', { maximumFractionDigits: 1 });
-  return measure === 'days' ? `${n} ${n === '1' ? 'day' : 'days'}` : n;
+  const n = value.toLocaleString(locale(), { maximumFractionDigits: 1 });
+  return measure === 'days' ? `${n} ${t(n === '1' ? 'day' : 'days')}` : n;
 }
 
-/** "about the same", "half", "twice" and so on, for the sentence at the top. */
-export function inWords(mine: number, other: number): string {
-  if (!other) return mine ? 'more than' : 'the same as';
+type Phrases = Record<'more' | 'even' | 'same' | 'times' | 'percentMore' | 'percentLess', string>;
+/** Whole sentences, because Spanish puts the words in another order. */
+const phrases: Record<Measure, Phrases> = {
+  cost: {
+    more: say('Repairs {at} {name} cost more than {others}'), even: say('Repairs {at} {name} cost the same as {others}'), same: say('Repairs {at} {name} cost about the same as {others}'),
+    times: say('Repairs {at} {name} cost {n} times {others}'), percentMore: say('Repairs {at} {name} cost {n}% more than {others}'), percentLess: say('Repairs {at} {name} cost {n}% less than {others}'),
+  },
+  count: {
+    more: say('{name} had more repairs than {others}'), even: say('{name} had as many repairs as {others}'), same: say('{name} had about as many repairs as {others}'),
+    times: say('{name} had {n} times as many repairs as {others}'), percentMore: say('{name} had {n}% more repairs than {others}'), percentLess: say('{name} had {n}% fewer repairs than {others}'),
+  },
+  days: {
+    more: say('Repairs {at} {name} took more time than {others}'), even: say('Repairs {at} {name} took as long as {others}'), same: say('Repairs {at} {name} took about as long as {others}'),
+    times: say('Repairs {at} {name} took {n} times as long as {others}'), percentMore: say('Repairs {at} {name} took {n}% more time than {others}'), percentLess: say('Repairs {at} {name} took {n}% less time than {others}'),
+  },
+};
+
+/** The sentence at the top. `at` is the English word before the place: at a building, in an apartment. */
+export function compared(mine: number, other: number, measure: Measure, words: { name: string; others: string; at: 'in' | 'at' }): string {
   const ratio = mine / other;
-  if (ratio >= 0.9 && ratio <= 1.1) return 'about the same as';
-  if (ratio >= 1.95) return `${ratio >= 10 ? Math.round(ratio) : Number(ratio.toFixed(1))} times`;
-  return `${Math.round(Math.abs(ratio - 1) * 100)}% ${ratio > 1 ? 'more than' : 'less than'}`;
+  const [how, n]: [keyof Phrases, number] = !other ? [mine ? 'more' : 'even', 0]
+    : ratio >= 0.9 && ratio <= 1.1 ? ['same', 0]
+      : ratio >= 1.95 ? ['times', ratio >= 10 ? Math.round(ratio) : Number(ratio.toFixed(1))]
+        : [ratio > 1 ? 'percentMore' : 'percentLess', Math.round(Math.abs(ratio - 1) * 100)];
+  return t(phrases[measure][how], { ...words, at: t(words.at === 'in' ? 'in' : 'at'), n });
 }

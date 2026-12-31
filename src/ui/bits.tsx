@@ -5,6 +5,7 @@ import type { Alert } from '@/lib/logic';
 import { showDay, today } from '@/lib/dates';
 import { KindIcon } from './kind';
 import { useWords } from './words';
+import { say, t } from '@/lib/language';
 
 /** Closes at once, unless something was typed: then it asks first. */
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -30,9 +31,9 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
         <button type="button" className="icon" aria-label={w.close} onClick={leave}><X /></button>
       </header>
       {asking && (
-        <p className="note sure" role="alert">Throw away what you typed?
-          <button type="button" onClick={onClose}>Throw away</button>
-          <button type="button" className="primary" onClick={() => setAsking(false)}>Keep writing</button>
+        <p className="note sure" role="alert">{t('Throw away what you typed?')}
+          <button type="button" onClick={onClose}>{t('Throw away')}</button>
+          <button type="button" className="primary" onClick={() => setAsking(false)}>{t('Keep writing')}</button>
         </p>
       )}
       {children}
@@ -118,7 +119,7 @@ export function Field({ label, value, onChange, type = 'text', required, hint, r
         <textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
       ) : (
         // A number field drops what it doesn't know, so 1:30 became 130 and 12,50 became 1250. This one says so instead.
-        <input {...common} {...(type === 'number' ? { type: 'text', inputMode: 'decimal' as const, pattern: NUMBER, title: w.number } : { type, min, max, ...(type === 'tel' ? { pattern: PHONE, title: 'A phone number with at least 7 digits' } : {}) })}
+        <input {...common} {...(type === 'number' ? { type: 'text', inputMode: 'decimal' as const, pattern: NUMBER, title: w.number } : { type, min, max, ...(type === 'tel' ? { pattern: PHONE, title: t('A phone number with at least 7 digits') } : {}) })}
           list={suggestions ? `${id}-list` : undefined} onChange={(e) => onChange(e.target.value)} />
       )}
       {suggestions && <datalist id={`${id}-list`}>{suggestions.map((s) => <option key={s} value={s} />)}</datalist>}
@@ -127,29 +128,33 @@ export function Field({ label, value, onChange, type = 'text', required, hint, r
   );
 }
 
+const SURE = {
+  date: say('Delete this date for good?'), policy: say('Delete this policy for good?'), repair: say('Delete this repair for good?'), worker: say('Delete this worker for good?'),
+};
+
 /** Asks once more in place, so nothing is deleted by a stray click. */
-export function DeleteButton({ what, onDelete }: { what: string; onDelete: () => void }) {
+export function DeleteButton({ what, onDelete }: { what: keyof typeof SURE; onDelete: () => void }) {
   const [sure, setSure] = useState(false);
   return sure ? (
     <span className="sure">
-      Delete this {what} for good?
-      <button type="button" className="danger" onClick={onDelete}>Delete</button>
-      <button type="button" className="quiet" onClick={() => setSure(false)}>Keep</button>
+      {t(SURE[what])}
+      <button type="button" className="danger" onClick={onDelete}>{t('Delete')}</button>
+      <button type="button" className="quiet" onClick={() => setSure(false)}>{t('Keep')}</button>
     </span>
   ) : (
-    <button type="button" className="quiet" onClick={() => setSure(true)}>Delete</button>
+    <button type="button" className="quiet" onClick={() => setSure(true)}>{t('Delete')}</button>
   );
 }
 
 export function Status({ repair: r }: { repair: Repair }) {
-  if (r.status === 'done') return <span className="tag done">Done</span>;
-  if (r.status === 'review') return <span className="tag review">To check</span>;
-  if (r.status === 'scheduled' && r.stuck) return <span className="tag urgent">Can’t finish</span>;
-  if (r.status === 'new' && r.sentBack) return <span className="tag urgent">Still open</span>;
-  if (r.urgent) return <span className="tag urgent">Urgent</span>;
-  if (r.status === 'scheduled' && r.scheduledOn && r.scheduledOn < today()) return <span className="tag review">Visit was {showDay(r.scheduledOn, false)}</span>;
-  if (r.status === 'scheduled') return <span className="tag open">{r.scheduledOn ? `Visit ${showDay(r.scheduledOn, false)}` : 'Passed on'}</span>;
-  return <span className="tag new">New</span>;
+  if (r.status === 'done') return <span className="tag done">{t('Done')}</span>;
+  if (r.status === 'review') return <span className="tag review">{t('To check')}</span>;
+  if (r.status === 'scheduled' && r.stuck) return <span className="tag urgent">{t('Can’t finish')}</span>;
+  if (r.status === 'new' && r.sentBack) return <span className="tag urgent">{t('Still open')}</span>;
+  if (r.urgent) return <span className="tag urgent">{t('Urgent')}</span>;
+  if (r.status === 'scheduled' && r.scheduledOn && r.scheduledOn < today()) return <span className="tag review">{t('Visit was {day}', { day: showDay(r.scheduledOn, false) })}</span>;
+  if (r.status === 'scheduled') return <span className="tag open">{r.scheduledOn ? t('Visit {day}', { day: showDay(r.scheduledOn, false) }) : t('Passed on')}</span>;
+  return <span className="tag new">{t('New')}</span>;
 }
 
 const alertKind = (id: string) => (id.startsWith('policy') || id.startsWith('uninsured') ? 'insurance' : id.startsWith('repair') ? undefined : 'date');
@@ -165,7 +170,7 @@ export function AlertList({ alerts, where }: { alerts: Alert[]; where?: (buildin
               <b>{a.title}</b>
               <small>{where && a.buildingId && `${where(a.buildingId)}. `}{a.detail}</small>
             </span>
-            {a.level === 'late' && <span className="tag urgent">Now</span>}
+            {a.level === 'late' && <span className="tag urgent">{t('Now')}</span>}
             <ChevronRight className="go" aria-hidden />
           </a>
         </li>

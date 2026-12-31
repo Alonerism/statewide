@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Day } from '@/data/types';
 import { sameMonth, showDay, today, twelveMonths } from '@/lib/dates';
 import './calendar.css';
+import { locale, t } from '@/lib/language';
 
 /** Give href to go to a page, or onOpen to show something on this one. */
 export type CalendarItem = {
@@ -15,7 +16,7 @@ export type CalendarItem = {
 } & ({ href: string; onOpen?: never } | { onOpen: () => void; href?: never });
 
 const monthName = (first: Day, year = false) =>
-  new Date(Number(first.slice(0, 4)), Number(first.slice(5, 7)) - 1, 1).toLocaleDateString('en-US', { month: 'long', ...(year ? { year: 'numeric' } : {}) });
+  new Date(Number(first.slice(0, 4)), Number(first.slice(5, 7)) - 1, 1).toLocaleDateString(locale(), { month: 'long', ...(year ? { year: 'numeric' } : {}) });
 
 export function Entry({ item: i, full }: { item: CalendarItem; full?: boolean }) {
   const shared = { className: `due-date ${i.level ?? 'ok'}`, 'aria-label': [showDay(i.on), i.title, i.detail].filter(Boolean).join(', ') };
@@ -37,9 +38,9 @@ export function YearCalendar({ items, before, empty }: { items: CalendarItem[]; 
   return (
     <>
       <div className="calendar-head">
-        <button className="icon" aria-label="Earlier 12 months" disabled={skip === 0} onClick={() => setSkip(skip - 12)}><ChevronLeft /></button>
-        <h2 aria-live="polite">{monthName(months[0].first, true)} to {monthName(months[11].first, true)}</h2>
-        <button className="icon" aria-label="Next 12 months" onClick={() => setSkip(skip + 12)}><ChevronRight /></button>
+        <button className="icon" aria-label={t('Earlier 12 months')} disabled={skip === 0} onClick={() => setSkip(skip - 12)}><ChevronLeft /></button>
+        <h2 aria-live="polite">{t('{from} to {to}', { from: monthName(months[0].first, true), to: monthName(months[11].first, true) })}</h2>
+        <button className="icon" aria-label={t('Next 12 months')} onClick={() => setSkip(skip + 12)}><ChevronRight /></button>
       </div>
       {old.length > 0 && <section className="overdue"><h3>{before}</h3><div>{old.map((i) => <Entry key={i.id} item={i} full />)}</div></section>}
       {months.every((m) => !m.items.length) && <p className="empty">{empty}</p>}
@@ -48,7 +49,7 @@ export function YearCalendar({ items, before, empty }: { items: CalendarItem[]; 
           <section key={first} className={`${due.length ? '' : 'quiet-month'} ${sameMonth(first, now) ? 'this-month' : ''}`}>
             <h3>{monthName(first)}{(first.slice(5, 7) === '01' || first === months[0].first) && <small> {first.slice(0, 4)}</small>}</h3>
             {(full.includes(first) || due.length <= FULL ? due : due.slice(0, FULL - 1)).map((i) => <Entry key={i.id} item={i} />)}
-            {due.length > FULL && !full.includes(first) && <button className="quiet" onClick={() => setFull([...full, first])}>{due.length - FULL + 1} more</button>}
+            {due.length > FULL && !full.includes(first) && <button className="quiet" onClick={() => setFull([...full, first])}>{t('{n} more', { n: due.length - FULL + 1 })}</button>}
           </section>
         ))}
       </div>

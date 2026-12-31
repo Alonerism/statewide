@@ -6,6 +6,7 @@ import type { RepairType } from '@/lib/repairTypes';
 import { firstDay, layLanes, layTicks, repairDay, type Dot } from '@/lib/timeline';
 import { typeIcons } from './kind';
 import './charts.css';
+import { t } from '@/lib/language';
 
 const CARD = 280;
 const LISTED = 5;
@@ -15,7 +16,7 @@ function Point({ dot, data, type, width, showUnit, open, setOpen }: { dot: Dot; 
   const many = list.length > 1;
   const pending = list.some((r) => r.status !== 'done');
   const about = (r: Repair) =>
-    [r.status === 'done' ? showDay(r.doneOn!) : `Open since ${showDay(r.reportedOn)}`, showUnit && unitName(data, r.unitId), costOf(r) !== null && money(costOf(r)!)].filter(Boolean).join(', ');
+    [r.status === 'done' ? showDay(r.doneOn!) : t('Open since {day}', { day: showDay(r.reportedOn) }), showUnit && unitName(data, r.unitId), costOf(r) !== null && money(costOf(r)!)].filter(Boolean).join(', ');
   const card = Math.min(CARD, width);
   const left = Math.min(Math.max(dot.x - card / 2, 0), width - card);
   return (
@@ -28,7 +29,7 @@ function Point({ dot, data, type, width, showUnit, open, setOpen }: { dot: Dot; 
       onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
     >
       <button type="button" aria-expanded={open} onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
-        aria-label={many ? `${list.length} repairs, ${showDay(repairDay(list[list.length - 1]))} to ${showDay(repairDay(list[0]))}` : `${list[0].title}, ${about(list[0])}`}>
+        aria-label={many ? `${plural(list.length, 'repair')}, ${t('{from} to {to}', { from: showDay(repairDay(list[list.length - 1])), to: showDay(repairDay(list[0])) })}` : `${list[0].title}, ${about(list[0])}`}>
         <i className={`${many ? 'many' : ''} ${pending ? 'pending' : ''}`}>{many && list.length}</i>
         {dot.label && <span className={`name ${dot.label.side}`} style={{ maxWidth: dot.label.room }}>{dot.label.text}</span>}
       </button>
@@ -36,7 +37,7 @@ function Point({ dot, data, type, width, showUnit, open, setOpen }: { dot: Dot; 
         <span className="tip" style={{ left: left - dot.x, width: card }}>
           <span>
             {list.slice(0, LISTED).map((r) => <a key={r.id} href={`#repair-${r.id}`}><b>{r.title}</b><small>{about(r)}</small></a>)}
-            {list.length > LISTED && <small>and {list.length - LISTED} more in the list below</small>}
+            {list.length > LISTED && <small>{t('and {n} more in the list below', { n: list.length - LISTED })}</small>}
           </span>
         </span>
       )}
@@ -45,7 +46,7 @@ function Point({ dot, data, type, width, showUnit, open, setOpen }: { dot: Dot; 
 }
 
 /** Repairs over time, a row for each type. Pressing a type keeps only that type in the list below. */
-export function Timeline({ data, repairs, showUnit, type, onType }: { data: Data; repairs: Repair[]; showUnit: boolean; type: RepairType | null; onType: (t: RepairType | null) => void }) {
+export function Timeline({ data, repairs, showUnit, type, onType }: { data: Data; repairs: Repair[]; showUnit: boolean; type: RepairType | null; onType: (type: RepairType | null) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [year, setYear] = useState(false);
@@ -74,13 +75,13 @@ export function Timeline({ data, repairs, showUnit, type, onType }: { data: Data
   const lanes = width ? layLanes(repairs, from, now, width) : [];
   const ticks = width ? layTicks(from, now, width) : [];
   return (
-    <section className="timeline" aria-label="Repairs over time">
+    <section className="timeline" aria-label={t('Repairs over time')}>
       <div className="title">
-        <h2>Repairs over time</h2>
+        <h2>{t('Repairs over time')}</h2>
         {start < yearAgo && (
-          <div className="ranges" role="group" aria-label="Show">
-            <button aria-pressed={!year} onClick={() => setYear(false)}>All years</button>
-            <button aria-pressed={year} onClick={() => setYear(true)}>Last 12 months</button>
+          <div className="ranges" role="group" aria-label={t('Show')}>
+            <button aria-pressed={!year} onClick={() => setYear(false)}>{t('All years')}</button>
+            <button aria-pressed={year} onClick={() => setYear(true)}>{t('Last 12 months')}</button>
           </div>
         )}
       </div>
@@ -93,7 +94,7 @@ export function Timeline({ data, repairs, showUnit, type, onType }: { data: Data
           return (
             <div key={lane.type} className={`lane type-${lane.type} ${type && type !== lane.type ? 'dim' : ''}`}>
               <button type="button" className="lane-name" aria-pressed={type === lane.type} onClick={() => onType(type === lane.type ? null : lane.type)}>
-                <Icon aria-hidden /> <span>{lane.name}</span> <small>{lane.count}</small>
+                <Icon aria-hidden /> <span>{t(lane.name)}</span> <small>{lane.count}</small>
               </button>
               <div className="track">
                 {lane.dots.map((dot) => {
@@ -106,15 +107,15 @@ export function Timeline({ data, repairs, showUnit, type, onType }: { data: Data
           );
         })}
         <div className="axis" aria-hidden>
-          <div style={{ '--w': `${width}px` } as CSSProperties}>{ticks.map((t) => <span key={t.text} style={{ left: t.x }}>{t.text}</span>)}<span className="now">Today</span></div>
+          <div style={{ '--w': `${width}px` } as CSSProperties}>{ticks.map((t) => <span key={t.text} style={{ left: t.x }}>{t.text}</span>)}<span className="now">{t('Today')}</span></div>
         </div>
       </div>
       <p className="key">
-        {repairs.some((r) => r.status !== 'done') && <span><i className="ring" /> still open</span>}
-        {lanes.some((l) => l.dots.some((d) => d.repairs.length > 1)) && <span><i className="number">3</i> several close together</span>}
-        {type && <button className="quiet" onClick={() => onType(null)}>Show every type</button>}
+        {repairs.some((r) => r.status !== 'done') && <span><i className="ring" /> {t('still open')}</span>}
+        {lanes.some((l) => l.dots.some((d) => d.repairs.length > 1)) && <span><i className="number">3</i> {t('several close together')}</span>}
+        {type && <button className="quiet" onClick={() => onType(null)}>{t('Show every type')}</button>}
       </p>
-      <p className="hidden" role="status">{plural(lanes.reduce((n, l) => n + l.count, 0), 'repair')} on the chart</p>
+      <p className="hidden" role="status">{t('{repairs} on the chart', { repairs: plural(lanes.reduce((n, l) => n + l.count, 0), 'repair') })}</p>
     </section>
   );
 }

@@ -3,13 +3,14 @@ import { choosePassword, enterWithLink, signIn } from '@/data/store';
 import { Form } from '@/ui/bits';
 import { Sky } from '@/ui/Facade';
 import { Logo } from '@/ui/Logo';
+import { t } from '@/lib/language';
 
 export function Front({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="front">
       <Sky />
       <section className="card">
-        <p className="logo"><Logo /> StateWide</p>
+        <p className="logo"><Logo /> {t('StateWide')}</p>
         <h1>{title}</h1>
         {children}
       </section>
@@ -28,7 +29,7 @@ function Input({ label, type, value, onChange, autoComplete, hint, minLength }: 
 }
 
 export function Loading({ offline }: { offline: boolean }) {
-  return <Front title={offline ? 'No connection' : 'Opening StateWide'}><p role="status">{offline ? 'StateWide opens by itself when the connection is back.' : 'One moment.'}</p></Front>;
+  return <Front title={offline ? t('No connection') : t('Opening StateWide')}><p role="status">{offline ? t('StateWide opens by itself when the connection is back.') : t('One moment.')}</p></Front>;
 }
 
 export function SignIn() {
@@ -36,8 +37,8 @@ export function SignIn() {
   const [password, setPassword] = useState('');
   const [wrong, setWrong] = useState('');
   return (
-    <Front title="Sign in">
-      <Form submit="Sign in" onSubmit={async () => {
+    <Front title={t('Sign in')}>
+      <Form submit={t('Sign in')} onSubmit={async () => {
         setWrong('');
         try {
           await signIn(email.trim(), password);
@@ -45,11 +46,11 @@ export function SignIn() {
           setWrong((e as Error).message);
         }
       }}>
-        <Input label="Email" type="email" autoComplete="username" value={email} onChange={setEmail} />
-        <Input label="Password" type="password" autoComplete="current-password" value={password} onChange={setPassword} />
+        <Input label={t('Email')} type="email" autoComplete="username" value={email} onChange={setEmail} />
+        <Input label={t('Password')} type="password" autoComplete="current-password" value={password} onChange={setPassword} />
         {wrong && <p role="alert" className="bad">{wrong}</p>}
       </Form>
-      <p className="facts">Forgot your password? Ask the office for a new link. Building managers open the link the office sent them.</p>
+      <p className="facts">{t('Forgot your password? Ask the office for a new link. Building managers open the link the office sent them.')}</p>
     </Front>
   );
 }
@@ -75,12 +76,12 @@ export function EnterWithLink({ token }: { token: string }) {
     // Only once for each link.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
-  if (wrong) return <Front title="This link did not open"><p role="alert">{wrong}</p><button className="primary" onClick={() => location.reload()}>Try again</button><p><a href="#home">Go to StateWide</a></p></Front>;
+  if (wrong) return <Front title={t('This link did not open')}><p role="alert">{wrong}</p><button className="primary" onClick={() => location.reload()}>{t('Try again')}</button><p><a href="#home">{t('Go to StateWide')}</a></p></Front>;
   if (!name) return <Loading offline={false} />;
   return (
-    <Front title={`Hi ${name.split(' ')[0]}`}>
-      <p>This link is only for you. After you open it here, it works on this phone and nowhere else.</p>
-      <Form submit="Open on this phone" onSubmit={() => enter(true)}>{null}</Form>
+    <Front title={t('Hi {name}', { name: name.split(' ')[0] })}>
+      <p>{t('This link is only for you. After you open it here, it works on this phone and nowhere else.')}</p>
+      <Form submit={t('Open on this phone')} onSubmit={() => enter(true)}>{null}</Form>
     </Front>
   );
 }
@@ -90,8 +91,8 @@ export function ChoosePassword({ token }: { token: string }) {
   const [password, setPassword] = useState('');
   const [wrong, setWrong] = useState('');
   return (
-    <Front title="Choose your password">
-      <Form submit="Save and open StateWide" onSubmit={async () => {
+    <Front title={t('Choose your password')}>
+      <Form submit={t('Save and open StateWide')} onSubmit={async () => {
         setWrong('');
         try {
           await choosePassword(token, password);
@@ -101,10 +102,10 @@ export function ChoosePassword({ token }: { token: string }) {
           setWrong((e as Error).message);
         }
       }}>
-        <Input label="New password" type="password" autoComplete="new-password" minLength={10} hint="At least 10 characters. A few words in a row are easy to remember." value={password} onChange={setPassword} />
+        <Input label={t('New password')} type="password" autoComplete="new-password" minLength={10} hint={t('At least 10 characters. A few words in a row are easy to remember.')} value={password} onChange={setPassword} />
         {wrong && <p role="alert" className="bad">{wrong}</p>}
       </Form>
-      <p className="facts"><a href="#home">I already have a password</a></p>
+      <p className="facts"><a href="#home">{t('I already have a password')}</a></p>
     </Front>
   );
 }

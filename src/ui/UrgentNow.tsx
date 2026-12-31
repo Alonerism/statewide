@@ -4,6 +4,7 @@ import { LIVE, markSeen } from '@/data/store';
 import type { Data } from '@/data/types';
 import { relative } from '@/lib/dates';
 import { unitName, waitingUrgent } from '@/lib/logic';
+import { t } from '@/lib/language';
 
 const AGAIN_MS = 120_000;
 /** Enough to be heard after lunch, and not all night in an empty office. */
@@ -47,12 +48,12 @@ export function UrgentNow({ data }: { data: Data }) {
     if (fresh.length) {
       chime();
       if (canNotify && Notification.permission === 'granted') {
-        const note = new Notification(`Urgent: ${first.title}`, { body: place, tag: fresh[0], requireInteraction: true });
+        const note = new Notification(t('Urgent: {title}', { title: first.title }), { body: place, tag: fresh[0], requireInteraction: true });
         note.onclick = () => { window.focus(); location.hash = `repair-${fresh[0]}`; note.close(); };
       }
     }
     const before = document.title;
-    document.title = `(${now.length}) Urgent request`;
+    document.title = `(${now.length}) ${t('Urgent request')}`;
     let left = LIVE ? TIMES : 0;
     const again = setInterval(() => { if (left-- > 0) chime(); }, AGAIN_MS);
     return () => { document.title = before; clearInterval(again); };
@@ -64,8 +65,8 @@ export function UrgentNow({ data }: { data: Data }) {
   return (
     <aside className="urgent-now" role="alert">
       <Siren aria-hidden />
-      <a href={`#repair-${first.id}`}><b>Urgent: {first.title}</b><small>{place}. Sent {relative(first.reportedOn)} by {first.reportedBy}{waiting.length > 1 && `. ${waiting.length - 1} more waiting`}</small></a>
-      <button onClick={() => { markSeen(first.id); location.hash = `repair-${first.id}`; }}>I’m on it</button>
+      <a href={`#repair-${first.id}`}><b>{t('Urgent: {title}', { title: first.title })}</b><small>{place}. {t('Sent {when} by {name}', { when: relative(first.reportedOn), name: t(first.reportedBy) })}{waiting.length > 1 && `. ${t('{n} more waiting', { n: waiting.length - 1 })}`}</small></a>
+      <button onClick={() => { markSeen(first.id); location.hash = `repair-${first.id}`; }}>{t('I’m on it')}</button>
     </aside>
   );
 }
@@ -74,5 +75,5 @@ export function UrgentNow({ data }: { data: Data }) {
 export function NotifyMe() {
   const [state, setState] = useState(canNotify ? Notification.permission : 'denied');
   if (state !== 'default') return null;
-  return <p className="notify"><button className="quiet" onClick={() => void Notification.requestPermission().then(setState)}><BellRing /> Show urgent requests on this computer, even over other windows</button></p>;
+  return <p className="notify"><button className="quiet" onClick={() => void Notification.requestPermission().then(setState)}><BellRing /> {t('Show urgent requests on this computer, even over other windows')}</button></p>;
 }

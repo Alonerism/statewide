@@ -7,16 +7,17 @@ import type { Data } from '@/data/types';
 import { KindIcon } from './kind';
 import { Status } from './bits';
 import { Timeline } from './Timeline';
+import { say, t } from '@/lib/language';
 
 /** Fewer repairs than this read faster as the list alone. */
 const WORTH_A_CHART = 3;
 
 type Filter = 'all' | 'building' | 'units' | 'insurance';
 const filters: [Filter, string][] = [
-  ['all', 'Everything'],
-  ['building', 'Whole building'],
-  ['units', 'Apartments'],
-  ['insurance', 'Insurance'],
+  ['all', say('Everything')],
+  ['building', say('Whole building')],
+  ['units', say('Apartments')],
+  ['insurance', say('Insurance')],
 ];
 
 const passes = (i: HistoryItem, f: Filter) =>
@@ -39,15 +40,15 @@ export function History({ data, buildingId, unitId }: { data: Data; buildingId: 
   return (
     <>
       {unitId === undefined && all.length > 0 && (
-        <div className="chips" role="group" aria-label="Show">
+        <div className="chips" role="group" aria-label={t('Show')}>
           {filters.map(([id, label]) => (
-            <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
+            <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{t(label)}</button>
           ))}
         </div>
       )}
       {repairs.length >= WORTH_A_CHART && <Timeline data={data} repairs={repairs} showUnit={unitId === undefined} type={type} onType={setType} />}
-      {items.length > 0 && <button className="quiet print" onClick={() => print()}><Printer /> Print this history</button>}
-      {!items.length && <p className="empty">Nothing recorded yet. Past repairs can be added too, with the date they were done.</p>}
+      {items.length > 0 && <button className="quiet print" onClick={() => print()}><Printer /> {t('Print this history')}</button>}
+      {!items.length && <p className="empty">{t('Nothing recorded yet. Past repairs can be added too, with the date they were done.')}</p>}
       {years.map((y) => {
         const list = items.filter((i) => yearOf(i.on) === y);
         // Insurance is far bigger than any repair, so the two never go into one number.
@@ -55,7 +56,7 @@ export function History({ data, buildingId, unitId }: { data: Data; buildingId: 
         const total = list.reduce((sum, i) => sum + (i.kind === paid ? i.cost ?? 0 : 0), 0);
         return (
           <section className="year" key={y}>
-            <h3>{y}{total > 0 && <small>{money(total)} on {paid === 'repair' ? 'repairs' : 'insurance'}</small>}</h3>
+            <h3>{y}{total > 0 && <small>{t(paid === 'repair' ? '{cost} on repairs' : '{cost} on insurance', { cost: money(total) })}</small>}</h3>
             <ul className="rows">
               {list.map((i) => {
                 const body = (

@@ -5,6 +5,7 @@ import type { Photo } from '@/data/types';
 import { showDay, today } from '@/lib/dates';
 import { Dialog } from './bits';
 import { useWords } from './words';
+import { t } from '@/lib/language';
 
 const LONGEST_SIDE = 1100;
 /** The small print on a long receipt has to stay readable. */
@@ -22,7 +23,7 @@ async function shrink(file: File, longest: number): Promise<string> {
   return canvas.toDataURL('image/jpeg', 0.75);
 }
 
-export function PhotoInput({ photos, onChange, onBusy, after = false, receipt = false, label = 'Add photos', more = 'Add more photos' }: { photos: Photo[]; onChange: (p: Photo[]) => unknown; onBusy?: (busy: boolean) => void; after?: boolean; receipt?: boolean; label?: string; more?: string }) {
+export function PhotoInput({ photos, onChange, onBusy, after = false, receipt = false, label = t('Add photos'), more = t('Add more photos') }: { photos: Photo[]; onChange: (p: Photo[]) => unknown; onBusy?: (busy: boolean) => void; after?: boolean; receipt?: boolean; label?: string; more?: string }) {
   const id = useId();
   const w = useWords();
   const [busy, setBusy] = useState(false);

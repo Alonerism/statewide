@@ -3,7 +3,7 @@ import { LIVE, addRepair, deleteReminder, finishReminder, hasHistory, newId, sav
 import type { Building, Data, Photo, Reminder, Repair, Unit } from '@/data/types';
 import { money, plural, showDay, today, yearOf } from '@/lib/dates';
 import { PhotoInput } from './Photos';
-import { byLabel, byName, nextDue, parseUnits, workersOf } from '@/lib/logic';
+import { byLabel, byName, nextDue, parseUnits, unitName, workersOf } from '@/lib/logic';
 import { go } from '@/lib/route';
 import { toast } from './toast';
 import { OpenHere } from './OpenHere';
@@ -11,6 +11,7 @@ import { forget, useKept } from './useKept';
 import { useWords } from './words';
 import './materials.css';
 import { DeleteButton, Dialog, Field, Form, num } from './bits';
+import { t } from '@/lib/language';
 
 type Close = { onClose: () => void };
 const noPhotos: Photo[] = [];
@@ -18,7 +19,7 @@ const noPhotos: Photo[] = [];
 /** A slip of the finger is easy to miss, and it would spoil every total. */
 function Unusual({ cost, hours = null }: { cost: number | null; hours?: number | null }) {
   if ((cost ?? 0) <= 5000 && (hours ?? 0) <= 24) return null;
-  return <p className="bad" role="status">Please check: {[(cost ?? 0) > 5000 && `${money(cost!)} in material`, (hours ?? 0) > 24 && plural(hours!, 'hour')].filter(Boolean).join(' and ')}. Save it if that is right.</p>;
+  return <p className="bad" role="status">{t('Please check: {amounts}. Save it if that is right.', { amounts: [(cost ?? 0) > 5000 && t('{cost} in material', { cost: money(cost!) }), (hours ?? 0) > 24 && plural(hours!, 'hour')].filter(Boolean).join(', ') })}</p>;
 }
 
 /** The place has to be chosen, so nothing lands on the whole building by accident. */
@@ -60,7 +61,7 @@ export function RepairForm({ data, buildingId, unitId, history = false, onClose 
       reportedOn: past ? on : today(), doneOn: past ? on : null, workDone: past ? details.trim() : '', cost: past ? num(cost) : null, hours: past ? num(hours) : null, reportedBy: 'Office', photos,
     });
     if (!id) return setFailed(true);
-    const place = `Added to ${data.buildings.find((b) => b.id === building)?.name}${chosen ? `, apt ${chosen.label}` : ''}, ${yearOf(on || today())}`;
+    const place = t('Added to {place}, {year}', { place: [data.buildings.find((b) => b.id === building)?.name, chosen && unitName(data, chosen.id)].filter(Boolean).join(', '), year: yearOf(on || today()) });
     if (past && again) {
       // The building, day and worker stay, because old papers come in piles. The apartment is asked for again.
       setUnit(unitId ?? '');
@@ -75,52 +76,52 @@ export function RepairForm({ data, buildingId, unitId, history = false, onClose 
     onClose();
     if (past) toast(place);
     // In the middle of the weekly calls, the list has to stay on screen.
-    else if (/^#check(-|$)/.test(location.hash)) toast('Saved. It is with the new requests.');
+    else if (/^#check(-|$)/.test(location.hash)) toast(t('Saved. It is with the new requests.'));
     else go(`repair-${id}`);
   };
 
   return (
-    <Dialog title={past ? 'Add a past repair' : 'New repair'} onClose={onClose}>
-      <Form onSubmit={save} submit={past ? 'Add to history' : 'Save repair'} busy={busy ? 'Adding photos…' : ''}>
+    <Dialog title={past ? t('Add a past repair') : t('New repair')} onClose={onClose}>
+      <Form onSubmit={save} submit={past ? t('Add to history') : t('Save repair')} busy={busy ? t('Adding photos…') : ''}>
         {added && <p className="note" role="status">{added}</p>}
-        <div className="chips" role="group" aria-label="When">
-          <button type="button" aria-pressed={!past} onClick={() => setPast(false)}>Needs fixing</button>
-          <button type="button" aria-pressed={past} onClick={() => setPast(true)}>Already done</button>
+        <div className="chips" role="group" aria-label={t('When')}>
+          <button type="button" aria-pressed={!past} onClick={() => setPast(false)}>{t('Needs fixing')}</button>
+          <button type="button" aria-pressed={past} onClick={() => setPast(true)}>{t('Already done')}</button>
         </div>
         {!buildingId && !unitId && (
           <div className="finder">
-            <Field label="Find the tenant or address" value={who} onChange={setWho} autoFocus />
+            <Field label={t('Find the tenant or address')} value={who} onChange={setWho} autoFocus />
             {words.length > 0 && !(chosen && found.some((f) => f.u === chosen) && found.length === 1) && (
-              <ul className="rows">{found.map(({ u, b }) => <li key={u.id}><button type="button" onClick={() => { setBuilding(b.id); setUnit(u.id); setWho(''); }}><b>{u.tenant || 'Vacant'}</b><small>{b.name}, apt {u.label}</small></button></li>)}{!found.length && <li className="empty">Nobody found. Pick the building below.</li>}</ul>
+              <ul className="rows">{found.map(({ u, b }) => <li key={u.id}><button type="button" onClick={() => { setBuilding(b.id); setUnit(u.id); setWho(''); }}><b>{u.tenant || t('Vacant')}</b><small>{t('{building}, apt {label}', { building: b.name, label: u.label })}</small></button></li>)}{!found.length && <li className="empty">{t('Nobody found. Pick the building below.')}</li>}</ul>
             )}
           </div>
         )}
         <div className="two">
-          <Field label="Building" required value={building} onChange={(v) => { setBuilding(v); setUnit(''); }}
-            options={[{ value: '', label: 'Choose' }, ...[...data.buildings].sort(byName).map((b) => ({ value: b.id, label: b.name }))]} />
-          <Field label="Where" required value={unit} onChange={setUnit}
-            options={[{ value: '', label: 'Choose' }, { value: WHOLE, label: 'Whole building' }, ...units.map((u) => ({ value: u.id, label: `Apt ${u.label}` }))]} />
+          <Field label={t('Building')} required value={building} onChange={(v) => { setBuilding(v); setUnit(''); }}
+            options={[{ value: '', label: t('Choose') }, ...[...data.buildings].sort(byName).map((b) => ({ value: b.id, label: b.name }))]} />
+          <Field label={t('Where')} required value={unit} onChange={setUnit}
+            options={[{ value: '', label: t('Choose') }, { value: WHOLE, label: t('Whole building') }, ...units.map((u) => ({ value: u.id, label: t('Apt {label}', { label: u.label }) }))]} />
         </div>
-        {chosen && <p className="facts">Tenant: {chosen.tenant || 'vacant'}{chosen.phone && `, ${chosen.phone}`}</p>}
+        {chosen && <p className="facts">{t('Tenant: {name}', { name: [chosen.tenant || t('Vacant'), chosen.phone].filter(Boolean).join(', ') })}</p>}
         {!past && unit && <OpenHere data={data} buildingId={building} unitId={unit === WHOLE ? null : unit} />}
-        <Field label={past ? 'What was it?' : 'What is wrong?'} required maxLength={80} value={title} onChange={setTitle} autoFocus={Boolean(buildingId || unitId)} />
-        <Field label={past ? 'What was done' : 'Details'} rows={3} value={details} onChange={setDetails} />
+        <Field label={past ? t('What was it?') : t('What is wrong?')} required maxLength={80} value={title} onChange={setTitle} autoFocus={Boolean(buildingId || unitId)} />
+        <Field label={past ? t('What was done') : t('Details')} rows={3} value={details} onChange={setDetails} />
         <PhotoInput photos={photos} onChange={setPhotos} onBusy={setBusy} />
         {past ? (
           <>
             <div className="two">
-              <Field label="Date done" type="date" required min="1950-01-01" max={today()} value={on} onChange={setOn} />
-              <Field label="Done by" value={worker} onChange={setWorker} suggestions={workersOf(data)} />
-              <Field label="Material ($)" type="number" value={cost} onChange={setCost} />
-              <Field label="Hours" type="number" value={hours} onChange={setHours} />
+              <Field label={t('Date done')} type="date" required min="1950-01-01" max={today()} value={on} onChange={setOn} />
+              <Field label={t('Done by')} value={worker} onChange={setWorker} suggestions={workersOf(data)} />
+              <Field label={t('Material ($)')} type="number" value={cost} onChange={setCost} />
+              <Field label={t('Hours')} type="number" value={hours} onChange={setHours} />
             </div>
             <Unusual cost={num(cost)} hours={num(hours)} />
-            <label className="check"><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} /> Add another one after this</label>
+            <label className="check"><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} /> {t('Add another one after this')}</label>
           </>
         ) : (
-          <label className="check"><input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} /> Urgent, needs someone today</label>
+          <label className="check"><input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} /> {t('Urgent, needs someone today')}</label>
         )}
-        {failed && <p role="alert" className="bad">Not everything was saved. What you wrote is still here. Try again, or remove a photo.</p>}
+        {failed && <p role="alert" className="bad">{t('Not everything was saved. What you wrote is still here. Try again, or remove a photo.')}</p>}
       </Form>
     </Dialog>
   );
@@ -193,17 +194,17 @@ export function FinishForm({ data, repair, onClose }: Close & { data: Data; repa
   const [on, setOn] = useState(repair.doneOn ?? today());
   const [was] = useState(repair);
   return (
-    <Dialog title="Edit this repair" onClose={onClose}>
-      <Form submit="Save changes" onSubmit={() => {
+    <Dialog title={t('Edit this repair')} onClose={onClose}>
+      <Form submit={t('Save changes')} onSubmit={() => {
         const ok = updateRepair(repair.id, { status: 'done', workDone: workDone.trim(), worker: worker.trim(), cost: num(cost), doneOn: on, hours: num(hours) }, was);
-        if (ok) { onClose(); toast('Saved'); }
+        if (ok) { onClose(); toast(t('Saved')); }
       }}>
-        <Field label="What was done?" rows={3} required value={workDone} onChange={setWorkDone} autoFocus />
+        <Field label={t('What was done?')} rows={3} required value={workDone} onChange={setWorkDone} autoFocus />
         <div className="two">
-          <Field label="Date done" type="date" required max={today()} value={on} onChange={setOn} />
-          <Field label="Done by" value={worker} onChange={setWorker} suggestions={workersOf(data)} />
-          <Field label="Material ($)" type="number" value={cost} onChange={setCost} />
-          <Field label="Hours" type="number" value={hours} onChange={setHours} />
+          <Field label={t('Date done')} type="date" required max={today()} value={on} onChange={setOn} />
+          <Field label={t('Done by')} value={worker} onChange={setWorker} suggestions={workersOf(data)} />
+          <Field label={t('Material ($)')} type="number" value={cost} onChange={setCost} />
+          <Field label={t('Hours')} type="number" value={hours} onChange={setHours} />
         </div>
         <Unusual cost={num(cost)} hours={num(hours)} />
       </Form>
@@ -224,13 +225,13 @@ export function BuildingForm({ data, building, onClose }: Close & { data: Data; 
   const kept = gone.filter((u) => hasHistory(u.id));
   const lost = gone.filter((u) => !hasHistory(u.id));
   const hint = [
-    labels.length ? `${plural(labels.length, 'apartment')}: ${labels.length > 24 ? `${labels.slice(0, 12).join(', ')} … ${labels.slice(-3).join(', ')}` : labels.join(', ')}.` : 'Type them like 1A, 1B, 2A. A range such as 101-108 works too.',
-    lost.length ? `Will be removed: ${lost.map((u) => u.label).join(', ')}.` : '',
-    kept.length ? `${kept.map((u) => u.label).join(', ')} will stay, because repairs are recorded there.` : '',
+    labels.length ? `${plural(labels.length, 'apartment')}: ${labels.length > 24 ? `${labels.slice(0, 12).join(', ')} … ${labels.slice(-3).join(', ')}` : labels.join(', ')}.` : t('Type them like 1A, 1B, 2A. A range such as 101-108 works too.'),
+    lost.length ? t('Will be removed: {labels}.', { labels: lost.map((u) => u.label).join(', ') }) : '',
+    kept.length ? t('{labels} will stay, because repairs are recorded there.', { labels: kept.map((u) => u.label).join(', ') }) : '',
   ].join(' ');
   return (
-    <Dialog title={building ? 'Edit building' : 'Add a building'} onClose={onClose}>
-      <Form submit={building ? 'Save changes' : 'Add building'} onSubmit={() => {
+    <Dialog title={building ? t('Edit building') : t('Add a building')} onClose={onClose}>
+      <Form submit={building ? t('Save changes') : t('Add building')} onSubmit={() => {
         const id = saveBuilding({
           id: building?.id, name: name.trim(), code: code.trim(), address: address.trim(), notes: notes.trim(),
           color: building?.color ?? data.buildings.length,
@@ -239,12 +240,12 @@ export function BuildingForm({ data, building, onClose }: Close & { data: Data; 
         if (!building) go(`building-${id}`);
       }}>
         <div className="two">
-          <Field label="Name" required value={name} onChange={setName} autoFocus />
-          <Field label="Building number" value={code} onChange={setCode} />
+          <Field label={t('Name')} required value={name} onChange={setName} autoFocus />
+          <Field label={t('Building number')} value={code} onChange={setCode} />
         </div>
-        <Field label="Address" required value={address} onChange={setAddress} />
-        <Field label="Apartments" required rows={3} value={text} onChange={setText} hint={hint} />
-        <Field label="Good to know" rows={2} value={notes} onChange={setNotes} hint="Shutoffs, keys, codes for the office." />
+        <Field label={t('Address')} required value={address} onChange={setAddress} />
+        <Field label={t('Apartments')} required rows={3} value={text} onChange={setText} hint={hint} />
+        <Field label={t('Good to know')} rows={2} value={notes} onChange={setNotes} hint={t('Shutoffs, keys, codes for the office.')} />
       </Form>
     </Dialog>
   );
@@ -258,18 +259,18 @@ export function UnitForm({ unit, onClose }: Close & { unit: Unit }) {
   const [rent, setRent] = useState(unit.rent?.toString() ?? '');
   const [lease, setLease] = useState(unit.leaseEndsOn ?? '');
   return (
-    <Dialog title={`Apartment ${unit.label}`} onClose={onClose}>
-      <Form submit="Save changes" onSubmit={() => {
+    <Dialog title={t('Apartment {label}', { label: unit.label })} onClose={onClose}>
+      <Form submit={t('Save changes')} onSubmit={() => {
         saveUnit({ ...unit, tenant: tenant.trim(), phone: phone.trim(), notes: notes.trim(), rent: num(rent), leaseEndsOn: lease || null }, was);
         onClose();
       }}>
         <div className="two">
-          <Field label="Tenant" value={tenant} onChange={setTenant} hint="Leave empty if vacant." autoFocus />
-          <Field label="Phone" type="tel" value={phone} onChange={setPhone} />
-          <Field label="Monthly rent" type="number" value={rent} onChange={setRent} />
-          <Field label="Lease ends" type="date" value={lease} onChange={setLease} />
+          <Field label={t('Tenant')} value={tenant} onChange={setTenant} hint={t('Leave empty if vacant.')} autoFocus />
+          <Field label={t('Phone')} type="tel" value={phone} onChange={setPhone} />
+          <Field label={t('Monthly rent')} type="number" value={rent} onChange={setRent} />
+          <Field label={t('Lease ends')} type="date" value={lease} onChange={setLease} />
         </div>
-        <Field label="Notes" rows={3} value={notes} onChange={setNotes} />
+        <Field label={t('Notes')} rows={3} value={notes} onChange={setNotes} />
       </Form>
     </Dialog>
   );
@@ -281,8 +282,8 @@ export function ReminderForm({ buildingId, reminder, onClose }: Close & { buildi
   const [dueOn, setDueOn] = useState(reminder?.dueOn ?? today());
   const [every, setEvery] = useState(String(reminder ? reminder.everyMonths ?? '' : 12));
   return (
-    <Dialog title={reminder ? 'Edit date' : 'Add a date to remember'} onClose={onClose}>
-      <Form submit={reminder ? 'Save changes' : 'Add date'}
+    <Dialog title={reminder ? t('Edit date') : t('Add a date to remember')} onClose={onClose}>
+      <Form submit={reminder ? t('Save changes') : t('Add date')}
         aside={reminder && <DeleteButton what="date" onDelete={() => { deleteReminder(reminder.id); onClose(); }} />}
         onSubmit={() => {
           saveReminder({
@@ -291,12 +292,12 @@ export function ReminderForm({ buildingId, reminder, onClose }: Close & { buildi
           }, was);
           onClose();
         }}>
-        <Field label="What is due?" required value={title} onChange={setTitle} hint="Such as an elevator inspection or a permit." autoFocus />
+        <Field label={t('What is due?')} required value={title} onChange={setTitle} hint={t('Such as an elevator inspection or a permit.')} autoFocus />
         <div className="two">
-          <Field label="Due" type="date" required value={dueOn} onChange={setDueOn} />
-          <Field label="Repeats" value={every} onChange={setEvery} options={[
-            { value: '', label: 'Once' }, { value: '1', label: 'Every month' }, { value: '3', label: 'Every 3 months' },
-            { value: '6', label: 'Every 6 months' }, { value: '12', label: 'Every year' }, { value: '24', label: 'Every 2 years' }, { value: '60', label: 'Every 5 years' },
+          <Field label={t('Due')} type="date" required value={dueOn} onChange={setDueOn} />
+          <Field label={t('Repeats')} value={every} onChange={setEvery} options={[
+            { value: '', label: t('Once') }, { value: '1', label: t('Every month') }, { value: '3', label: t('Every 3 months') },
+            { value: '6', label: t('Every 6 months') }, { value: '12', label: t('Every year') }, { value: '24', label: t('Every 2 years') }, { value: '60', label: t('Every 5 years') },
           ]} />
         </div>
       </Form>
@@ -309,10 +310,10 @@ export function ReminderDoneForm({ reminder, onClose }: Close & { reminder: Remi
   const [on, setOn] = useState(today());
   const next = on ? nextDue(reminder, on) : null;
   return (
-    <Dialog title={`${reminder.title}: done`} onClose={onClose}>
-      <Form submit="Mark as done" onSubmit={() => { finishReminder(reminder, on); onClose(); toast(next ? `Done. Next one is due ${showDay(next)}` : 'Done'); }}>
-        <Field label="Done on" type="date" required max={today()} value={on} onChange={setOn} />
-        <p>{next ? `The next one is due ${showDay(next)}.` : 'This was a one-time date, so it moves to the history.'}</p>
+    <Dialog title={t('{title}: done', { title: reminder.title })} onClose={onClose}>
+      <Form submit={t('Mark as done')} onSubmit={() => { finishReminder(reminder, on); onClose(); toast(next ? t('Done. Next one is due {day}', { day: showDay(next) }) : t('Done')); }}>
+        <Field label={t('Done on')} type="date" required max={today()} value={on} onChange={setOn} />
+        <p>{next ? t('The next one is due {day}.', { day: showDay(next) }) : t('This was a one-time date, so it moves to the history.')}</p>
       </Form>
     </Dialog>
   );

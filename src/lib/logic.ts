@@ -1,6 +1,7 @@
 import type { Building, Data, Day, Reminder, Repair, Unit } from '@/data/types';
 import { policyAlerts } from './insurance';
 import { addMonths, daysBetween, plural, relative, showDay, today } from './dates';
+import { t } from './language';
 
 export const REMINDER_WARNING_DAYS = 30;
 export const LEASE_WARNING_DAYS = 60;
@@ -22,8 +23,8 @@ export interface Alert {
 }
 
 export function unitName(data: Data, unitId: string | null): string {
-  if (!unitId) return 'Whole building';
-  return `Apt ${data.units.find((u) => u.id === unitId)?.label ?? '?'}`;
+  if (!unitId) return t('Whole building');
+  return t('Apt {label}', { label: data.units.find((u) => u.id === unitId)?.label ?? '?' });
 }
 
 /** Everything the office should act on, most pressing first. */
@@ -38,7 +39,7 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
       id: `reminder-${r.id}`,
       level: left < 0 ? 'late' : 'soon',
       title: r.title,
-      detail: `${left < 0 ? 'Was due' : 'Due'} ${relative(r.dueOn, now)}`,
+      detail: t(left < 0 ? 'Was due {when}' : 'Due {when}', { when: relative(r.dueOn, now) }),
       buildingId: r.buildingId,
       href: `building-${r.buildingId}-insurance`,
       rank: left,
@@ -51,8 +52,8 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
     alerts.push({
       id: `lease-${u.id}`,
       level: left < 0 ? 'late' : 'soon',
-      title: `Lease ${left < 0 ? 'ended' : 'ending'}: ${u.tenant}`,
-      detail: `Apt ${u.label}, ${relative(u.leaseEndsOn!, now)}`,
+      title: t(left < 0 ? 'Lease ended: {name}' : 'Lease ending: {name}', { name: u.tenant }),
+      detail: `${unitName(data, u.id)}, ${relative(u.leaseEndsOn!, now)}`,
       buildingId: u.buildingId,
       href: `unit-${u.id}`,
       rank: left,
@@ -65,8 +66,8 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
       alerts.push({
         id: `repair-${r.id}`,
         level: r.managerSays === 'no' ? 'late' : 'soon',
-        title: `${r.managerSays === 'no' ? 'Not fixed' : 'Check and close'}: ${r.title}`,
-        detail: `${unitName(data, r.unitId)}, ${r.managerSays === 'no' ? 'the manager says it is not fixed' : 'the worker is finished'}`,
+        title: `${r.managerSays === 'no' ? t('Not fixed') : t('Check and close')}: ${r.title}`,
+        detail: `${unitName(data, r.unitId)}, ${r.managerSays === 'no' ? t('the manager says it is not fixed') : t('the worker is finished')}`,
         buildingId: r.buildingId,
         href: r.managerSays === 'no' ? `repair-${r.id}` : 'check',
         rank: -500,
@@ -80,17 +81,18 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
     const stuck = r.status === 'scheduled' && Boolean(r.stuck);
     if (!r.urgent && !missed && !stale && !sentBack && !stuck) continue;
     const planned = r.scheduledOn !== null && !missed;
+    const urgent = r.urgent && t('urgent');
     const detail = stuck
-      ? `${r.worker || 'the worker'} can’t finish: ${r.stuck}`
+      ? t('{name} can’t finish: {why}', { name: r.worker || t('the worker'), why: r.stuck! })
       : missed
-      ? `visit was ${showDay(r.scheduledOn!, false)}, not closed`
-      : r.scheduledOn
-        ? `urgent, visit ${relative(r.scheduledOn, now)}`
-        : r.status === 'scheduled'
-          ? `${r.urgent ? 'urgent, ' : ''}${r.worker ? `${r.worker} has it, not finished` : 'passed on, no worker yet'}${age > 0 ? ` after ${plural(age, 'day')}` : ''}`
-          : sentBack
-            ? 'still open, pass it on again'
-            : `${r.urgent ? 'urgent, ' : ''}not passed on${age > 0 ? ` for ${plural(age, 'day')}` : ''}`;
+        ? t('visit was {day}, not closed', { day: showDay(r.scheduledOn!, false) })
+        : r.scheduledOn
+          ? t('urgent, visit {when}', { when: relative(r.scheduledOn, now) })
+          : r.status === 'scheduled'
+            ? [urgent, r.worker ? t('{name} has it, not finished', { name: r.worker }) : t('passed on, no worker yet'), age > 0 && t('sent {when}', { when: relative(r.reportedOn, now) })].filter(Boolean).join(', ')
+            : sentBack
+              ? t('still open, pass it on again')
+              : [urgent, age > 0 ? t('not passed on for {days}', { days: plural(age, 'day') }) : t('not passed on')].filter(Boolean).join(', ');
     alerts.push({
       id: `repair-${r.id}`,
       level: (r.urgent && !planned) || missed || sentBack || stuck ? 'late' : 'soon',
@@ -136,7 +138,7 @@ export const byName = (a: Building, b: Building) => a.name.localeCompare(b.name,
 export function groupUninsured(alerts: Alert[]): Alert[] {
   const [first, ...rest] = alerts.filter((a) => a.id.startsWith('uninsured'));
   if (rest.length < 2) return alerts;
-  const one: Alert = { ...first, id: 'uninsured-all', title: `${rest.length + 1} buildings have no insurance on file`, detail: 'Add their policies to get renewal alerts', buildingId: '', href: 'insurance' };
+  const one: Alert = { ...first, id: 'uninsured-all', title: t('{n} buildings have no insurance on file', { n: rest.length + 1 }), detail: t('Add their policies to get renewal alerts'), buildingId: '', href: 'insurance' };
   return alerts.flatMap((a) => (a === first ? one : rest.includes(a) ? [] : a));
 }
 
@@ -144,7 +146,7 @@ export function groupUninsured(alerts: Alert[]): Alert[] {
 export function groupChecks(alerts: Alert[]): Alert[] {
   const [first, ...rest] = alerts.filter((a) => a.href === 'check');
   if (!rest.length) return alerts;
-  const one: Alert = { ...first, id: 'check-all', title: `${rest.length + 1} finished jobs to check`, detail: 'Call the managers and close them', buildingId: '' };
+  const one: Alert = { ...first, id: 'check-all', title: t('{n} finished jobs to check', { n: rest.length + 1 }), detail: t('Call the managers and close them'), buildingId: '' };
   return alerts.flatMap((a) => (a === first ? one : rest.includes(a) ? [] : a));
 }
 
@@ -241,7 +243,7 @@ export function costOf(r: Repair): number | null {
 
 /** What the office still wants to know about a finished job. Photos are welcome, but a job without them is complete. */
 export function missingFrom(r: Repair): string[] {
-  return [r.cost === null && 'material cost', r.hours == null && 'hours'].filter((x) => x !== false);
+  return [r.cost === null && t('material cost'), r.hours == null && t('hours')].filter((x) => x !== false);
 }
 
 /** All that happened to a building, or to one apartment when unitId is given, newest first. */
@@ -267,9 +269,9 @@ export function getHistory(data: Data, buildingId: string, unitId?: string): His
         id: `policy-${p.id}`,
         kind: 'insurance',
         on: p.startsOn,
-        title: `${p.kind} insurance started`,
-        detail: `${p.company}, until ${showDay(p.endsOn)}`,
-        where: 'Insurance',
+        title: t('{kind} insurance started', { kind: t(p.kind) }),
+        detail: t('{company}, until {day}', { company: p.company, day: showDay(p.endsOn) }),
+        where: t('Insurance'),
         unitId: null,
         cost: p.premium,
         open: false,
@@ -282,8 +284,8 @@ export function getHistory(data: Data, buildingId: string, unitId?: string): His
           kind: 'date',
           on,
           title: r.title,
-          detail: 'Marked done',
-          where: 'Whole building',
+          detail: t('Marked done'),
+          where: t('Whole building'),
           unitId: null,
           cost: null,
           open: false,
@@ -328,12 +330,12 @@ export function search(data: Data, text: string): Hit[] {
       hits.push({ id: b.id, title: b.name, detail: b.address, href: `building-${b.id}` });
   for (const u of data.units) {
     const b = building(u.buildingId);
-    if (match('apt', u.label, u.tenant, u.phone, b.name, b.code) || (digits.length >= 4 && u.phone.replace(/\D/g, '').includes(digits)))
-      hits.push({ id: u.id, title: `${b.name}, apt ${u.label}`, detail: [u.tenant || 'Vacant', u.phone].filter(Boolean).join(', '), href: `unit-${u.id}` });
+    if (match('apt apto', u.label, u.tenant, u.phone, b.name, b.code) || (digits.length >= 4 && u.phone.replace(/\D/g, '').includes(digits)))
+      hits.push({ id: u.id, title: t('{building}, apt {label}', { building: b.name, label: u.label }), detail: [u.tenant || t('Vacant'), u.phone].filter(Boolean).join(', '), href: `unit-${u.id}` });
   }
   for (const m of data.managers) {
-    if (m.buildingIds.length && (match('manager', m.name) || (digits.length >= 4 && (m.phone ?? '').replace(/\D/g, '').includes(digits))))
-      hits.push({ id: m.id, title: m.name, detail: `Manager${m.phone ? `, ${m.phone}` : ''}, ${m.buildingIds.map((id) => building(id)?.name).filter(Boolean).join(', ')}`, href: `building-${m.buildingIds[0]}` });
+    if (m.buildingIds.length && (match('manager encargado', m.name) || (digits.length >= 4 && (m.phone ?? '').replace(/\D/g, '').includes(digits))))
+      hits.push({ id: m.id, title: m.name, detail: [t('Manager'), m.phone, ...m.buildingIds.map((id) => building(id)?.name)].filter(Boolean).join(', '), href: `building-${m.buildingIds[0]}` });
   }
   // Open ones first, then the newest.
   for (const r of [...data.repairs].sort((x, y) => Number(x.status === 'done') - Number(y.status === 'done') || (y.doneOn ?? y.reportedOn).localeCompare(x.doneOn ?? x.reportedOn))) {
@@ -342,17 +344,17 @@ export function search(data: Data, text: string): Hit[] {
       hits.push({
         id: r.id,
         title: r.title,
-        detail: `${b.name}, ${unitName(data, r.unitId)}, ${r.status === 'done' ? `closed, ${showDay(r.doneOn!)}` : 'open'}${r.worker && `, ${r.worker}`}`,
+        detail: `${b.name}, ${unitName(data, r.unitId)}, ${r.status === 'done' ? t('closed, {day}', { day: showDay(r.doneOn!) }) : t('open')}${r.worker && `, ${r.worker}`}`,
         href: `repair-${r.id}`,
       });
   }
   for (const p of data.policies) {
     const b = building(p.buildingId);
-    if (match('insurance', p.kind, p.company, p.policyNumber, b.name))
+    if (match('insurance seguro', p.kind, t(p.kind), p.company, p.policyNumber, b.name))
       hits.push({
         id: p.id,
-        title: `${p.kind} insurance`,
-        detail: `${b.name}, ${p.company}, until ${showDay(p.endsOn)}`,
+        title: t('{kind} insurance', { kind: t(p.kind) }),
+        detail: `${b.name}, ${t('{company}, until {day}', { company: p.company, day: showDay(p.endsOn) })}`,
         href: `building-${b.id}-insurance`,
       });
   }

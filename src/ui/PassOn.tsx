@@ -5,26 +5,27 @@ import type { Data, Repair } from '@/data/types';
 import { plural, showDay } from '@/lib/dates';
 import { addressLine, unitName } from '@/lib/logic';
 import { toast } from './toast';
+import { t } from '@/lib/language';
 
 /** Everything a worker needs in one text. */
 export function messageFor(data: Data, r: Repair, link: string): string {
   const building = data.buildings.find((b) => b.id === r.buildingId)!;
   const unit = data.units.find((u) => u.id === r.unitId);
   return [
-    `${r.urgent ? 'URGENT: ' : ''}${r.title}`,
+    `${r.urgent ? `${t('URGENT')}: ` : ''}${r.title}`,
     [building.name, addressLine(building), unitName(data, r.unitId)].filter(Boolean).join(', '),
     r.details,
-    r.sentBack && `Still wrong: ${r.sentBack}`,
-    r.scheduledOn && `Visit: ${showDay(r.scheduledOn)}`,
-    unit?.tenant && `Tenant: ${unit.tenant}${unit.phone ? `, ${unit.phone}` : ''}`,
-    `Open this to see the job and report back, with photos if you can (también en español): ${link}`,
+    r.sentBack && t('Still wrong: {why}', { why: r.sentBack }),
+    r.scheduledOn && t('Visit: {day}', { day: showDay(r.scheduledOn) }),
+    unit?.tenant && t('Tenant: {name}', { name: [unit.tenant, unit.phone].filter(Boolean).join(', ') }),
+    t('Open this to see the job and report back, with photos if you can (también en español): {link}', { link }),
   ].filter(Boolean).join('\n');
 }
 
 /** For the dispatcher, whose own page already has everything. The plain address opens it, so no secret travels in the text. */
 function headsUp(data: Data, repairs: Repair[]): string {
-  const lines = repairs.map((r) => `- ${r.urgent ? 'URGENT: ' : ''}${r.title}, ${data.buildings.find((b) => b.id === r.buildingId)?.name}, ${unitName(data, r.unitId)}`);
-  return [`${plural(repairs.length, 'new job')} for you in StateWide:`, ...lines, `Pick the worker here: ${LIVE ? location.origin : 'https://statewide.example'}`].join('\n');
+  const lines = repairs.map((r) => `- ${r.urgent ? `${t('URGENT')}: ` : ''}${r.title}, ${data.buildings.find((b) => b.id === r.buildingId)?.name}, ${unitName(data, r.unitId)}`);
+  return [t('{jobs} for you in StateWide:', { jobs: plural(repairs.length, 'new job') }), ...lines, t('Pick the worker here: {link}', { link: LIVE ? location.origin : 'https://statewide.example' })].join('\n');
 }
 
 /** Copies the message for whoever sends out the workers, and marks the jobs as passed on. */
@@ -42,7 +43,7 @@ export function PassOn({ data, repairs, again = false }: { data: Data; repairs: 
     const sent = data.repairs.filter((r) => copiedJobs.includes(r.id) && r.status === 'new');
     sent.forEach((r) => updateRepair(r.id, { status: 'scheduled' }));
     setState('idle');
-    toast(many ? `${sent.length} jobs marked as passed on` : 'Marked as passed on', () => sent.forEach((r) => updateRepair(r.id, { status: 'new' })));
+    toast(many ? t('{n} jobs marked as passed on', { n: sent.length }) : t('Marked as passed on'), () => sent.forEach((r) => updateRepair(r.id, { status: 'new' })));
   };
   const copy = async () => {
     setWrong('');
@@ -61,24 +62,24 @@ export function PassOn({ data, repairs, again = false }: { data: Data; repairs: 
     }
   };
   if (state === 'idle') {
-    return <div className="pass"><button type="button" className={again ? undefined : 'primary'} onClick={() => void copy()}><Copy /> {again ? 'Copy the message again' : many ? `Copy one message with ${repairs.length} jobs` : 'Copy the message'}</button>{wrong && <p role="alert" className="bad">{wrong}</p>}</div>;
+    return <div className="pass"><button type="button" className={again ? undefined : 'primary'} onClick={() => void copy()}><Copy /> {again ? t('Copy the message again') : many ? t('Copy one message with {n} jobs', { n: repairs.length }) : t('Copy the message')}</button>{wrong && <p role="alert" className="bad">{wrong}</p>}</div>;
   }
   return (
     <div className="pass open">
-      <p role="status"><b>{state === 'copied' ? `Copied. Paste it in a text${to ? ` to ${to.name}` : ''}.` : `Copy this and paste it in a text${to ? ` to ${to.name}` : ''}.`}</b></p>
-      <textarea readOnly rows={many ? 9 : 6} value={text} aria-label="Message to pass on" onFocus={(e) => e.target.select()} />
+      <p role="status"><b>{state === 'copied' ? (to ? t('Copied. Paste it in a text to {name}.', { name: to.name }) : t('Copied. Paste it in a text.')) : to ? t('Copy this and paste it in a text to {name}.', { name: to.name }) : t('Copy this and paste it in a text.')}</b></p>
+      <textarea readOnly rows={many ? 9 : 6} value={text} aria-label={t('Message to pass on')} onFocus={(e) => e.target.select()} />
       <div className="acts">
-        {again ? <button type="button" onClick={() => setState('idle')}>Close</button> : (
+        {again ? <button type="button" onClick={() => setState('idle')}>{t('Close')}</button> : (
           <>
-            <button type="button" className="primary" onClick={mark}><Check /> I sent it</button>
-            <button type="button" className="quiet" onClick={() => setState('idle')}>Not yet</button>
+            <button type="button" className="primary" onClick={mark}><Check /> {t('I sent it')}</button>
+            <button type="button" className="quiet" onClick={() => setState('idle')}>{t('Not yet')}</button>
           </>
         )}
-        {!many && !to && <a className="button" href={page} target={LIVE ? '_blank' : undefined} rel="noreferrer">See the worker’s page</a>}
-        {!many && LIVE && again && <button type="button" className="quiet" onClick={() => void removeJobLinks(copiedJobs[0]).then(() => { setState('idle'); toast('All links to this job are off'); }, (e: Error) => setWrong(e.message))}>Turn off the links</button>}
+        {!many && !to && <a className="button" href={page} target={LIVE ? '_blank' : undefined} rel="noreferrer">{t('See the worker’s page')}</a>}
+        {!many && LIVE && again && <button type="button" className="quiet" onClick={() => void removeJobLinks(copiedJobs[0]).then(() => { setState('idle'); toast(t('All links to this job are off')); }, (e: Error) => setWrong(e.message))}>{t('Turn off the links')}</button>}
       </div>
       {wrong && <p role="alert" className="bad">{wrong}</p>}
-      {many && <small>Marks these {plural(copiedJobs.length, 'job')} as passed on.</small>}
+      {many && <small>{t('Marks these {jobs} as passed on.', { jobs: plural(copiedJobs.length, 'job') })}</small>}
     </div>
   );
 }

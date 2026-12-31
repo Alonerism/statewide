@@ -28,11 +28,12 @@ import { Back } from '@/ui/bits';
 import { LanguageSwitch } from '@/ui/LanguageSwitch';
 import { useLanguage } from '@/ui/words';
 import type { Data, User } from '@/data/types';
+import { t } from '@/lib/language';
 
 function Screen({ data, route }: { data: Data; route: string }) {
   const [page, id = '', ...rest] = route.split('-');
   if (page === 'repairs') return <Repairs data={data} view={id} />;
-  if (page === 'workers') return <main className="column"><Back href="repairs-workers">Repairs</Back><div className="title"><h1>Workers</h1><AddWorker /></div><WorkerList data={data} /></main>;
+  if (page === 'workers') return <main className="column"><Back href="repairs-workers">{t('Repairs')}</Back><div className="title"><h1>{t('Workers')}</h1><AddWorker /></div><WorkerList data={data} /></main>;
   if (page === 'check') return <Check key={route} data={data} repairId={route.slice(6)} />;
   if (page === 'people' && LIVE) return <People data={data} />;
   if (page === 'yardi' && LIVE) return id ? <YardiReview key={id} id={route.slice(6)} /> : <YardiFiles />;
@@ -51,8 +52,8 @@ function Screen({ data, route }: { data: Data; route: string }) {
     const r = data.repairs.find((x) => x.id === id);
     if (r) return <RepairPage key={r.id} data={data} repair={r} />;
   }
-  if (page === 'worker') return <main className="column"><h1>No open jobs</h1><p>A worker’s page shows one job, and nothing is open right now.</p></main>;
-  if (page !== 'home') return <main className="column"><h1>Not found</h1><p>This may have been deleted. <a href="#home">Go to all buildings</a></p></main>;
+  if (page === 'worker') return <main className="column"><h1>{t('No open jobs')}</h1><p>{t('A worker’s page shows one job, and nothing is open right now.')}</p></main>;
+  if (page !== 'home') return <main className="column"><h1>{t('Not found')}</h1><p>{t('This may have been deleted.')} <a href="#home">{t('Go to all buildings')}</a></p></main>;
   return <Home data={data} />;
 }
 
@@ -62,13 +63,13 @@ function SearchBox({ data }: { data: Data }) {
   return (
     <div className="search" onKeyDown={(e) => e.key === 'Escape' && setText('')}>
       <Search aria-hidden />
-      <input id="search" type="search" placeholder="Search buildings, tenants, repairs" aria-label="Search" autoComplete="off" value={text}
+      <input id="search" type="search" placeholder={t('Search buildings, tenants, repairs')} aria-label={t('Search')} autoComplete="off" value={text}
         onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) { location.hash = hits[0].href; setText(''); } }} />
       {text.trim() && (
         <ul className="hits rows">
           {hits.slice(0, MOST_HITS).map((h) => <li key={h.id}><a href={`#${h.href}`} onClick={() => setText('')}><span className="grow"><b>{h.title}</b><small>{h.detail}</small></span></a></li>)}
-          {hits.length > MOST_HITS && <li className="empty">There are more. Type another word, such as the building.</li>}
-          {!hits.length && <li className="empty">Nothing matches “{text.trim()}”.</li>}
+          {hits.length > MOST_HITS && <li className="empty">{t('There are more. Type another word, such as the building.')}</li>}
+          {!hits.length && <li className="empty">{t('Nothing matches “{text}”.', { text: text.trim() })}</li>}
         </ul>
       )}
     </div>
@@ -127,7 +128,7 @@ function Office({ route }: { route: string }) {
   const views: View[] = LIVE ? [
     // The owner's own view leads its group, so a click on Office always comes back to it.
     ...[...new Set(['Office', 'Manager', ...users.filter((u) => u.active && u.role === 'dispatcher').map(does)])].flatMap((d) => users.filter((u) => u.active && does(u) === d).sort((a, b) => Number(b.id === self) - Number(a.id === self))
-      .map((u) => ({ id: u.id, does: d, name: u.id === self ? `${u.name} (you)` : u.name }))),
+      .map((u) => ({ id: u.id, does: d, name: u.id === self ? t('{name} (you)', { name: u.name }) : u.name }))),
     worker,
     ...users.filter((u) => u.active && does(u) === 'Weekly check').map((u) => ({ id: u.id, does: 'Weekly check', name: u.name })),
   ] : [
@@ -148,7 +149,7 @@ function Office({ route }: { route: string }) {
       setViewer(to === 'worker' || to === 'check' ? 'office' : to);
       location.hash = to === 'check' ? 'check' : to === 'worker' && next ? `worker-${next.id}` : 'home';
     }}>
-      {LIVE ? (viewedBy || job) && <small>Changes are saved under your name</small> : sure ? <span><button onClick={() => { resetSample(); setSure(false); }}>Erase my changes</button><button className="quiet" onClick={() => setSure(false)}>Keep them</button></span> : <button className="quiet" onClick={() => setSure(true)}>Made-up data. Start over</button>}
+      {LIVE ? (viewedBy || job) && <small>{t('Changes are saved under your name')}</small> : sure ? <span><button onClick={() => { resetSample(); setSure(false); }}>{t('Erase my changes')}</button><button className="quiet" onClick={() => setSure(false)}>{t('Keep them')}</button></span> : <button className="quiet" onClick={() => setSure(true)}>{t('Made-up data. Start over')}</button>}
     </ViewBar>
   );
   if (job) {
@@ -163,25 +164,25 @@ function Office({ route }: { route: string }) {
       <Toasts />
       <div className="shell">
         <header className="side">
-          <a className="logo" href="#home"><Logo /> StateWide</a>
-          <button className="orange" onClick={() => setAdding(true)}><Plus /> New repair</button>
-          <nav aria-label="Main">
-            <a {...tab('home', ['home', 'building'])}><House /> Home</a>
-            <a {...tab('repairs', ['repairs', 'repair', 'workers'])}><Wrench /> Repairs{fresh > 0 && <em aria-label={`${fresh} to pass on`}>{fresh}</em>}</a>
-            <a {...tab('check', ['check'])}><ClipboardCheck /> <span><span className="wide">Weekly </span>check</span>{waiting > 0 && <em aria-label={`${waiting} to check`}>{waiting}</em>}</a>
-            <a {...tab('apartments', ['apartments', 'unit'])}><DoorOpen /> Apartments</a>
-            <a {...tab('insurance', ['insurance'])}><ShieldCheck /> Insurance</a>
+          <a className="logo" href="#home"><Logo /> {t('StateWide')}</a>
+          <button className="orange" onClick={() => setAdding(true)}><Plus /> {t('New repair')}</button>
+          <nav aria-label={t('Main')}>
+            <a {...tab('home', ['home', 'building'])}><House /> {t('Home')}</a>
+            <a {...tab('repairs', ['repairs', 'repair', 'workers'])}><Wrench /> {t('Repairs')}{fresh > 0 && <em aria-label={t('{n} to pass on', { n: fresh })}>{fresh}</em>}</a>
+            <a {...tab('check', ['check'])}><ClipboardCheck /> <span><span className="wide">{t('Weekly')} </span>{t('check')}</span>{waiting > 0 && <em aria-label={t('{n} to check', { n: waiting })}>{waiting}</em>}</a>
+            <a {...tab('apartments', ['apartments', 'unit'])}><DoorOpen /> {t('Apartments')}</a>
+            <a {...tab('insurance', ['insurance'])}><ShieldCheck /> {t('Insurance')}</a>
           </nav>
         </header>
         <div className="page">
           <UrgentNow data={data} />
           <div className="bar">
             <SearchBox data={data} />
-            <nav aria-label="Office">
+            <nav aria-label={t('Office')}>
               <LanguageSwitch />
               {me && <>
-                <a className="button quiet" href="#yardi" aria-label={`Yardi files${files ? `, ${files} waiting` : ''}`}><FileUp /> <span>Yardi</span>{files > 0 && <em>{files}</em>}</a>
-                <a className="button quiet" href="#people" aria-label="People"><CircleUserRound /> <span>People</span></a>
+                <a className="button quiet" href="#yardi" aria-label={files ? t('Yardi files, {n} waiting', { n: files }) : t('Yardi files')}><FileUp /> <span>{t('Yardi')}</span>{files > 0 && <em>{files}</em>}</a>
+                <a className="button quiet" href="#people" aria-label={t('People')}><CircleUserRound /> <span>{t('People')}</span></a>
               </>}
             </nav>
           </div>

@@ -5,6 +5,7 @@ import { money, plural } from '@/lib/dates';
 import { currentPolicies, levelOf, missingKinds } from '@/lib/insurance';
 import { AgentBoard, BuildingGrid, EndCalendar, PolicyDialog } from '@/ui/InsuranceViews';
 import { PolicyForm, type PolicyTask } from '@/ui/PolicyForm';
+import { t } from '@/lib/language';
 
 export function Insurance({ data, view }: { data: Data; view: string }) {
   const [openId, setOpenId] = useState<string | null>(null);
@@ -14,7 +15,7 @@ export function Insurance({ data, view }: { data: Data; view: string }) {
   const [onlyNeeds, setOnlyNeeds] = useState(false);
   const missing = data.buildings.reduce((n, b) => n + missingKinds(data, b.id).length, 0);
   const total = current.reduce((s, p) => s + (p.premium ?? 0), 0);
-  const needs = [count('late') && `${count('late')} ended`, count('soon') && `${count('soon')} to renew soon`, missing && `${missing} missing`].filter(Boolean);
+  const needs = [count('late') && t('{n} ended', { n: count('late') }), count('soon') && t('{n} to renew soon', { n: count('soon') }), missing && t('{n} missing', { n: missing })].filter(Boolean);
   const open = current.find((p) => p.id === openId);
   const show = { data, onOpen: (p: { id: string }) => setOpenId(p.id) };
   const at = view === 'agents' || view === 'calendar' ? view : 'buildings';
@@ -22,16 +23,16 @@ export function Insurance({ data, view }: { data: Data; view: string }) {
   return (
     <main className="insurance">
       <div className="title">
-        <h1>Insurance</h1>
-        <button onClick={() => setForm({ task: { do: 'add' } })}><Plus /> Add policy</button>
+        <h1>{t('Insurance')}</h1>
+        <button onClick={() => setForm({ task: { do: 'add' } })}><Plus /> {t('Add policy')}</button>
       </div>
-      <p className="facts">{needs.length > 0 && <><b className="bad">{needs.join(', ')}.</b> </>}{current.length === 1 ? '1 policy' : `${current.length} policies`} in {plural(data.buildings.length, 'building')}, {money(total)} a year.</p>
-      <nav className="chips links" aria-label="Insurance views">
-        <a {...tab('buildings')}><LayoutGrid /> Buildings</a>
-        <a {...tab('agents')}><UsersRound /> Agents</a>
-        <a {...tab('calendar')}><CalendarDays /> Calendar</a>
+      <p className="facts">{needs.length > 0 && <><b className="bad">{needs.join(', ')}.</b> </>}{t(current.length === 1 ? '{n} policy in {buildings}, {cost} a year.' : '{n} policies in {buildings}, {cost} a year.', { n: current.length, buildings: plural(data.buildings.length, 'building'), cost: money(total) })}</p>
+      <nav className="chips links" aria-label={t('Insurance views')}>
+        <a {...tab('buildings')}><LayoutGrid /> {t('Buildings')}</a>
+        <a {...tab('agents')}><UsersRound /> {t('Agents')}</a>
+        <a {...tab('calendar')}><CalendarDays /> {t('Calendar')}</a>
       </nav>
-      {at === 'buildings' && needs.length > 0 && <label className="check"><input type="checkbox" checked={onlyNeeds} onChange={(e) => setOnlyNeeds(e.target.checked)} /> Show only what needs attention</label>}
+      {at === 'buildings' && needs.length > 0 && <label className="check"><input type="checkbox" checked={onlyNeeds} onChange={(e) => setOnlyNeeds(e.target.checked)} /> {t('Show only what needs attention')}</label>}
       {at === 'buildings' && <BuildingGrid {...show} onlyNeeds={onlyNeeds && needs.length > 0} onAdd={(b, kind) => setForm({ task: { do: 'add', kind }, buildingId: b.id })} />}
       {at === 'agents' && <AgentBoard {...show} />}
       {at === 'calendar' && <EndCalendar {...show} />}

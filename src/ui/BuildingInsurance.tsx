@@ -4,6 +4,7 @@ import type { Building, Data } from '@/data/types';
 import { closedPolicies, currentPolicies, missingKinds } from '@/lib/insurance';
 import { PolicyForm } from './PolicyForm';
 import { PolicyList } from './PolicyRow';
+import { t } from '@/lib/language';
 
 /** Everything about one building's insurance: what it has, what is missing, and the years before. */
 export function BuildingInsurance({ data, building: b }: { data: Data; building: Building }) {
@@ -14,20 +15,20 @@ export function BuildingInsurance({ data, building: b }: { data: Data; building:
   return (
     <>
       <div className="title">
-        <h2>Insurance</h2>
-        <button onClick={() => setAdding('any')}><Plus /> Add policy</button>
+        <h2>{t('Insurance')}</h2>
+        <button onClick={() => setAdding('any')}><Plus /> {t('Add policy')}</button>
       </div>
       {policies.length ? (
         <>
           {missing.map((kind) => (
-            <div className="gap" key={kind}><span>No {kind.toLowerCase()} policy on file.</span><button onClick={() => setAdding(kind)}><Plus /> Add it</button></div>
+            <div className="gap" key={kind}><span>{t('No {kind} policy on file.', { kind: t(kind).toLowerCase() })}</span><button onClick={() => setAdding(kind)}><Plus /> {t('Add it')}</button></div>
           ))}
           <PolicyList data={data} policies={policies} />
         </>
-      ) : <p className="empty">No policy on file. Add one and StateWide will warn you 60 days before it ends.</p>}
+      ) : <p className="empty">{t('No policy on file. Add one and StateWide will warn you 60 days before it ends.')}</p>}
       {closed.length > 0 && (
         <details className="closed-policies">
-          <summary>No longer needed ({closed.length})</summary>
+          <summary>{t('No longer needed')} ({closed.length})</summary>
           <PolicyList data={data} policies={closed} />
         </details>
       )}

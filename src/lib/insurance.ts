@@ -1,5 +1,6 @@
 import type { Building, Data, Day, Policy } from '@/data/types';
 import { addMonths, daysBetween, money, plural, relative, showDay, today } from './dates';
+import { say, t } from './language';
 import type { Alert } from './logic';
 
 export const POLICY_WARNING_DAYS = 60;
@@ -9,8 +10,10 @@ export const NOTICE_DAYS = [60, 30, 7];
 const ENDED_NOTICE_DAYS = 30;
 
 /** What every building is expected to carry. */
-export const EXPECTED_KINDS = ['Property', 'Liability'];
-export const POLICY_KINDS = ['Property', 'Liability', 'Property and liability', 'Earthquake', 'Flood', 'Umbrella', 'Workers compensation'];
+export const EXPECTED_KINDS = [say('Property'), say('Liability')] as string[];
+export const POLICY_KINDS = [...EXPECTED_KINDS, say('Property and liability'), say('Earthquake'), say('Flood'), say('Umbrella'), say('Workers compensation')];
+/** Kinds are kept in English, whichever language they were picked in. */
+export const savedKind = (shown: string) => POLICY_KINDS.find((k) => t(k).toLowerCase() === shown.trim().toLowerCase()) ?? shown.trim();
 
 export type Level = 'late' | 'soon' | 'ok';
 
@@ -95,15 +98,15 @@ type Terms = Pick<Policy, 'company' | 'premium' | 'limit' | 'deductible' | 'star
 export function changes(before: Policy, after: Terms): Change[] {
   const list: Change[] = [];
   const gap = daysBetween(before.endsOn, after.startsOn);
-  if (gap > 0) list.push({ text: `${plural(gap, 'day')} without cover, from ${showDay(before.endsOn)} to ${showDay(after.startsOn)}`, better: false });
+  if (gap > 0) list.push({ text: t('{days} without cover, from {from} to {to}', { days: plural(gap, 'day'), from: showDay(before.endsOn), to: showDay(after.startsOn) }), better: false });
   const amount = (name: string, a: number | null, b: number | null, moreIsBetter: boolean) => {
     if (a === null || b === null || a === b) return;
-    list.push({ text: `${name} goes ${b > a ? 'up' : 'down'} from ${money(a)} to ${money(b)}`, better: b > a === moreIsBetter });
+    list.push({ text: t(b > a ? '{name} goes up from {from} to {to}' : '{name} goes down from {from} to {to}', { name, from: money(a), to: money(b) }), better: b > a === moreIsBetter });
   };
-  amount('Yearly cost', before.premium, after.premium, false);
-  amount('The most it pays', before.limit, after.limit, true);
-  amount('Deductible', before.deductible, after.deductible, false);
-  if (after.company.trim() && after.company.trim() !== before.company) list.push({ text: `Moves from ${before.company} to ${after.company.trim()}`, better: null });
+  amount(t('Yearly cost'), before.premium, after.premium, false);
+  amount(t('The most it pays'), before.limit, after.limit, true);
+  amount(t('Deductible'), before.deductible, after.deductible, false);
+  if (after.company.trim() && after.company.trim() !== before.company) list.push({ text: t('Moves from {from} to {to}', { from: before.company, to: after.company.trim() }), better: null });
   return list;
 }
 
@@ -117,8 +120,8 @@ export function policyAlerts(data: Data, now: Day = today()): Alert[] {
     alerts.push({
       id: `policy-${p.id}`,
       level,
-      title: ended ? `${p.kind} insurance has expired` : `Renew ${p.kind.toLowerCase()} insurance`,
-      detail: `${p.company}, ${ended ? 'ended' : 'ends'} ${relative(p.endsOn, now)}${p.renewalStartedOn ? ', renewal started' : ''}`,
+      title: ended ? t('{kind} insurance has expired', { kind: t(p.kind) }) : t('Renew {kind} insurance', { kind: t(p.kind).toLowerCase() }),
+      detail: [p.company, t(ended ? 'ended {when}' : 'ends {when}', { when: relative(p.endsOn, now) }), p.renewalStartedOn && t('renewal started')].filter(Boolean).join(', '),
       buildingId: p.buildingId,
       href: `building-${p.buildingId}-insurance`,
       rank: daysBetween(now, p.endsOn),
@@ -129,8 +132,8 @@ export function policyAlerts(data: Data, now: Day = today()): Alert[] {
     alerts.push({
       id: `uninsured-${b.id}`,
       level: 'soon',
-      title: 'No insurance on file',
-      detail: 'Add the policy to get renewal alerts',
+      title: t('No insurance on file'),
+      detail: t('Add the policy to get renewal alerts'),
       buildingId: b.id,
       href: `building-${b.id}-insurance`,
       rank: 20,

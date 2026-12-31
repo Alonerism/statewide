@@ -1,14 +1,15 @@
 import type { Repair, RepairType } from '@/data/types';
+import { say } from './language';
 
 /** The kinds of repair the office sees as colors and icons. The order is fixed: neighbors stay easy to tell apart. */
 export const REPAIR_TYPES = [
-  { id: 'water', label: 'Water and drains' },
-  { id: 'heat', label: 'Heating and gas' },
-  { id: 'power', label: 'Lights and power' },
-  { id: 'appliance', label: 'Appliances' },
-  { id: 'door', label: 'Doors and windows' },
-  { id: 'shell', label: 'Roof, walls and paint' },
-  { id: 'other', label: 'Everything else' },
+  { id: 'water', label: say('Water and drains') },
+  { id: 'heat', label: say('Heating and gas') },
+  { id: 'power', label: say('Lights and power') },
+  { id: 'appliance', label: say('Appliances') },
+  { id: 'door', label: say('Doors and windows') },
+  { id: 'shell', label: say('Roof, walls and paint') },
+  { id: 'other', label: say('Everything else') },
 ] as const satisfies { id: RepairType; label: string }[];
 
 export type { RepairType };

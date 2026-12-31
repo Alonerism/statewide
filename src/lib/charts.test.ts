@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Data, Repair, Unit } from '@/data/types';
-import { compareBuildings, compareUnits, inWords } from './compare';
+import { compareBuildings, compareUnits, compared } from './compare';
 import { addDays } from './dates';
 import { PROBLEMS } from './problems';
 import { guessType, typeOf } from './repairTypes';
@@ -90,6 +90,9 @@ describe('comparisons', () => {
     expect([c.mine, c.mineRepairs, c.other]).toEqual([4, 1, null]);
   });
   it('says the difference in words', () => {
-    expect([inWords(104, 100), inWords(150, 100), inWords(60, 100), inWords(200, 100), inWords(5, 0)]).toEqual(['about the same as', '50% more than', '40% less than', '2 times', 'more than']);
+    const cost = (mine: number, other: number) => compared(mine, other, 'cost', { name: 'Elm', others: 'Oak', at: 'at' });
+    expect([cost(104, 100), cost(150, 100), cost(60, 100), cost(200, 100), cost(5, 0)].map((x) => x.replace('Repairs at Elm cost ', '')))
+      .toEqual(['about the same as Oak', '50% more than Oak', '40% less than Oak', '2 times Oak', 'more than Oak']);
+    expect(compared(60, 100, 'count', { name: 'Apt 2', others: 'Apt 3', at: 'in' })).toBe('Apt 2 had 40% fewer repairs than Apt 3');
   });
 });

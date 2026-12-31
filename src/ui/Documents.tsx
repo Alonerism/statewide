@@ -3,6 +3,7 @@ import { FileText, Paperclip, X } from 'lucide-react';
 import type { PolicyFile } from '@/data/types';
 import { today } from '@/lib/dates';
 import { Dialog } from './bits';
+import { t } from '@/lib/language';
 
 const MAX_MB = 10;
 
@@ -41,7 +42,7 @@ export function DocumentInput({ files, onChange }: { files: PolicyFile[]; onChan
         bad.push(f.name);
       }
     }
-    setProblem(bad.length ? `Could not add ${bad.join(', ')}. Use a PDF or a picture under ${MAX_MB} MB.` : '');
+    setProblem(bad.length ? t('Could not add {names}. Use a PDF or a picture under {n} MB.', { names: bad.join(', '), n: MAX_MB }) : '');
     if (added.length) onChange([...files, ...added]);
   };
   return (
@@ -51,12 +52,12 @@ export function DocumentInput({ files, onChange }: { files: PolicyFile[]; onChan
           {files.map((f) => (
             <li key={f.id}>
               <DocumentLink file={f} />
-              <button type="button" className="icon" aria-label={`Remove ${f.name}`} onClick={() => onChange(files.filter((x) => x.id !== f.id))}><X /></button>
+              <button type="button" className="icon" aria-label={t('Remove {name}', { name: f.name })} onClick={() => onChange(files.filter((x) => x.id !== f.id))}><X /></button>
             </li>
           ))}
         </ul>
       )}
-      <label className="button" htmlFor={id}><Paperclip /> {files.length ? 'Add another document' : 'Add the policy document'}</label>
+      <label className="button" htmlFor={id}><Paperclip /> {files.length ? t('Add another document') : t('Add the policy document')}</label>
       <input id={id} className="hidden" type="file" accept="application/pdf,image/*" multiple
         onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ''; }} />
       {problem && <small role="alert" className="bad">{problem}</small>}
