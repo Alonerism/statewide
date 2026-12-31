@@ -96,7 +96,7 @@
   .kinds { justify-content: space-between; }
   .kinds .quiet { order: 1; padding: 0; }
   .get button { width: 216px; min-width: 0; padding: 0 8px; }
-  .sorting .facts { min-height: 48px; }
+  .sorting .facts { display: grid; align-content: center; height: 62px; font-size: 14px; line-height: 1.4; }
   .sorting .ranges button { padding: 0 10px; font-size: 14px; }
   .photo-wall.row li { flex-basis: 43%; }
   .get { margin-left: 0; }
