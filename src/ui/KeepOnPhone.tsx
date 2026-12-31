@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Smartphone } from 'lucide-react';
 import { LIVE, createHomeLink, useSession } from '@/data/store';
 import { Dialog } from './bits';
+import { useManagerWords } from './managerWords';
 
 const saved = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 
@@ -10,6 +11,7 @@ const saved = () => matchMedia('(display-mode: standalone)').matches || (navigat
  * saved holds a link of its own, which works for the first phone that opens it.
  */
 export function KeepOnPhone() {
+  const w = useManagerWords();
   const { viewedBy } = useSession();
   const [open, setOpen] = useState(false);
   const [wrong, setWrong] = useState('');
@@ -30,15 +32,15 @@ export function KeepOnPhone() {
   const iPhone = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
   return (
     <>
-      <button className="quiet" onClick={() => void start()}><Smartphone /> Put StateWide on my home screen</button>
+      <button className="quiet" onClick={() => void start()}><Smartphone /> {w.toHome}</button>
       {wrong && <p role="alert" className="bad">{wrong}</p>}
       {open && (
-        <Dialog title="Put it on your home screen" onClose={close}>
+        <Dialog title={w.toHomeTitle} onClose={close}>
           <ol>
-            {iPhone ? <><li>Tap the Share button of your browser.</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li></> : <><li>Open the menu of your browser, usually three dots.</li><li>Choose <b>Add to Home screen</b>.</li></>}
-            <li>Open the new icon within an hour. If it asks, tap <b>Open on this phone</b>.</li>
+            {(iPhone ? w.iPhone : w.android).map((step) => <li key={step}>{step}</li>)}
+            <li>{w.openIcon}</li>
           </ol>
-          <button className="primary" onClick={close}>Done</button>
+          <button className="primary" onClick={close}>{w.close}</button>
         </Dialog>
       )}
     </>

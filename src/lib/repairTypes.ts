@@ -22,6 +22,13 @@ const words: [RegExp, RepairType][] = [
   [/leak|\b(sink|drain|water|toilet|shower|pipe|sewer|faucet|plumb|drip|tub\b|bathtub)/i, 'water'],
   [/\b(door|lock|key|gate|garage|window|blind|screen|glass)/i, 'door'],
   [/\b(paint|wall|floor|carpet|tile|ceiling|plaster|building)/i, 'shell'],
+  // Managers and workers may write in Spanish. No \b after a word, because it doesn't know accents.
+  [/\b(refri|nevera|lavaplatos|lavadora|secadora|horno|microondas|aparato)/i, 'appliance'],
+  [/\b(calefac|calent|estufa|quemador|humo|fuego|aire acond)/i, 'heat'],
+  [/\b(luz|luces|foco|enchufe|tomacorriente|apag[oó]n|interruptor|ventilador|el[eé]ctric)/i, 'power'],
+  [/\b(fuga|gotea|goteo|agua|drenaje|inodoro|excusado|regadera|ducha|lavabo|fregadero|tuber|tubo)/i, 'water'],
+  [/\b(puerta|cerradura|llave|port[oó]n|cochera|ventana|persiana|vidrio)/i, 'door'],
+  [/\b(techo|pared|piso|alfombra|azulejo|pintura)/i, 'shell'],
 ];
 
 /** Read from the words in a title. */

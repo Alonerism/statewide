@@ -157,14 +157,14 @@ export function People({ data }: { data: Data }) {
   );
 }
 
-export function SignOut() {
+export function SignOut({ out = 'Sign out', busy = 'Saving…' }: { out?: string; busy?: string }) {
   const { saving, viewedBy } = useSession();
   const [wrong, setWrong] = useState('');
   // It would sign out the owner, not the person on screen.
   if (viewedBy) return null;
   return (
     <>
-      <button className="quiet" disabled={saving} onClick={() => void signOut().catch((e: Error) => setWrong(e.message))}><LogOut /> {saving ? 'Saving…' : 'Sign out'}</button>
+      <button className="quiet" disabled={saving} onClick={() => void signOut().catch((e: Error) => setWrong(e.message))}><LogOut /> {saving ? busy : out}</button>
       {wrong && <span role="alert" className="bad">{wrong}</span>}
     </>
   );
