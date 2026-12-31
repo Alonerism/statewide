@@ -105,7 +105,7 @@ main { max-width: 1180px; margin: 20px auto 0; }
 .scene::after { content: ''; position: absolute; z-index: -1; inset: auto 0 0; height: var(--ground, 64px); background: #fff; border-top: 5px solid #a9c5f5; opacity: .92; }
 .sky { position: absolute; z-index: -1; inset: 0 0 var(--ground, 64px); width: 100%; height: calc(100% - var(--ground, 64px)); }
 /* Home: every building on its street, and what needs the office beside it */
-.home { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 22px 36px; align-items: start; }
+.home { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 22px 32px; align-items: start; }
 .home > .title { grid-column: 1 / -1; }
 .beside { display: grid; gap: 30px; }
 .street-row { --per: 4; display: flex; flex-wrap: wrap; overflow: hidden; border-radius: 20px; }
@@ -121,7 +121,7 @@ main { max-width: 1180px; margin: 20px auto 0; }
 .plate .vacant { justify-self: center; padding: 0 9px; font-size: 13.5px; }
 .buildings { container-type: inline-size; }
 .tight { --per: 6; }
-@container (width < 760px) { .tight { --per: 5; } }
+@container (width < 740px) { .tight { --per: 5; } }
 @container (width < 640px) { .tight { --per: 4; } }
 @container (width < 500px) { .tight { --per: 3; } }
 @container (width < 500px) { .street-row:not(.tight) { --per: 2; } }
@@ -657,3 +657,4 @@ select { appearance: none; padding-right: 40px; text-overflow: ellipsis; backgro
 .small .roof { height: 8px; margin: 12px -4px 0; }
 .buildings > .legend { justify-content: flex-start; margin: 0 0 12px; }
 @container (width < 500px) { .tight .plate { height: 122px; } }
+@media (min-width: 1021px) { .beside .rows > li > a { gap: 12px; } .beside .tag { padding: 2px 9px; } }
