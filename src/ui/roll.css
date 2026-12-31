@@ -5,14 +5,14 @@
 .roll-find svg { position: absolute; left: 14px; top: calc(50% - 10px); color: var(--soft); }
 .roll-find input { width: 100%; padding-left: 42px; }
 .roll { width: 100%; margin-top: 18px; border-collapse: collapse; font-size: 15.5px; font-variant-numeric: tabular-nums; }
-.roll :is(th, td) { padding: 9px 12px; text-align: left; vertical-align: middle; font-weight: 400; }
+.roll :is(th, td) { padding: 9px 12px; text-align: left; vertical-align: middle; font-weight: 400; white-space: normal; overflow-wrap: break-word; }
 .roll small { display: block; font-size: 14px; }
 .roll thead th { padding: 0; background: #fff; }
-.roll thead button { justify-content: flex-start; gap: 5px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; font-size: 14.5px; color: var(--soft); white-space: nowrap; }
+.roll thead button { justify-content: flex-start; gap: 5px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; font-size: 14.5px; line-height: 1.25; color: var(--soft); text-align: left; }
 .roll thead [aria-sort] button { color: var(--blue-dark); }
 .roll thead svg { width: 15px; height: 15px; }
 .roll .roll-num { text-align: right; white-space: nowrap; }
-.roll thead .roll-num button { justify-content: flex-end; }
+.roll thead .roll-num button { justify-content: flex-end; text-align: right; }
 .roll tbody tr { border-bottom: 1px solid var(--line); cursor: pointer; }
 .roll tbody tr:hover { background: #f4f8ff; }
 .roll tbody .is-vacant { background: #eef6ff; }
@@ -22,6 +22,7 @@
 .roll tbody th b { font-size: 17px; }
 .roll tbody td > a { text-decoration: none; }
 .roll td .tag { max-width: 230px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.roll td .tag { white-space: normal; }
 .roll-mark { display: inline-block; margin: 2px 6px 0 0; }
 .roll thead { position: sticky; z-index: 2; top: 0; }
 .roll .roll-total > * { padding: 9px 12px; border-bottom: 2.5px solid var(--ink); background: #f4f8ff; font-size: 16.5px; font-weight: 750; }
