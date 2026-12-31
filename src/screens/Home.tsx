@@ -29,7 +29,8 @@ export function Home({ data }: { data: Data }) {
     [open.filter((r) => r.status !== 'review').length, 'repairs not fixed yet', 'repairs'],
     [open.filter((r) => r.status === 'review').length, 'finished, to check', 'check'],
     [data.units.filter((u) => !u.tenant).length, 'vacant apartments', 'apartments-vacant'],
-    [data.units.filter((u) => leaseEnding(u)).length, 'leases ending soon', 'apartments-ending'],
+    // Without any lease dates on file, a 0 here would sound like good news.
+    ...(data.units.some((u) => u.leaseEndsOn) ? [[data.units.filter((u) => leaseEnding(u)).length, 'leases ending soon', 'apartments-ending'] as [number, string, string]] : []),
   ];
   return (
     <main className="home">
