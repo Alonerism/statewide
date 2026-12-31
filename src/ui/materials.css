@@ -1,0 +1,5 @@
+.materials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0; padding: 0; border: 0; }
+.materials legend { padding: 0; margin-bottom: 8px; font-size: 18px; font-weight: 700; }
+.materials .photo-input { align-content: start; padding-top: 30px; }
+.materials .photo-input .button { padding: 0 10px; }
+.materials > small { grid-column: 1 / -1; }

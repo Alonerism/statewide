@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { nextDue } from '@/lib/logic';
 import { today } from '@/lib/dates';
 import { markKinds } from '@/lib/marks';
+import { showIn, type Language } from '@/lib/language';
 import { newId } from './ids';
 import { listenToPage, phone, tellPage } from './phone';
 import { sampleData } from './sample';
@@ -23,7 +24,8 @@ function load(): Data {
   if (phone) return sampleData();
   try {
     const saved = localStorage.getItem(KEY);
-    if (saved) return JSON.parse(saved) as Data;
+    // Nobody can change the dispatcher in the sample, so a kept copy takes the name of this build.
+    if (saved) return { ...(JSON.parse(saved) as Data), dispatchers: sampleData().dispatchers };
   } catch {
     // Storage is blocked or unreadable: start from the sample.
   }
@@ -185,7 +187,7 @@ function change(id: string, next: (r: Repair) => Partial<Repair>): boolean {
 
 const upload = (repairId: string, photos: Photo[]) =>
   LIVE
-    ? photos.map((p) => ({ method: 'PUT' as const, path: `/repairs/${repairId}/photos/${p.id}?on=${p.on}&after=${p.after ? 1 : 0}`, body: toBlob(p.url) }))
+    ? photos.map((p) => ({ method: 'PUT' as const, path: `/repairs/${repairId}/photos/${p.id}?on=${p.on}&after=${p.after ? 1 : 0}&receipt=${p.receipt ? 1 : 0}`, body: toBlob(p.url) }))
     : [];
 
 /**
@@ -261,9 +263,15 @@ export async function addNote(id: string, text: string): Promise<boolean> {
   return deliver({ method: 'PUT', path: `/repairs/${id}/notes/${note.id}`, body: { on: note.on, text } });
 }
 
+/** Receipts go in their own list, so nobody outside the office ever gets them. */
+const withPhotos = (r: Repair, added: Photo[]): Partial<Repair> => {
+  const receipts = [...(r.receipts ?? []), ...added.filter((p) => p.receipt)];
+  return { photos: [...r.photos, ...added.filter((p) => !p.receipt)], ...(receipts.length && { receipts }) };
+};
+
 /** True once every photo is really saved. */
 export async function addPhotos(id: string, photos: Photo[]): Promise<boolean> {
-  if (!LIVE && !change(id, (r) => ({ photos: [...r.photos, ...photos] }))) return false;
+  if (!LIVE && !change(id, (r) => withPhotos(r, photos))) return false;
   return (await Promise.all(upload(id, photos).map((p) => deliver(p)))).every(Boolean);
 }
 
@@ -274,7 +282,7 @@ export async function finishWork(id: string, work: Work, photos: Photo[], was: P
   // Correcting a report must not move the day it was finished, or undo the manager's answer.
   const again = was?.status === 'review';
   const next: RepairChange = { ...work, status: 'review', sentBack: '', finishedOn: again ? (was.finishedOn ?? today()) : today(), ...(!again && { managerSays: '' }) };
-  if (!LIVE) return change(id, (r) => ({ ...next, stuck: '', photos: [...r.photos, ...photos] }));
+  if (!LIVE) return change(id, (r) => ({ ...next, stuck: '', ...withPhotos(r, photos) }));
   // The photos go first, so the office never checks a repair whose pictures are still on their way.
   const uploads = upload(id, photos).map((p) => deliver(p));
   const sent = deliver({ method: 'PATCH', path: `/repairs/${id}`, body: { ...next, was: before(was, next) } });
@@ -399,6 +407,12 @@ export function deleteReminder(id: string) {
 const sampleSession: Session = { status: 'ready', me: null, viewedBy: null, users: [], saving: false, offline: false, error: '' };
 export const useSession = (): Session => useSyncExternalStore(subscribe, () => sync?.session() ?? sampleSession);
 export const dismissError = () => sync?.dismissError();
+
+/** Kept for this person on every device they use. The owner keeps their own language while looking at someone else's view. */
+export function chooseLanguage(language: Language) {
+  showIn(language);
+  if (sync?.session().status === 'ready') send({ method: 'PUT', path: '/me/language', body: { language } });
+}
 
 function live() {
   if (!sync) throw new Error('The sample has no accounts.');

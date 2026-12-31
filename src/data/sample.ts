@@ -36,7 +36,8 @@ export function sampleData(): Data {
     { id: 'm1', name: 'Ramon Vega', phone: '555-0171', buildingIds: ['b2', 'b3'] },
     { id: 'm2', name: 'Celia Brandt', phone: '555-0172', buildingIds: ['b1', 'b4'] },
   ];
-  const dispatchers = [{ id: 's1', name: 'Theo Marsh', phone: '555-0180' }];
+  // A private preview can show the real first name without it being in this public code.
+  const dispatchers = [{ id: 's1', name: (import.meta as { env?: Record<string, string> }).env?.VITE_DISPATCHER_NAME || 'Theo Marsh', phone: '555-0180' }];
   const workers = [
     { id: 'w1', name: 'Manny', phone: '555-0191', email: '' },
     { id: 'w2', name: 'Luis', phone: '555-0192', email: 'luis@example.com' },

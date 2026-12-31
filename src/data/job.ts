@@ -25,6 +25,8 @@ export interface Job {
   hours: number | null;
   finishedOn: Day | null;
   photos: Photo[];
+  /** How many receipts the office already has. The pictures stay in the office. */
+  receiptsSent: number;
 }
 
 export interface JobReport {
@@ -78,7 +80,7 @@ export function openJob(token: string) {
     /** Photos go first, so the office never sees a report without them. Sending again after a lost connection adds nothing twice. */
     async report(report: JobReport, added: Photo[]): Promise<Job> {
       for (const p of added) {
-        await persist(() => request('PUT', `/job/photos/${p.id}?on=${p.on}&after=${p.after ? 1 : 0}`, toBlob(p.url), headers));
+        await persist(() => request('PUT', `/job/photos/${p.id}?on=${p.on}&after=${p.after ? 1 : 0}&receipt=${p.receipt ? 1 : 0}`, toBlob(p.url), headers));
         pictures.set(p.id, p.url);
       }
       return read(await persist(() => request('POST', '/job/report', report, headers)));

@@ -1,4 +1,5 @@
 import type { Day } from '@/data/types';
+import { currentLanguage, t, type Language } from './language';
 
 export function toDay(d: Date): Day {
   const p = (n: number) => String(n).padStart(2, '0');
@@ -32,7 +33,7 @@ export function daysBetween(from: Day, to: Day): number {
 
 export const yearOf = (day: Day) => day.slice(0, 4);
 
-export function showDay(day: Day, withYear = true, language: 'en' | 'es' = 'en'): string {
+export function showDay(day: Day, withYear = true, language: Language = currentLanguage()): string {
   const [y, m, d] = parts(day);
   return new Date(y, m - 1, d).toLocaleDateString(language === 'es' ? 'es-US' : 'en-US', {
     month: 'short',
@@ -41,14 +42,15 @@ export function showDay(day: Day, withYear = true, language: 'en' | 'es' = 'en')
   });
 }
 
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+/** Both the word and its plural with an s need their Spanish. */
+export const plural = (n: number, word: string) => `${n} ${t(n === 1 ? word : `${word}s`)}`;
 
 export function relative(day: Day, now: Day = today()): string {
   const n = daysBetween(now, day);
-  if (n === 0) return 'today';
-  if (n === 1) return 'tomorrow';
-  if (n === -1) return 'yesterday';
-  return n > 0 ? `in ${n} days` : `${-n} days ago`;
+  if (n === 0) return t('today');
+  if (n === 1) return t('tomorrow');
+  if (n === -1) return t('yesterday');
+  return n > 0 ? t('in {n} days', { n }) : t('{n} days ago', { n: -n });
 }
 
 export const money = (n: number) =>

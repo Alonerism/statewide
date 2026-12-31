@@ -54,10 +54,15 @@ export async function readRepairs(db: Queryable, only: Only = {}): Promise<Repai
     from repairs where deleted_at is null and ${limit('building_id', 'id')} order by number`, only);
   const child = `join repairs r on r.id = x.repair_id where r.deleted_at is null and ${limit('r.building_id', 'r.id')} order by x.created_at, x.id`;
   const notes = await rows<Note & { repairId: string }>(db, `select x.id, x.repair_id as "repairId", x.written_on as "on", x.text, x.written_by as "by" from notes x ${child}`, only);
-  const photos = await rows<Omit<Photo, 'url'> & { repairId: string }>(db, `select x.id, x.repair_id as "repairId", x.taken_on as "on", x.after from photos x ${child}`, only);
+  const photos = await rows<Omit<Photo, 'url'> & { repairId: string }>(db, `select x.id, x.repair_id as "repairId", x.taken_on as "on", x.after, x.receipt from photos x ${child}`, only);
   const byId = new Map(repairs.map((r) => [r.id, Object.assign(r, { notes: [] as Note[], photos: [] as Photo[] })]));
   for (const { repairId, ...n } of notes) byId.get(repairId)?.notes.push(n);
-  for (const { repairId, ...p } of photos) byId.get(repairId)?.photos.push({ ...p, url: `/api/photos/${p.id}` });
+  for (const { repairId, receipt, ...p } of photos) {
+    const r = byId.get(repairId);
+    const photo = { ...p, url: `/api/photos/${p.id}` };
+    if (receipt) (r!.receipts ??= []).push({ ...photo, receipt });
+    else r?.photos.push(photo);
+  }
   return repairs;
 }
 
@@ -72,14 +77,14 @@ function withoutMarks(unit: Unit): Unit {
 const forManager = {
   building: (b: Building): Building => ({ ...b, notes: '' }),
   unit: (u: Unit): Unit => ({ ...withoutMarks(u), tenant: '', phone: '', notes: '', rent: null, leaseEndsOn: null, past: [] }),
-  repair: (r: Repair): Repair => ({ ...r, cost: null, hours: null, workerPhone: '', toldOn: null, tenant: '', earlier: r.earlier?.map((v) => ({ ...v, cost: null, hours: null })) }),
+  repair: (r: Repair): Repair => ({ ...r, receipts: undefined, cost: null, hours: null, workerPhone: '', toldOn: null, tenant: '', earlier: r.earlier?.map((v) => ({ ...v, cost: null, hours: null })) }),
 };
 
 /** What the person who picks the workers may know: passed-on jobs, and how to reach the tenant for those. */
 export const forDispatcher = {
   building: (b: Building): Building => ({ ...b, notes: '' }),
   unit: (u: Unit): Unit => ({ ...withoutMarks(u), notes: '', rent: null, leaseEndsOn: null, past: [] }),
-  repair: (r: Repair): Repair => ({ ...r, tenant: '' }),
+  repair: (r: Repair): Repair => ({ ...r, receipts: undefined, tenant: '' }),
 };
 export const isPassedOn = (status: string) => status === 'scheduled' || status === 'review';
 

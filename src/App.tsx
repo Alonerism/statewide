@@ -25,6 +25,8 @@ import { AddWorker, WorkerList } from '@/ui/Assign';
 import { UrgentNow } from '@/ui/UrgentNow';
 import { ViewBar, type View } from '@/ui/ViewBar';
 import { Back } from '@/ui/bits';
+import { LanguageSwitch } from '@/ui/LanguageSwitch';
+import { useLanguage } from '@/ui/words';
 import type { Data, User } from '@/data/types';
 
 function Screen({ data, route }: { data: Data; route: string }) {
@@ -75,6 +77,8 @@ function SearchBox({ data }: { data: Data }) {
 
 export function App() {
   const { status, offline } = useSession();
+  // Everything is drawn again in the other language.
+  useLanguage();
   const route = useRoute();
   if (LIVE && route.startsWith('password-')) return <><Toasts /><ChoosePassword token={route.slice(9)} /></>;
   if (LIVE && route.startsWith('m-')) return <EnterWithLink token={route.slice(2)} />;
@@ -117,17 +121,19 @@ function Office({ route }: { route: string }) {
   const tab = (id: string, on: string[]) => ({ href: `#${id}`, 'aria-current': on.includes(page) ? ('page' as const) : undefined });
   const worker = { id: 'worker', does: 'Worker', name: 'Worker' };
   const self = viewedBy?.id ?? me?.id;
-  const does = (u: User) => (u.role === 'manager' ? 'Manager' : u.role === 'dispatcher' ? 'Sends workers' : u.opensOn === 'check' && u.id !== self ? 'Weekly check' : 'Office');
+  /** The person who sends the workers goes by name, since there is usually only one. */
+  const sender = (name = '') => name.trim().split(/\s+/)[0] || 'Sends workers';
+  const does = (u: User) => (u.role === 'manager' ? 'Manager' : u.role === 'dispatcher' ? sender(u.name) : u.opensOn === 'check' && u.id !== self ? 'Weekly check' : 'Office');
   const views: View[] = LIVE ? [
     // The owner's own view leads its group, so a click on Office always comes back to it.
-    ...['Office', 'Manager', 'Sends workers'].flatMap((d) => users.filter((u) => u.active && does(u) === d).sort((a, b) => Number(b.id === self) - Number(a.id === self))
+    ...[...new Set(['Office', 'Manager', ...users.filter((u) => u.active && u.role === 'dispatcher').map(does)])].flatMap((d) => users.filter((u) => u.active && does(u) === d).sort((a, b) => Number(b.id === self) - Number(a.id === self))
       .map((u) => ({ id: u.id, does: d, name: u.id === self ? `${u.name} (you)` : u.name }))),
     worker,
     ...users.filter((u) => u.active && does(u) === 'Weekly check').map((u) => ({ id: u.id, does: 'Weekly check', name: u.name })),
   ] : [
     { id: 'office', does: 'Office', name: 'Office' },
     ...data.managers.map((m) => ({ id: m.id, does: 'Manager', name: m.name })),
-    { id: 'dispatch', does: 'Sends workers', name: 'Sends workers' },
+    { id: 'dispatch', does: sender(data.dispatchers?.[0]?.name), name: data.dispatchers?.[0]?.name ?? '' },
     worker,
     { id: 'check', does: 'Weekly check', name: 'Weekly check' },
   ];
@@ -147,7 +153,7 @@ function Office({ route }: { route: string }) {
   );
   if (job) {
     const b = data.buildings.find((x) => x.id === job.buildingId)!;
-    return <>{bar}<Toasts /><JobPage key={job.id} job={{ ...job, building: b.name, address: addressLine(b), unit: data.units.find((u) => u.id === job.unitId)?.label ?? '' }} onSend={(work, photos) => finishWork(job.id, work, photos)} onStuck={async (reason) => { markStuck(job.id, reason); return true; }} /></>;
+    return <>{bar}<Toasts /><JobPage key={job.id} job={{ ...job, receiptsSent: job.receipts?.length, building: b.name, address: addressLine(b), unit: data.units.find((u) => u.id === job.unitId)?.label ?? '' }} onSend={(work, photos) => finishWork(job.id, work, photos)} onStuck={async (reason) => { markStuck(job.id, reason); return true; }} /></>;
   }
   if (viewer === 'dispatch') return <>{bar}<Toasts /><DispatchApp data={data} route={route} /></>;
   if (manager) return <>{bar}<Toasts /><ManagerApp key={manager.id} data={data} manager={manager} route={route} /></>;
@@ -171,12 +177,13 @@ function Office({ route }: { route: string }) {
           <UrgentNow data={data} />
           <div className="bar">
             <SearchBox data={data} />
-            {me && (
-              <nav aria-label="Office">
+            <nav aria-label="Office">
+              <LanguageSwitch />
+              {me && <>
                 <a className="button quiet" href="#yardi" aria-label={`Yardi files${files ? `, ${files} waiting` : ''}`}><FileUp /> <span>Yardi</span>{files > 0 && <em>{files}</em>}</a>
                 <a className="button quiet" href="#people" aria-label="People"><CircleUserRound /> <span>People</span></a>
-              </nav>
-            )}
+              </>}
+            </nav>
           </div>
           <Screen data={data} route={route} />
         </div>

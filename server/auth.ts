@@ -26,11 +26,11 @@ async function matches(password: string, stored: string): Promise<boolean> {
 // Checked when the email is unknown, so the answer takes as long and gives nothing away.
 const decoy = hashPassword(newToken());
 
-const USER = `u.id, u.name, u.email, u.phone, u.role, u.active, u.owner, u.opens_on as "opensOn",
+const USER = `u.id, u.name, u.email, u.phone, u.role, u.active, u.owner, u.opens_on as "opensOn", u.language,
   array(select building_id from user_buildings b where b.user_id = u.id order by 1) as buildings`;
 
-interface UserRow { id: string; name: string; email: string; phone: string; role: Role; active: boolean; owner: boolean; opensOn: 'home' | 'check'; buildings: string[] }
-const toUser = (r: UserRow): User => ({ id: r.id, name: r.name, email: r.email, phone: r.phone, role: r.role, active: r.active, owner: r.owner, opensOn: r.opensOn, buildingIds: r.buildings });
+interface UserRow { id: string; name: string; email: string; phone: string; role: Role; active: boolean; owner: boolean; opensOn: 'home' | 'check'; language: User['language']; buildings: string[] }
+const toUser = (r: UserRow): User => ({ id: r.id, name: r.name, email: r.email, phone: r.phone, role: r.role, active: r.active, owner: r.owner, opensOn: r.opensOn, language: r.language, buildingIds: r.buildings });
 
 export async function listUsers(db: Pick<Db, 'query'>, id?: string): Promise<User[]> {
   const { rows } = await db.query(`select ${USER} from users u where $1::text is null or u.id = $1 order by u.name`, [id ?? null]);

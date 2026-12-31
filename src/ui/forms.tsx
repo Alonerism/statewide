@@ -9,6 +9,7 @@ import { toast } from './toast';
 import { OpenHere } from './OpenHere';
 import { forget, useKept } from './useKept';
 import { useWords } from './words';
+import './materials.css';
 import { DeleteButton, Dialog, Field, Form, num } from './bits';
 
 type Close = { onClose: () => void };
@@ -126,49 +127,54 @@ export function RepairForm({ data, buildingId, unitId, history = false, onClose 
 }
 
 /** What a worker reports about a finished job. The worker fills it in from the link, or the office does it for them. */
-export function WorkForm({ repair, submit, store, suggestions, aside, onSend }: {
-  repair: Pick<Repair, 'worker' | 'workDone' | 'cost' | 'hours'>; submit: string; store?: string; suggestions?: string[]; aside?: ReactNode; /** `was` is the repair as this form showed it at first. */ onSend: (work: Work, photos: Photo[], was: Partial<Repair>) => Promise<boolean>;
+export function WorkForm({ repair, submit, store, receiptsSent = 0, suggestions, aside, onSend }: {
+  repair: Pick<Repair, 'worker' | 'workDone' | 'cost' | 'hours'>; submit: string; store?: string; receiptsSent?: number; suggestions?: string[]; aside?: ReactNode; /** `was` is the repair as this form showed it at first. */ onSend: (work: Work, photos: Photo[], was: Partial<Repair>) => Promise<boolean>;
 }) {
   const w = useWords();
   const [was] = useState<Partial<Repair>>(repair);
   const first = { worker: repair.worker, workDone: repair.workDone, cost: repair.cost?.toString() ?? '', hours: repair.hours?.toString() ?? '' };
-  const keys = store ? [store, `${store}-before`, `${store}-after`] : ['', '', ''];
+  const keys = store ? [store, `${store}-before`, `${store}-after`, `${store}-receipts`] : ['', '', '', ''];
   const [text, setText] = useKept(keys[0], first);
   const [before, setBefore, beforeKept] = useKept(keys[1], noPhotos);
   const [after, setAfter, afterKept] = useKept(keys[2], noPhotos);
+  const [receipts, setReceipts, receiptsKept] = useKept(keys[3], noPhotos);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   /** Only the worker is asked, and only once. */
   const [asked, setAsked] = useState(false);
   /** A worker's own name is already known, so it is only a line. */
   const [naming, setNaming] = useState(!store || !repair.worker || text.worker !== repair.worker);
-  const missing = [!after.length && w.photoAfter, !text.cost.trim() && w.material, !text.hours.trim() && w.hours].filter(Boolean);
+  const missing = [!text.cost.trim() && w.materials, !text.hours.trim() && w.hours].filter(Boolean);
   const set = (part: Partial<typeof first>) => setText({ ...text, ...part });
   return (
     <Form submit={asked && missing.length ? w.sendAnyway : submit} aside={aside} busy={busy ? w.adding : ''} onSubmit={async () => {
       setFailed(false);
       if (store && !asked && missing.length && !repair.workDone) return setAsked(true);
       // In the sample, the kept copy makes room first. It comes back if sending fails.
-      if (!LIVE && store) forget(keys[1], keys[2]);
-      const ok = await onSend({ worker: text.worker.trim(), workDone: text.workDone.trim(), cost: num(text.cost), hours: num(text.hours) }, [...before, ...after], was);
+      if (!LIVE && store) forget(...keys.slice(1));
+      const ok = await onSend({ worker: text.worker.trim(), workDone: text.workDone.trim(), cost: num(text.cost), hours: num(text.hours) }, [...before, ...after, ...receipts], was);
       if (ok) {
         if (store) forget(...keys);
         return;
       }
       setBefore([...before]);
       setAfter([...after]);
+      setReceipts([...receipts]);
       setFailed(true);
     }}>
       <div className="two pair">
         <PhotoInput label={w.photoBefore} more={w.more} photos={before} onChange={setBefore} onBusy={setBusy} />
         <PhotoInput label={w.photoAfter} more={w.more} after photos={after} onChange={setAfter} onBusy={setBusy} />
       </div>
-      {store && !(beforeKept && afterKept) && <p className="bad">{w.noRoom}</p>}
+      {store && !(beforeKept && afterKept && receiptsKept) && <p className="bad">{w.noRoom}</p>}
       <Field label={w.done} rows={3} required value={text.workDone} onChange={(workDone) => set({ workDone })} />
-      <div className="two">
+      <Field label={w.hours} type="number" value={text.hours} onChange={(hours) => set({ hours })} wanted={Boolean(store)} />
+      <fieldset className="materials">
+        <legend>{w.materials}</legend>
         <Field label={w.material} type="number" value={text.cost} onChange={(cost) => set({ cost })} hint={w.materialHint} wanted={Boolean(store)} />
-        <Field label={w.hours} type="number" value={text.hours} onChange={(hours) => set({ hours })} wanted={Boolean(store)} />
-      </div>
+        <PhotoInput label={w.receipt} more={w.more} receipt photos={receipts} onChange={setReceipts} onBusy={setBusy} />
+        {receiptsSent > 0 && <small>{w.receiptSent}</small>}
+      </fieldset>
       {naming ? <Field label={w.by} required value={text.worker} onChange={(worker) => set({ worker })} suggestions={suggestions} autoFocus={Boolean(store && repair.worker)} />
         : <p className="done-by">{w.by} <b>{text.worker}</b><button type="button" className="quiet" onClick={() => { set({ worker: '' }); setNaming(true); }}>{w.notYou}</button></p>}
       {!store && <Unusual cost={num(text.cost)} hours={num(text.hours)} />}
