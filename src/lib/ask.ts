@@ -179,7 +179,7 @@ export function ask(data: Data, asked: string, now: Day = today()): Understood {
     const n = pickShots(allShots(data), shown, now).filter((x) => !shown.kind || x.kind === shown.kind).length;
     return answer(`${plural(n, receipts ? 'receipt' : 'photo')}.`, go);
   }
-  const judged = /\b(compare|comparison|comparar?|better|worse|best|worst|faster|fastest|slower|slowest|performance|performing|doing|mejor|peor)\b/;
+  const judged = /\b(compared?|comparison|comparar?|better|worse|best|worst|faster|fastest|slower|slowest|performance|performing|doing|mejor|peor)\b/;
   const aboutWorkers = /\b(workers?|who|trabajador(es)?|quien)\b/;
   if (judged.test(text) && !units.length && !buildings.length && (f.worker || aboutWorkers.test(text) || /\b(buildings|edificios)\b/.test(text))) {
     const tab = f.worker || aboutWorkers.test(text) ? 'workers' : 'buildings';
