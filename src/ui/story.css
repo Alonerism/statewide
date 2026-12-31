@@ -1,0 +1,29 @@
+/* What happened with one repair, from top to bottom. */
+.story-head { display: flex; align-items: center; gap: 14px; }
+.story-head > .facts { flex: 1; margin: 0; }
+.story-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0 24px; padding: 14px 18px; border-radius: 16px; background: #f4f8ff; }
+.story-facts dt { font-size: 14px; color: var(--soft); }
+.story-facts dd { font-weight: 700; font-size: 17px; }
+.story { list-style: none; padding: 0; }
+.story > li { position: relative; display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 0 14px; padding-bottom: 22px; }
+.story > li:not(:last-child)::before { content: ''; position: absolute; left: 18px; top: 36px; bottom: 0; width: 2px; background: #c9dafa; }
+.story > li > i { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--blue-soft); color: var(--blue); }
+.story > li > i svg { width: 18px; height: 18px; }
+.story > .story-now > i { background: var(--orange); color: #2b1200; }
+.story > li > div { padding-top: 6px; }
+.story time { float: right; margin-left: 14px; font-size: 14.5px; color: var(--soft); }
+.story p { margin-top: 3px; white-space: pre-line; }
+.story .photos { margin-top: 10px; }
+.story-end { margin-top: 6px; }
+dialog.wide-box { width: min(920px, calc(100vw - 24px)); }
+
+/* A row that opens a box instead of a page. */
+.row-button { display: flex; align-items: center; justify-content: flex-start; gap: 14px; width: 100%; min-height: 64px; padding: 9px 8px; border: 0; border-radius: 12px; background: none; color: var(--ink); font-weight: 400; text-align: left; }
+.row-button:hover { background: #f4f8ff; }
+.row-button b { display: block; }
+.row-button small { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.row-button .go { color: var(--field); }
+
+/* The totals close the history, in the middle and under a line. */
+.all-told { width: min(620px, 100%); margin: 40px auto 0; padding: 24px 28px; border-radius: 22px; background: #f4f8ff; }
+.all-told .sum-up { max-width: none; margin-top: 10px; }
