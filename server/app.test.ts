@@ -100,6 +100,13 @@ describe.skipIf(!base)('server', () => {
     expect(JSON.stringify(users)).not.toContain('scrypt');
   });
 
+  it('lets only the office ask Claude, and says when it is not connected', async () => {
+    const asked = { asked: 'leaks', before: [], language: 'en', page: 'home' };
+    expect(await nobody.status('POST', '/helper', asked)).toBe(401);
+    expect(await ramon.status('POST', '/helper', asked)).toBe(403);
+    expect(await (await office.ask('POST', '/helper', asked)).json()).toEqual({ off: true });
+  });
+
   describe('signing in', () => {
     it('shows nothing to someone who is not signed in', async () => {
       for (const url of ['/data', '/photos/x', '/files/x']) expect(await nobody.status('GET', url)).toBe(401);

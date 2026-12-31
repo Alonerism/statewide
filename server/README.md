@@ -88,6 +88,16 @@ sits after the `#`, which browsers don't send to the server or write in its logs
 - **Yardi codes:** `yardi_code` on buildings and apartments keeps the match, even after the office renames one.
 - **One process:** failed sign-ins are counted in memory. Running several copies at once would need that moved to Postgres.
 
+## Ask Claude
+
+The button at the bottom right of the office's pages. StateWide answers simple requests by itself, in the browser. Anything else goes to `POST /api/helper`, and from there to Claude, if there is a key.
+
+- Set `ANTHROPIC_API_KEY` in `.env` on the server, never in the code or the browser. Without it the button still opens things, but only for simple requests. `CLAUDE_MODEL` picks another model.
+- Make the key in the [Claude Console](https://platform.claude.com) and set a monthly spending limit there. A Claude chat login can't be used here.
+- Only people with an office login can ask. Each person can ask 60 times in 15 minutes, and the whole office 500 times a day.
+- Claude gets what was typed, the names of buildings, managers and workers, and the repairs, apartments and policies it looks up for the answer. Tenants' full names and any phone numbers are hidden first. A first name alone, or another private detail in a repair's text or in the question, is not.
+- Claude can open a page or fill in a new repair. It can't save anything: a person looks it over and presses Save.
+
 ## Files from Yardi
 
 The office adds a rent roll, unit list or property list as `.xlsx` or `.csv`. A property list has no apartments, so it only adds

@@ -25,16 +25,16 @@ function Unusual({ cost, hours = null }: { cost: number | null; hours?: number |
 /** The place has to be chosen, so nothing lands on the whole building by accident. */
 const WHOLE = 'whole';
 
-export function RepairForm({ data, buildingId, unitId, history = false, onClose }: Close & { data: Data; buildingId?: string; unitId?: string; history?: boolean }) {
+export function RepairForm({ data, buildingId, unitId, history = false, start, onClose }: Close & { data: Data; buildingId?: string; unitId?: string | null; history?: boolean; /** Filled in already, to look over. */ start?: { title: string; details: string; urgent: boolean } }) {
   const [repairId, setRepairId] = useState(newId);
   const [building, setBuilding] = useState(buildingId ?? '');
-  const [unit, setUnit] = useState(unitId ?? '');
+  const [unit, setUnit] = useState(unitId === null ? WHOLE : unitId ?? '');
   const [who, setWho] = useState('');
   const [again, setAgain] = useState(false);
   const [added, setAdded] = useState('');
-  const [title, setTitle] = useState('');
-  const [details, setDetails] = useState('');
-  const [urgent, setUrgent] = useState(false);
+  const [title, setTitle] = useState(start?.title ?? '');
+  const [details, setDetails] = useState(start?.details ?? '');
+  const [urgent, setUrgent] = useState(start?.urgent ?? false);
   const [past, setPast] = useState(history);
   const [on, setOn] = useState('');
   const [worker, setWorker] = useState('');
@@ -64,7 +64,7 @@ export function RepairForm({ data, buildingId, unitId, history = false, onClose 
     const place = t('Added to {place}, {year}', { place: [data.buildings.find((b) => b.id === building)?.name, chosen && unitName(data, chosen.id)].filter(Boolean).join(', '), year: yearOf(on || today()) });
     if (past && again) {
       // The building, day and worker stay, because old papers come in piles. The apartment is asked for again.
-      setUnit(unitId ?? '');
+      setUnit(unitId === null ? WHOLE : unitId ?? '');
       setRepairId(newId());
       setTitle('');
       setDetails('');

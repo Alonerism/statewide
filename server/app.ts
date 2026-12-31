@@ -13,6 +13,7 @@ import { forDispatcher, isPassedOn, readAll, readBuildings, readManagers, readMa
 import { createEntryLink, createHomeLink, createJobLink, enterWithLink, jobFor, readJob, removeEntry, removeJobLinks } from './links';
 import { transaction, type Db, type Tx } from './db';
 import { fileType, type FileStore } from './files';
+import { addHelper, type Helper } from './helper';
 import { addImports, addIncoming } from './imports';
 import { archiveWork, keepOthers, rememberTenant } from './keep';
 
@@ -23,6 +24,8 @@ export interface Settings {
   publicUrl: string;
   /** The visitor's address, for slowing down password guessing. */
   addressOf?: (c: Context) => string;
+  /** Claude, when the server has a key for it. */
+  helper?: Helper;
 }
 
 export type Env = { Variables: {
@@ -107,7 +110,7 @@ function explain(e: unknown): HTTPException | null {
   return null;
 }
 
-export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settings) {
+export function createApp({ db, files, publicUrl, addressOf = () => '', helper }: Settings) {
   const app = new Hono<Env>();
   const secure = publicUrl.startsWith('https:');
   const cookie = { httpOnly: true, sameSite: 'Strict', secure, path: '/', maxAge: 30 * 86_400 } as const;
@@ -826,6 +829,7 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
   });
 
   addImports(api, db);
+  addHelper(api, db, helper);
 
   api.notFound((c) => c.json({ error: 'Not found.' }, 404));
   app.route('/api', api);
