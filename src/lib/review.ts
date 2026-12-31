@@ -1,5 +1,6 @@
 import type { Building, Data, Day, Photo, Repair, Unit } from '@/data/types';
 import { addMonths, daysBetween, today } from './dates';
+import { say } from './language';
 import { REPAIR_TYPES, typeOf, type RepairType } from './repairTypes';
 import { repairDay } from './timeline';
 
@@ -175,7 +176,7 @@ export function jobsOf(r: Repair): Job[] {
   if ((r.status === 'review' || r.status === 'done') && on) {
     const no = r.status === 'review' && r.managerSays === 'no';
     list.push({
-      repair: r, worker: r.worker, on, cameBack: no, why: no ? 'The manager says it is not fixed.' : '', cost: r.cost, hours: r.hours ?? null,
+      repair: r, worker: r.worker, on, cameBack: no, why: no ? say('The manager says it is not fixed.') : '', cost: r.cost, hours: r.hours ?? null,
       days: r.toldOn && r.toldOn <= on ? daysBetween(r.toldOn, on) : null,
     });
   }

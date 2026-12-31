@@ -1,3 +1,4 @@
+import { showIn, t } from '@/lib/language';
 import { keepWaiting, readWaiting } from './outbox';
 import type { Data, ImportColumns, ImportFile, ImportReview, SendKey, User } from './types';
 
@@ -58,13 +59,13 @@ export async function request(method: string, path: string, body?: object, heade
       signal: AbortSignal.timeout(body instanceof Blob ? PATIENCE_FILE_MS : PATIENCE_MS),
     });
   } catch {
-    throw new Unreachable('The server can not be reached. Check your connection.');
+    throw new Unreachable(t('The server can not be reached. Check your connection.'));
   }
   if (res.ok) return res;
   // A proxy answers with these while the app itself is down or restarting.
-  if ([502, 503, 504].includes(res.status)) throw new Unreachable('StateWide is not answering. Try again in a minute.');
+  if ([502, 503, 504].includes(res.status)) throw new Unreachable(t('StateWide is not answering. Try again in a minute.'));
   const { error } = await res.json().catch(() => ({ error: '' }));
-  throw new Refused(error || 'Something went wrong.', res.status);
+  throw new Refused(t(error || 'Something went wrong.'), res.status);
 }
 
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
@@ -139,6 +140,7 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
       if (text !== last || session.status !== 'ready') {
         const { me, viewedBy, users, data } = JSON.parse(text) as { me: User; viewedBy: Session['viewedBy']; users: User[]; data: Data };
         last = text;
+        if (me.language && !viewedBy) showIn(me.language);
         show(data);
         update({ status: 'ready', me, viewedBy, users, offline: false });
         void restore();

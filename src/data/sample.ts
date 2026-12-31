@@ -46,7 +46,8 @@ export function sampleData(): Data {
     { id: 'm1', name: 'Ramon Vega', phone: '555-0171', buildingIds: ['b2', 'b3'] },
     { id: 'm2', name: 'Celia Brandt', phone: '555-0172', buildingIds: ['b1', 'b4'] },
   ];
-  const dispatchers = [{ id: 's1', name: 'Theo Marsh', phone: '555-0180' }];
+  // A private preview can show the real first name without it being in this public code.
+  const dispatchers = [{ id: 's1', name: (import.meta as { env?: Record<string, string> }).env?.VITE_DISPATCHER_NAME || 'Theo Marsh', phone: '555-0180' }];
   const workers = [
     { id: 'w1', name: 'Manny', phone: '555-0191', email: '' },
     { id: 'w2', name: 'Luis', phone: '555-0192', email: 'luis@example.com' },
@@ -131,13 +132,13 @@ export function sampleData(): Data {
   // This year's work with photos, receipts and times, so the Review page has something to compare.
   repairs.push(...recentRepairs.map((r, i): Repair => {
     const { at: [buildingId, unit], ago: days, took, title, work, cost, hours, worker, picture, back, bought } = r;
-    const id = `q${i}`;
+    const id = `rec${i}`;
     const draw = drawings[picture ?? 'leak'];
     return {
-      ...past(buildingId, unit, days, title, work, cost, worker), hours, finishedOn: ago(days), toldOn: ago(days + took), reportedOn: ago(days + took + 1 + (i % 3) + (back ? 8 : 0)),
+      ...past(buildingId, unit, days, title, work, cost, worker), id, hours, finishedOn: ago(days), toldOn: ago(days + took), reportedOn: ago(days + took + 1 + (i % 3) + (back ? 8 : 0)),
       earlier: back ? [{ on: ago(days + took + 2), worker, workDone: back.work, cost: back.cost, hours: 1, why: back.why }] : [],
       photos: picture ? [photo(`${id}b`, draw(true), days + took + 1), ...(i % 4 === 3 ? [] : [photo(`${id}a`, draw(false), days, true)])] : [],
-      receipts: bought ? [photo(`${id}r`, receipt(bought, cost), days)] : [],
+      ...(bought && { receipts: [{ ...photo(`${id}r`, receipt(bought, cost), days), receipt: true }] }),
     };
   }));
 

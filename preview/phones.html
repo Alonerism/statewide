@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- Publish this as index.html, next to dist-single/index.html (from `npm run build:preview`) as app.html. -->
+<!-- Publish this as index.html, next to dist-single/index.html (from `npm run build:preview`) as app.html.
+     VITE_DISPATCHER_NAME in that build puts the dispatcher's real name on both. Keep it out of the repo. -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StateWide on three phones</title>
@@ -67,7 +68,7 @@ footer p{margin:0 0 10px}
 <nav aria-label="Phone"></nav>
 <div class="row"></div>
 <footer>
-<p>All buildings, people and repairs are made up. Nothing is sent, and reloading the page starts over.</p>
+<p>All buildings, tenants and repairs are made up. Nothing is sent, and reloading the page starts over.</p>
 <p>The office works on a computer, so its two steps are buttons at the top. A real phone can still differ, for example in its camera, keyboard and signal.</p>
 </footer>
 </main>
@@ -124,6 +125,11 @@ addEventListener('message', (e) => {
 	if (m.kind === 'ready') {
 		if (!data) {
 			data = m.data;
+			const sender = data.dispatchers?.[0]?.name;
+			if (sender) {
+				frames[1].tabButton.textContent = sender.split(' ')[0];
+				frames[1].box.querySelector('h2').textContent = sender;
+			}
 			first = Math.max(...data.repairs.map((r) => r.number));
 			const old = data.repairs.find((r) => r.status === 'scheduled' && r.toldOn && r.photos.length);
 			if (old) texts = [{ id: old.id, to: old.worker, text: `${old.title}\n${place(old)}\n${old.details}` }];

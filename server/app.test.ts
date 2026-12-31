@@ -93,7 +93,7 @@ describe.skipIf(!base)('server', () => {
     expect(sorted(data.units)).toEqual(sorted(sample.units).map((u) => ({ ...u, past: [] })));
     expect(sorted(data.policies)).toEqual(sorted(sample.policies).map((p) => ({ ...p, files: [] })));
     expect(sorted(data.reminders)).toEqual(sorted(sample.reminders));
-    expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', hours: null, finishedOn: null, managerSays: '', workerPhone: '', toldOn: null, earlier: [], tenant: '', stuck: '', seenBy: '', ...r, photos: [] })));
+    expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', hours: null, finishedOn: null, managerSays: '', workerPhone: '', toldOn: null, earlier: [], tenant: '', stuck: '', seenBy: '', ...r, photos: [], receipts: undefined })));
     expect(me.role).toBe('office');
     expect(users).toHaveLength(3 + (sample.dispatchers ?? []).length);
     expect(JSON.stringify(users)).not.toContain('scrypt');
@@ -278,6 +278,22 @@ describe.skipIf(!base)('server', () => {
       for (const u of ['/data', '/photos/f1', '/imports']) expect([u, (await viaLink(token, 'GET', u)).status]).toEqual([u, 401]);
       expect((await viaLink(token, 'PATCH', '/repairs/q5', { title: 'x' })).status).toBe(401);
       for (const bad of ['', 'x', token.slice(1)]) expect((await viaLink(bad, 'GET', '/job')).status).toBe(401);
+    });
+    it('keeps a receipt for the office only', async () => {
+      const sent = await viaLink(token, 'PUT', '/job/photos/rc1?on=2026-12-31&after=1&receipt=1', JPEG);
+      expect(sent.status).toBe(200);
+      const job = (await sent.json()) as { photos: { id: string }[] };
+      expect(job).toMatchObject({ receiptsSent: 1 });
+      expect(job.photos.map((p) => p.id)).not.toContain('rc1');
+      expect((await viaLink(token, 'GET', '/job/photos/rc1')).status).toBe(404);
+      const seen = await office.repair('q5');
+      expect(seen?.receipts).toEqual([{ id: 'rc1', url: '/api/photos/rc1', on: '2026-12-31', after: false, receipt: true }]);
+      expect(seen?.photos.map((p) => p.id)).not.toContain('rc1');
+      expect(await office.status('GET', '/photos/rc1')).toBe(200);
+      expect(await ramon.status('GET', '/photos/f1')).toBe(200);
+      expect(await ramon.status('GET', '/photos/rc1')).toBe(404);
+      expect(await ramon.repair('q5')).not.toHaveProperty('receipts');
+      expect(await ramon.status('PUT', '/repairs/q5/photos/rc2?on=2026-12-31&receipt=1', JPEG)).toBe(403);
     });
     it('can not reach photos of another job', async () => {
       await office.ask('POST', '/repairs', request('q6', { buildingId: 'b1', unitId: null }));
@@ -508,6 +524,10 @@ describe.skipIf(!base)('server', () => {
       expect((await sam.ask('POST', '/repairs/w1/link')).status).toBe(200);
       expect(await sam.status('PUT', '/repairs/w1/photos/w1p?on=2026-12-31', JPEG)).toBe(200);
       expect(await sam.status('GET', '/photos/w1p')).toBe(200);
+      expect(await sam.status('PUT', '/repairs/w1/photos/w1r?on=2026-12-31&receipt=1', JPEG)).toBe(200);
+      expect(await sam.status('GET', '/photos/w1r')).toBe(404);
+      expect(await sam.repair('w1')).not.toHaveProperty('receipts');
+      expect((await office.repair('w1'))?.receipts).toHaveLength(1);
     });
     it('reports for a worker who only calls, but can not close or change the request', async () => {
       const report = { status: 'review', worker: 'Someone Once', workDone: 'New glass', cost: 20, hours: 1, finishedOn: '2026-12-31' };
@@ -674,6 +694,11 @@ describe.skipIf(!base)('server', () => {
       expect((await ramon.data()).data.urgentPhone).toBe('');
       expect(await office.status('PUT', '/office', { urgentPhone: '818 555 0100' })).toBe(200);
       expect((await ramon.data()).data.urgentPhone).toBe('818 555 0100');
+    });
+    it('keeps the language each person picks, also while the owner looks at another view', async () => {
+      expect(await ramon.status('PUT', '/me/language', { language: 'es' })).toBe(200);
+      expect(await ramon.status('PUT', '/me/language', { language: 'fr' })).toBe(400);
+      expect([(await ramon.data()).me.language, (await office.data()).me.language]).toEqual(['es', '']);
     });
     it('tells the manager who took an urgent request, and only the office can take it', async () => {
       await ramon.ask('POST', '/repairs', request('n6', { urgent: true }));

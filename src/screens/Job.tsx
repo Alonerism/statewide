@@ -16,6 +16,7 @@ export type Job = Pick<Repair, 'id' | 'number' | 'title' | 'details' | 'urgent' 
   building: string; address: string;
   /** The apartment, or empty for the whole building. */
   unit: string;
+  receiptsSent?: number;
 };
 
 /** One job on one page, with nothing to sign in to. */
@@ -55,7 +56,7 @@ export function JobPage({ job, onSend, onStuck }: { job: Job; onSend: (work: Wor
               <div className="card">
                 <h2>{w.report}</h2>
                 <p className="facts">{w.firstPhoto}</p>
-                <WorkForm repair={job} store={`statewide-job-${job.id}`} submit={w.send} onSend={async (work, photos) => {
+                <WorkForm repair={job} store={`statewide-job-${job.id}`} receiptsSent={job.receiptsSent} submit={w.send} onSend={async (work, photos) => {
                   const ok = await onSend(work, photos);
                   if (ok) { setEditing(false); scrollTo(0, 0); }
                   return ok;

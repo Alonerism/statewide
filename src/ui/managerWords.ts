@@ -1,7 +1,11 @@
 import { createContext, useContext } from 'react';
 import { daysBetween, relative, showDay, today } from '@/lib/dates';
 import type { Data, Day } from '@/data/types';
+import { PROBLEMS, problemInSpanish } from '@/lib/problems';
+import { REPAIR_TYPES } from '@/lib/repairTypes';
 import type { Language } from './words';
+
+type Group = (typeof PROBLEMS)[number];
 
 /** Everything a building manager reads. What people typed stays as they typed it. Shared fields and photos use ./words. */
 const en = {
@@ -21,9 +25,9 @@ const en = {
   danger: 'Fire, a gas smell or someone in danger? Get out and call 911 first.', call: (n: string) => `Can’t wait? Call ${n}`,
   noBuilding: 'No building is assigned to you yet. Ask the office to add one.', step: (n: number) => `Step ${n} of 3`,
   where: 'Where is it?', find: 'Type the apartment number', noMatch: (t: string) => `No apartment matches “${t}”.`, shared: 'Whole building or shared area',
-  what: 'What is wrong?', common: 'Common problems', words: 'Or say it in a few words', isUrgent: 'Urgent, needs someone today', next: 'Next',
+  what: 'What is wrong?', problem: 'Problem', choose: 'Choose from the list', other: 'Other (type it)', words: 'Say it in a few words', group: (g: Group): string => REPAIR_TYPES.find((t) => t.id === g.type)!.label, isUrgent: 'Urgent, needs someone today', next: 'Next',
   addPhotos: 'Add photos', morePhotos: 'Add more photos', adding: 'Adding photos…', sending: 'Sending…', send: 'Send to the office', sendBare: 'Send without photos',
-  noRoom: 'There is no room to keep these photos. Send the report before you close this page.', details: 'Your report',
+  noRoom: 'There is no room to keep these photos. Send the report before you close this page.',
   hint: 'When it started, how bad it is, when someone can come in. If another apartment has it too, write that here.',
   bare: 'There is no photo yet. One photo helps the worker bring the right parts.',
   failed: 'Not everything was sent. Your report is still here. Try again, or remove a photo. It will not be sent twice.',
@@ -58,9 +62,9 @@ const es: ManagerWords = {
   danger: '¿Fuego, olor a gas o alguien en peligro? Salga y llame primero al 911.', call: (n) => `¿No puede esperar? Llame al ${n}`,
   noBuilding: 'Todavía no tiene un edificio asignado. Pida a la oficina que lo agregue.', step: (n) => `Paso ${n} de 3`,
   where: '¿Dónde es?', find: 'Escriba el número de apartamento', noMatch: (t) => `Ningún apartamento coincide con “${t}”.`, shared: 'Todo el edificio o área común',
-  what: '¿Qué pasa?', common: 'Problemas comunes', words: 'O dígalo en pocas palabras', isUrgent: 'Urgente, alguien debe venir hoy', next: 'Siguiente',
+  what: '¿Qué pasa?', problem: 'Problema', choose: 'Elija de la lista', other: 'Otro (escríbalo)', words: 'Dígalo en pocas palabras', group: (g) => g.es, isUrgent: 'Urgente, alguien debe venir hoy', next: 'Siguiente',
   addPhotos: 'Agregar fotos', morePhotos: 'Agregar más fotos', adding: 'Agregando fotos…', sending: 'Enviando…', send: 'Enviar a la oficina', sendBare: 'Enviar sin fotos',
-  noRoom: 'No hay espacio para guardar estas fotos. Envíe el reporte antes de cerrar esta página.', details: 'Su reporte',
+  noRoom: 'No hay espacio para guardar estas fotos. Envíe el reporte antes de cerrar esta página.',
   hint: 'Cuándo empezó, qué tan grave es y cuándo puede entrar alguien. Si otro apartamento también lo tiene, escríbalo aquí.',
   bare: 'Todavía no hay fotos. Una foto ayuda al trabajador a traer las piezas correctas.',
   failed: 'No se envió todo. Su reporte sigue aquí. Intente otra vez o quite una foto. No se enviará dos veces.',
@@ -76,16 +80,11 @@ const es: ManagerWords = {
   openIcon: 'Abra el ícono nuevo antes de una hora. Si se lo pide, toque “Open on this phone”.',
 };
 
-/** The buttons on the report save English, so the office reads those in English whichever language the manager uses. */
-const problemNames: Record<string, string> = {
-  Leak: 'Fuga de agua', 'No heat': 'Sin calefacción', 'No power': 'Sin luz', 'Clogged drain': 'Drenaje tapado', 'Door or lock': 'Puerta o cerradura', 'Appliance broken': 'Aparato dañado',
-};
-
 export const managerLanguages: Record<Language, ManagerWords> = { en, es };
 /** English everywhere, except on a manager's page in Spanish. The office's own form also shows some of these. */
 export const ManagerSpeech = createContext<ManagerWords>(en);
 export const useManagerWords = () => useContext(ManagerSpeech);
 
-export const showProblem = (w: ManagerWords, title: string) => (w === es && Object.hasOwn(problemNames, title) ? problemNames[title] : title);
-export const saveProblem = (w: ManagerWords, text: string) => (w === es && Object.entries(problemNames).find(([, name]) => name === text)?.[0]) || text;
+/** Reports from the list are saved in English, so the office reads those in English whichever language the manager uses. */
+export const showProblem = (w: ManagerWords, title: string) => (w === es ? problemInSpanish(title) : title);
 export const placeName = (w: ManagerWords, data: Data, unitId: string | null) => (unitId ? `${w.apt} ${data.units.find((u) => u.id === unitId)?.label ?? '?'}` : w.whole);
