@@ -239,10 +239,9 @@ export function costOf(r: Repair): number | null {
   return all.length ? all.reduce((a, b) => a + b, 0) : null;
 }
 
-/** What the office still wants to know about a finished job. Only photos since the last failed try count. */
+/** What the office still wants to know about a finished job. Photos are welcome, but a job without them is complete. */
 export function missingFrom(r: Repair): string[] {
-  const since = r.earlier?.[r.earlier.length - 1]?.on ?? '';
-  return [r.cost === null && 'material cost', r.hours == null && 'hours', !r.photos.some((p) => p.after && p.on >= since) && 'after photo'].filter((x) => x !== false);
+  return [r.cost === null && 'material cost', r.hours == null && 'hours'].filter((x) => x !== false);
 }
 
 /** All that happened to a building, or to one apartment when unitId is given, newest first. */

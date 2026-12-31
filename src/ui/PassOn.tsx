@@ -17,7 +17,7 @@ export function messageFor(data: Data, r: Repair, link: string): string {
     r.sentBack && `Still wrong: ${r.sentBack}`,
     r.scheduledOn && `Visit: ${showDay(r.scheduledOn)}`,
     unit?.tenant && `Tenant: ${unit.tenant}${unit.phone ? `, ${unit.phone}` : ''}`,
-    `Open this when you get there, and add a photo before and after (también en español): ${link}`,
+    `Open this to see the job and report back, with photos if you can (también en español): ${link}`,
   ].filter(Boolean).join('\n');
 }
 

@@ -147,7 +147,7 @@ function Office({ route }: { route: string }) {
   );
   if (job) {
     const b = data.buildings.find((x) => x.id === job.buildingId)!;
-    return <>{bar}<Toasts /><JobPage key={job.id} job={{ ...job, building: b.name, address: addressLine(b), unit: data.units.find((u) => u.id === job.unitId)?.label ?? '' }} onSend={(work, photos) => finishWork(job.id, work, photos)} onStuck={async (reason) => { markStuck(job.id, reason); return true; }} /></>;
+    return <>{bar}<Toasts /><JobPage key={job.id} job={{ ...job, receiptsSent: job.receipts?.length, building: b.name, address: addressLine(b), unit: data.units.find((u) => u.id === job.unitId)?.label ?? '' }} onSend={(work, photos) => finishWork(job.id, work, photos)} onStuck={async (reason) => { markStuck(job.id, reason); return true; }} /></>;
   }
   if (viewer === 'dispatch') return <>{bar}<Toasts /><DispatchApp data={data} route={route} /></>;
   if (manager) return <>{bar}<Toasts /><ManagerApp key={manager.id} data={data} manager={manager} route={route} /></>;

@@ -7,11 +7,13 @@ import { Dialog } from './bits';
 import { useWords } from './words';
 
 const LONGEST_SIDE = 1100;
+/** The small print on a long receipt has to stay readable. */
+const RECEIPT_SIDE = 2000;
 
 /** Phone photos are several megabytes. This keeps them clear enough to judge a repair, at about 150 KB. */
-async function shrink(file: File): Promise<string> {
+async function shrink(file: File, longest: number): Promise<string> {
   const image = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const scale = Math.min(1, LONGEST_SIDE / Math.max(image.width, image.height));
+  const scale = Math.min(1, longest / Math.max(image.width, image.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(image.width * scale);
   canvas.height = Math.round(image.height * scale);
@@ -20,7 +22,7 @@ async function shrink(file: File): Promise<string> {
   return canvas.toDataURL('image/jpeg', 0.75);
 }
 
-export function PhotoInput({ photos, onChange, onBusy, after = false, label = 'Add photos', more = 'Add more photos' }: { photos: Photo[]; onChange: (p: Photo[]) => unknown; onBusy?: (busy: boolean) => void; after?: boolean; label?: string; more?: string }) {
+export function PhotoInput({ photos, onChange, onBusy, after = false, receipt = false, label = 'Add photos', more = 'Add more photos' }: { photos: Photo[]; onChange: (p: Photo[]) => unknown; onBusy?: (busy: boolean) => void; after?: boolean; receipt?: boolean; label?: string; more?: string }) {
   const id = useId();
   const w = useWords();
   const [busy, setBusy] = useState(false);
@@ -33,7 +35,7 @@ export function PhotoInput({ photos, onChange, onBusy, after = false, label = 'A
     let bad = false;
     for (const f of files) {
       try {
-        added.push({ id: newId(), url: await shrink(f), on: today(), after });
+        added.push({ id: newId(), url: await shrink(f, receipt ? RECEIPT_SIDE : LONGEST_SIDE), on: today(), after, ...(receipt && { receipt }) });
       } catch {
         bad = true;
       }
@@ -67,7 +69,7 @@ export function Photos({ photos }: { photos: Photo[] }) {
   const [open, setOpen] = useState<Photo | null>(null);
   const w = useWords();
   if (!photos.length) return null;
-  const name = (p: Photo) => (p.after ? w.after : w.before);
+  const name = (p: Photo) => (p.receipt ? w.receipt : p.after ? w.after : w.before);
   return (
     <div className="photos">
       {photos.map((p) => (

@@ -146,7 +146,7 @@ function change(id: string, next: (r: Repair) => Partial<Repair>): boolean {
 
 const upload = (repairId: string, photos: Photo[]) =>
   LIVE
-    ? photos.map((p) => ({ method: 'PUT' as const, path: `/repairs/${repairId}/photos/${p.id}?on=${p.on}&after=${p.after ? 1 : 0}`, body: toBlob(p.url) }))
+    ? photos.map((p) => ({ method: 'PUT' as const, path: `/repairs/${repairId}/photos/${p.id}?on=${p.on}&after=${p.after ? 1 : 0}&receipt=${p.receipt ? 1 : 0}`, body: toBlob(p.url) }))
     : [];
 
 /**
@@ -222,9 +222,15 @@ export async function addNote(id: string, text: string): Promise<boolean> {
   return deliver({ method: 'PUT', path: `/repairs/${id}/notes/${note.id}`, body: { on: note.on, text } });
 }
 
+/** Receipts go in their own list, so nobody outside the office ever gets them. */
+const withPhotos = (r: Repair, added: Photo[]): Partial<Repair> => {
+  const receipts = [...(r.receipts ?? []), ...added.filter((p) => p.receipt)];
+  return { photos: [...r.photos, ...added.filter((p) => !p.receipt)], ...(receipts.length && { receipts }) };
+};
+
 /** True once every photo is really saved. */
 export async function addPhotos(id: string, photos: Photo[]): Promise<boolean> {
-  if (!LIVE && !change(id, (r) => ({ photos: [...r.photos, ...photos] }))) return false;
+  if (!LIVE && !change(id, (r) => withPhotos(r, photos))) return false;
   return (await Promise.all(upload(id, photos).map((p) => deliver(p)))).every(Boolean);
 }
 
@@ -235,7 +241,7 @@ export async function finishWork(id: string, work: Work, photos: Photo[], was: P
   // Correcting a report must not move the day it was finished, or undo the manager's answer.
   const again = was?.status === 'review';
   const next: RepairChange = { ...work, status: 'review', sentBack: '', finishedOn: again ? (was.finishedOn ?? today()) : today(), ...(!again && { managerSays: '' }) };
-  if (!LIVE) return change(id, (r) => ({ ...next, stuck: '', photos: [...r.photos, ...photos] }));
+  if (!LIVE) return change(id, (r) => ({ ...next, stuck: '', ...withPhotos(r, photos) }));
   // The photos go first, so the office never checks a repair whose pictures are still on their way.
   const uploads = upload(id, photos).map((p) => deliver(p));
   const sent = deliver({ method: 'PATCH', path: `/repairs/${id}`, body: { ...next, was: before(was, next) } });
