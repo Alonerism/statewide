@@ -132,6 +132,9 @@ addEventListener('message', (e) => {
 	}
 	if (m.kind === 'data') {
 		data = m.data;
+		// Told by phone or with a copied message: the worker still needs the job on their phone.
+		data.repairs.filter((r) => r.number > first && r.status === 'scheduled' && r.toldOn && !texts.some((t) => t.id === r.id))
+			.forEach((r) => texts.unshift({ id: r.id, to: r.worker, text: `${r.title}\n${place(r)}\n${r.details}` }));
 		frames.forEach((f) => f !== from && post(f, { kind: 'data', data }));
 	}
 	if (m.kind === 'send') {
@@ -155,7 +158,7 @@ addEventListener('message', (e) => {
 function turn(r) {
 	if (!r) return [0, 0, 'Start on the manager’s phone: tap “Report a problem”.'];
 	if (r.status === 'new') return [1, -1, r.sentBack ? 'It is open again. The office passes it on once more.' : 'The office sees the new request on its computer.', [['Pass it on', () => act('pass', r)]]];
-	if (r.status === 'scheduled' && !(r.worker && r.toldOn)) return [2, 1, r.worker ? `Now tap “Text” to send the job to ${r.worker}.` : 'Find it on the second phone, pick a worker, then tap “Text”.'];
+	if (r.status === 'scheduled' && !(r.worker && r.toldOn)) return [2, 1, r.worker ? `Now send the job to ${r.worker} with the blue button.` : 'Find it on the second phone, pick a worker, then send it with the blue button.'];
 	if (r.status === 'scheduled') return [3, 2, r.stuck ? `${r.worker} can’t finish yet: ${r.stuck}` : 'Open the text on the worker’s phone, and send the report.'];
 	if (r.status === 'review' && !r.managerSays) return [4, 0, 'The manager opens the request and answers “Is it fixed?”.'];
 	if (r.status === 'review') return r.managerSays === 'yes'
