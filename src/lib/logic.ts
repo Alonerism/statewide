@@ -110,41 +110,57 @@ export function floorOf(label: string): number | null {
   const m = label.trim().match(/^(\d+)([A-Za-z]*)$/);
   if (!m) return null;
   if (m[2]) return Number(m[1]);
-  return m[1].length >= 3 ? Number(m[1].slice(0, -2)) : null;
+  // Longer numbers are street numbers, not floors.
+  return m[1].length === 3 || m[1].length === 4 ? Number(m[1].slice(0, -2)) : null;
 }
 
 export const byLabel = (a: Unit, b: Unit) =>
   a.label.localeCompare(b.label, 'en', { numeric: true, sensitivity: 'base' });
 
-/** Rows of units from the top floor down, as they'd look on the front of the building. */
-export function floors(units: Unit[]): Unit[][] {
-  const sorted = [...units].sort(byLabel);
-  const odd = sorted.filter((u) => floorOf(u.label) === null);
-  if (sorted.length && odd.length < sorted.length / 2) {
-    const map = new Map<number, Unit[]>();
-    for (const u of sorted) {
-      const f = floorOf(u.label);
-      if (f !== null) map.set(f, [...(map.get(f) ?? []), u]);
-    }
-    const rows = [...map.entries()].sort((a, b) => b[0] - a[0]).map(([, row]) => row);
-    // Labels such as PH1 or Rear get a row of their own on top.
-    return odd.length ? [odd, ...rows] : rows;
+/** True when most labels say which floor they are on, such as 2B or 304. */
+const tellFloors = (units: Unit[]) => units.filter((u) => floorOf(u.label) === null).length < units.length / 2;
+
+/** Rows of units from the top floor down, as they'd look on the front of the building. Null when the labels don't say. */
+export function floors(units: Unit[]): Unit[][] | null {
+  if (!tellFloors(units)) return null;
+  const map = new Map<number, Unit[]>();
+  const odd: Unit[] = [];
+  for (const u of [...units].sort(byLabel)) {
+    const f = floorOf(u.label);
+    if (f === null) odd.push(u);
+    else map.set(f, [...(map.get(f) ?? []), u]);
   }
-  const perRow = Math.min(6, Math.max(2, Math.ceil(Math.sqrt(sorted.length))));
-  const rows: Unit[][] = [];
-  for (let i = 0; i < sorted.length; i += perRow) rows.push(sorted.slice(i, i + perRow));
-  return rows.reverse();
+  const rows = [...map.entries()].sort((a, b) => b[0] - a[0]).map(([, row]) => row);
+  // Labels such as PH1 or Rear get a row of their own on top.
+  return odd.length ? [odd, ...rows] : rows;
 }
 
-/** Reads what people type for a list of apartments: "1A, 1B", "101-108", "Apt 3" or "#4". */
-export function parseUnits(text: string): string[] {
-  const words = text
-    .replace(/\b(apartments?|apts?|units?)\b\.?/gi, ' ')
-    .replace(/#/g, ' ')
-    .replace(/(\w)\s*[-–]\s*(?=\w)/g, '$1-')
-    .split(/[\s,;]+/)
-    .filter(Boolean);
+/** Even rows in plain order, for buildings whose labels don't say the floor. */
+export function evenRows(units: Unit[]): Unit[][] {
+  const perRow = Math.min(14, Math.max(2, Math.ceil(Math.sqrt(units.length * 1.3))));
+  const sorted = [...units].sort(byLabel);
+  return Array.from({ length: Math.ceil(sorted.length / perRow) }, (_, i) => sorted.slice(i * perRow, (i + 1) * perRow));
+}
+
+/** Many buildings have no name of their own and go by their address. This is empty for those, so it isn't shown twice. */
+export const addressLine = (b: Building) => (b.address.trim().toLowerCase() === b.name.trim().toLowerCase() ? '' : b.address);
+
+/**
+ * Reads what people type for a list of apartments: "1A, 1B", "101-108", "Apt 3" or "#4".
+ * Labels in known are already in use and stay as they are, even unusual ones such as "STORE 1" or "13937/1".
+ */
+export function parseUnits(text: string, known: string[] = []): string[] {
+  const inUse = new Map(known.map((l) => [l.toLowerCase(), l]));
+  const plain = (s: string) => s.replace(/\b(apartments?|apts?|units?)\b\.?/gi, ' ').replace(/#/g, ' ').replace(/(\w)\s*[-–]\s*(?=\w)/g, '$1-').trim();
+  const words = text.split(/[,;\n]+/).flatMap((part) => {
+    if (inUse.has(part.trim().toLowerCase())) return [part.trim()];
+    const pieces = plain(part).split(/\s+/).filter(Boolean);
+    // "1A 1B 2A" is three apartments, and "Store 2" is one.
+    return pieces.every((w) => /^\d/.test(w)) ? pieces : [pieces.join(' ')];
+  });
   const labels = words.flatMap((word) => {
+    const same = inUse.get(word.toLowerCase());
+    if (same) return [same];
     const numbers = word.match(/^(\d+)-(\d+)$/);
     if (numbers) {
       const [from, to] = [Number(numbers[1]), Number(numbers[2])];
@@ -158,7 +174,7 @@ export function parseUnits(text: string): string[] {
     return [/^\d+[a-z]$/.test(word) ? word.toUpperCase() : word];
   });
   const seen = new Set<string>();
-  return labels.filter((l) => !seen.has(l.toLowerCase()) && seen.add(l.toLowerCase()));
+  return labels.filter((l) => l && !seen.has(l.toLowerCase()) && seen.add(l.toLowerCase()));
 }
 
 export type Light = 'off' | 'open' | 'urgent';

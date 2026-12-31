@@ -9,13 +9,21 @@ import { BuildingForm } from '@/ui/forms';
 
 const SHOWN = 5;
 
+/** The street holds this many buildings. With more, the ones with open repairs come first. */
+const STREET = 8;
+
 export function Home({ data }: { data: Data }) {
   const [adding, setAdding] = useState(false);
+  const [whole, setWhole] = useState(false);
   const [all, setAll] = useState(false);
   const alerts = getAlerts(data);
   const now = alerts.filter((a) => a.level === 'late').length;
   const hour = new Date().getHours();
   const open = data.repairs.filter((r) => r.status !== 'done');
+  const work = (id: string) => open.filter((r) => r.buildingId === id).reduce((n, r) => n + (r.urgent ? 100 : 1), 0);
+  const many = data.buildings.length > STREET;
+  const byName = [...data.buildings].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+  const street = !many ? data.buildings : whole ? byName : byName.sort((a, b) => work(b.id) - work(a.id)).slice(0, STREET);
   const figures: [number, string, string][] = [
     [open.filter((r) => r.status !== 'review').length, 'open repairs', 'repairs'],
     [open.filter((r) => r.status === 'review').length, 'waiting for your OK', 'repairs'],
@@ -34,17 +42,18 @@ export function Home({ data }: { data: Data }) {
           <button onClick={() => setAdding(true)}><Plus /> Add building</button>
         </div>
         <div className="street-row">
-          {data.buildings.map((b) => {
+          {street.map((b) => {
             const mine = open.filter((r) => r.buildingId === b.id);
             return (
               <a key={b.id} href={`#building-${b.id}`}>
                 {mine.length > 0 && <span className={`pin ${mine.some((r) => r.urgent && r.status !== 'review') ? 'urgent' : ''}`} title={plural(mine.length, 'open repair')}>{mine.length}</span>}
-                <Facade data={data} building={b} />
+                <Facade data={data} building={b} small={many} />
                 <span className="plate"><b>{b.name}</b><small>{plural(data.units.filter((u) => u.buildingId === b.id).length, 'apartment')}</small></span>
               </a>
             );
           })}
         </div>
+        {many && <button className="quiet more" onClick={() => setWhole(!whole)}>{whole ? 'Show fewer buildings' : `Show all ${data.buildings.length} buildings`}</button>}
       </section>
 
       <section className="todo">

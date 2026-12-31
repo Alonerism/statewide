@@ -4,7 +4,7 @@ import { LIVE, addNote, addPhotos, addRepair, sendForReview, useSession } from '
 import { SignOut } from './People';
 import type { Data, Manager, Photo, Repair } from '@/data/types';
 import { relative, showDay, today } from '@/lib/dates';
-import { floors, unitName } from '@/lib/logic';
+import { byLabel, floors, unitName } from '@/lib/logic';
 import { go } from '@/lib/route';
 import { Back, Field, Form } from '@/ui/bits';
 import { KindIcon } from '@/ui/kind';
@@ -120,6 +120,7 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
   if (!b) return <main className="phone"><p className="empty">No building is assigned to you yet. Ask the office to add one.</p></main>;
 
   const pick = (id: string | null) => { change({ building: b.id, unit: id }); go('report-2'); };
+  const units = data.units.filter((u) => u.buildingId === b.id);
   const where = `${b.name}, ${unitName(data, unit)}`;
   const send = async () => {
     setFailed(false);
@@ -148,14 +149,15 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
       {step === 1 && (
         <>
           <h1>Where is it?</h1>
-          {mine.length > 1 && (
+          {mine.length > 6 && <Field label="Building" value={b.id} onChange={(id) => change({ building: id, unit: null })} options={mine.map((x) => ({ value: x.id, label: x.name }))} />}
+          {mine.length > 1 && mine.length <= 6 && (
             <div className="chips" role="group" aria-label="Building">
               {mine.map((x) => <button key={x.id} type="button" aria-pressed={b.id === x.id} onClick={() => change({ building: x.id, unit: null })}>{x.name}</button>)}
             </div>
           )}
           <div className={`pick paint-${b.color % 5}`} role="group" aria-label="Apartment">
-            {floors(data.units.filter((u) => u.buildingId === b.id)).map((row, i) => (
-              <div key={i}>{row.map((u) => <button key={u.id} type="button" aria-label={`Apartment ${u.label}`} aria-pressed={unit === u.id} onClick={() => pick(u.id)}>{u.label}</button>)}</div>
+            {(floors(units) ?? [[...units].sort(byLabel)]).map((row, i, rows) => (
+              <div key={i} className={rows.length === 1 ? 'flow' : ''}>{row.map((u) => <button key={u.id} type="button" aria-label={`Apartment ${u.label}`} aria-pressed={unit === u.id} onClick={() => pick(u.id)}>{u.label}</button>)}</div>
             ))}
             <div><button type="button" className="shared" onClick={() => pick(null)}>Whole building or shared area</button></div>
           </div>

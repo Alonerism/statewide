@@ -3,7 +3,7 @@ import { CalendarDays, Check, Copy, List, UsersRound } from 'lucide-react';
 import { addNote, addPhotos, deleteRepair, sendBack, updateRepair } from '@/data/store';
 import type { Data, Repair } from '@/data/types';
 import { addDays, daysBetween, money, plural, relative, showDay, today } from '@/lib/dates';
-import { unitName, workersOf } from '@/lib/logic';
+import { addressLine, unitName, workersOf } from '@/lib/logic';
 import { REPAIR_TYPES, typeOf, type RepairType } from '@/lib/repairTypes';
 import { KindIcon } from '@/ui/kind';
 import { go } from '@/lib/route';
@@ -127,7 +127,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
   const before = data.repairs.filter((x) => x.id !== r.id && x.unitId === r.unitId && x.buildingId === r.buildingId && x.status === 'done').sort((a, b) => b.doneOn!.localeCompare(a.doneOn!));
   const message = [
     `${r.urgent ? 'URGENT: ' : ''}${r.title}`,
-    `${building.name}, ${building.address}, ${where}`,
+    [building.name, addressLine(building), where].filter(Boolean).join(', '),
     r.details,
     r.scheduledOn && `Visit: ${showDay(r.scheduledOn)}`,
     unit?.tenant && `Tenant: ${unit.tenant}${unit.phone ? `, ${unit.phone}` : ''}`,

@@ -110,7 +110,7 @@ export function BuildingForm({ data, building, onClose }: Close & { data: Data; 
   const [address, setAddress] = useState(building?.address ?? '');
   const [notes, setNotes] = useState(building?.notes ?? '');
   const [text, setText] = useState(mine.map((u) => u.label).join(', '));
-  const labels = parseUnits(text);
+  const labels = parseUnits(text, mine.map((u) => u.label));
   const gone = mine.filter((u) => !labels.includes(u.label));
   const kept = gone.filter((u) => hasHistory(u.id));
   const lost = gone.filter((u) => !hasHistory(u.id));

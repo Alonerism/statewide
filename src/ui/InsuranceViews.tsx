@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { addressLine } from '@/lib/logic';
 import { Plus } from 'lucide-react';
 import type { Building, Data, Policy } from '@/data/types';
 import { money, plural, relative, showDay } from '@/lib/dates';
@@ -35,7 +36,7 @@ export function BuildingGrid({ data, onOpen, onAdd }: View & { onAdd: (b: Buildi
         <div className="board-row head" aria-hidden><span />{kinds.map((k) => <span key={k}>{k}</span>)}</div>
         {data.buildings.map((b) => (
           <section key={b.id} className="board-row" aria-label={b.name}>
-            <a href={`#building-${b.id}-insurance`}><b>{b.name}</b><small>{b.address}</small></a>
+            <a href={`#building-${b.id}-insurance`}><b>{b.name}</b><small>{addressLine(b)}</small></a>
             {kinds.map((k) => {
               const found = current.filter((p) => p.buildingId === b.id && covers(p, k));
               const needed = EXPECTED_KINDS.includes(k);

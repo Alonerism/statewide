@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Pencil, Plus } from 'lucide-react';
 import type { Building, Data, Reminder } from '@/data/types';
 import { daysBetween, money, plural, relative, showDay, today, yearOf } from '@/lib/dates';
-import { getAlerts, getHistory, REMINDER_WARNING_DAYS } from '@/lib/logic';
+import { addressLine, getAlerts, getHistory, REMINDER_WARNING_DAYS } from '@/lib/logic';
 import { AlertList, Back } from '@/ui/bits';
 import { BuildingInsurance } from '@/ui/BuildingInsurance';
 import { Compare } from '@/ui/Compare';
-import { Facade, Sky } from '@/ui/Facade';
+import { Front, Sky } from '@/ui/Facade';
 import { BuildingForm, ReminderDoneForm, ReminderForm, RepairForm } from '@/ui/forms';
 import { KindIcon } from '@/ui/kind';
 import { History } from '@/ui/History';
@@ -33,14 +33,14 @@ export function BuildingPage({ data, building: b, tab }: { data: Data; building:
         <div className="about">
           <Back href="home">All buildings</Back>
           <h1>{b.name}</h1>
-          <p>{b.address}</p>
+          {addressLine(b) && <p>{b.address}</p>}
           <p>{units.length ? `${plural(units.length, 'apartment')}, ${units.filter((u) => !u.tenant).length} vacant` : 'No apartments yet'}{manager && <><br />Manager: {manager.name}</>}</p>
           <div className="acts">
             <button onClick={() => setOpen({ what: 'building' })}><Pencil /> {units.length ? 'Edit building' : 'Add its apartments'}</button>
           </div>
         </div>
         <div className="stand">
-          <Facade data={data} building={b} links />
+          <Front data={data} building={b} />
         </div>
       </section>
       {units.length > 0 && <p className="legend">Pick a window to open that apartment. <span><i className="open" /> open repair</span> <span><i className="urgent" /> urgent</span></p>}

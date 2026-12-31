@@ -203,7 +203,6 @@ function Columns({ review, onDone }: { review: ImportReview; onDone: (r: ImportR
 
 const names = { address: 'Address', apartments: 'Apartments', tenant: 'Tenant', phone: 'Phone', rent: 'Rent', leaseEndsOn: 'Lease ends' };
 const shown = (field: keyof typeof names, value: string) => (!value ? 'empty' : field === 'rent' ? money(Number(value)) : field === 'leaseEndsOn' ? showDay(value) : value);
-const kindName = { building: 'New building', unit: 'New', changed: '', missing: '' };
 
 function Changes({ review, onColumns, onStale }: { review: ImportReview; onColumns: () => void; onStale: () => void }) {
   const real = review.changes.filter((c) => c.kind !== 'missing');
@@ -229,8 +228,8 @@ function Changes({ review, onColumns, onStale }: { review: ImportReview; onColum
       <label>
         <input type="checkbox" checked={!off.includes(c.id)} onChange={(e) => flip([c.id], e.target.checked)} />
         <span className="grow">
-          <b>{c.kind === 'building' ? c.buildingName : `Apt ${c.label}`}</b>{kindName[c.kind] && ` (${kindName[c.kind].toLowerCase()})`}
-          {c.fields.map((f) => (
+          <b>{c.kind === 'building' ? 'New building' : `Apt ${c.label}${c.kind === 'unit' ? ' (new)' : ''}`}</b>
+          {c.fields.filter((f) => !(c.kind === 'building' && f.field === 'address' && f.to === c.buildingName)).map((f) => (
             <small key={f.field}>{names[f.field]}: {c.kind === 'changed' && <><s>{shown(f.field, f.from)}</s> <ArrowRight aria-label="becomes" /> </>}<b>{shown(f.field, f.to)}</b></small>
           ))}
         </span>

@@ -1,34 +1,40 @@
-import type { Building, Data } from '@/data/types';
-import { floors, unitLight, type Light } from '@/lib/logic';
+import type { Building, Data, Unit } from '@/data/types';
+import { byLabel, evenRows, floors, unitLight, type Light } from '@/lib/logic';
 
 const words: Record<Light, string> = { off: 'nothing open', open: 'repair open', urgent: 'urgent repair' };
 
-/**
- * The front of a building, one window per apartment, lit when a repair is open there.
- * With links, each window opens its apartment. Without, the drawing is decoration.
- */
-export function Facade({ data, building, links = false }: { data: Data; building: Building; links?: boolean }) {
-  const rows = floors(data.units.filter((u) => u.buildingId === building.id));
+/** The front of a building, one window per apartment, lit when a repair is open there. Small makes room for many buildings. */
+export function Facade({ data, building, small = false }: { data: Data; building: Building; small?: boolean }) {
+  const units = data.units.filter((u) => u.buildingId === building.id);
+  const rows = floors(units) ?? evenRows(units);
   const columns = Math.min(24, Math.max(2, ...rows.map((r) => r.length)));
+  const width = small ? Math.min(15, 120 / columns) : Math.min(26, 260 / columns);
   return (
-    <div className={`facade paint-${building.color % 5} ${links ? 'large' : ''}`} style={{ '--columns': columns, ...(links ? {} : { '--w': `${Math.min(26, 260 / columns)}px` }) } as React.CSSProperties} aria-hidden={!links}>
+    <div className={`facade paint-${building.color % 5} ${small ? 'small' : ''}`} style={{ '--columns': columns, '--w': `${width}px` } as React.CSSProperties} aria-hidden>
       <div className="roof"><i /><i /></div>
       <div className="wall">
-        {rows.map((row, i) => (
-          <div className="floor" key={i}>
-            {row.map((u) => {
-              const light = unitLight(data, u.id);
-              return links ? (
-                <a key={u.id} href={`#unit-${u.id}`} className={`window ${light}`} title={u.tenant || 'Vacant'}
-                  aria-label={`Apartment ${u.label}, ${u.tenant || 'vacant'}, ${words[light]}`}>
-                  {u.label}
-                </a>
-              ) : (
-                <span key={u.id} className={`window ${light}`} />
-              );
-            })}
-          </div>
-        ))}
+        {rows.map((row, i) => <div className="floor" key={i}>{row.map((u) => <span key={u.id} className={`window ${unitLight(data, u.id)}`} />)}</div>)}
+        <div className="street"><i /></div>
+      </div>
+    </div>
+  );
+}
+
+/** The same front, large, where each window opens its apartment. */
+export function Front({ data, building }: { data: Data; building: Building }) {
+  const units = data.units.filter((u) => u.buildingId === building.id);
+  const rows = floors(units);
+  const longest = Math.max(2, ...units.map((u) => u.label.length));
+  const columns = rows ? Math.max(2, ...rows.map((r) => r.length)) : Math.min(units.length, 12);
+  const window = (u: Unit) => {
+    const light = unitLight(data, u.id);
+    return <a key={u.id} href={`#unit-${u.id}`} className={`window ${light}`} title={u.tenant || 'Vacant'} aria-label={`Apartment ${u.label}, ${u.tenant || 'vacant'}, ${words[light]}`}>{u.label}</a>;
+  };
+  return (
+    <div className={`facade large paint-${building.color % 5} ${rows ? '' : 'flow'} ${units.length > 30 ? 'many' : ''}`} style={{ '--columns': columns, '--min': `${Math.max(46, longest * 9 + 16)}px` } as React.CSSProperties}>
+      <div className="roof"><i /><i /></div>
+      <div className="wall">
+        {rows ? rows.map((row, i) => <div className="floor" key={i}>{row.map(window)}</div>) : <div className="floor">{[...units].sort(byLabel).map(window)}</div>}
         <div className="street"><i /></div>
       </div>
     </div>

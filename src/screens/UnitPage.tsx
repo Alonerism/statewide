@@ -1,12 +1,33 @@
 import { useState } from 'react';
-import { Pencil, User } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pencil, User } from 'lucide-react';
 import type { Building, Data, Unit } from '@/data/types';
 import { money, relative, showDay } from '@/lib/dates';
-import { byLabel, getHistory, leaseEnding, unitLight } from '@/lib/logic';
+import { addressLine, byLabel, getHistory, leaseEnding, unitLight } from '@/lib/logic';
+import { go } from '@/lib/route';
 import { Back } from '@/ui/bits';
 import { Compare } from '@/ui/Compare';
 import { UnitForm } from '@/ui/forms';
 import { History } from '@/ui/History';
+
+/** Up to this many apartments fit as buttons. A bigger building gets a list to pick from. */
+const FEW = 20;
+
+function Neighbors({ data, all, unit, compare }: { data: Data; all: Unit[]; unit: Unit; compare: boolean }) {
+  const at = all.findIndex((u) => u.id === unit.id);
+  const to = (u: Unit) => `unit-${u.id}${compare ? '-compare' : ''}`;
+  const step = (u: Unit | undefined, side: 'Previous' | 'Next') => u && (
+    <a className="button" href={`#${to(u)}`} aria-label={`${side}, apartment ${u.label}`}>{side === 'Previous' && <ChevronLeft />}{u.label}{side === 'Next' && <ChevronRight />}</a>
+  );
+  return (
+    <nav className="neighbors" aria-label="Other apartments">
+      {step(all[at - 1], 'Previous')}
+      <select aria-label="Go to an apartment" value={unit.id} onChange={(e) => go(to(all.find((u) => u.id === e.target.value)!))}>
+        {all.map((u) => <option key={u.id} value={u.id}>{u.label}{unitLight(data, u.id) !== 'off' ? ', repair open' : u.tenant ? '' : ', vacant'}</option>)}
+      </select>
+      {step(all[at + 1], 'Next')}
+    </nav>
+  );
+}
 
 export function UnitPage({ data, building, unit, compare }: { data: Data; building: Building; unit: Unit; compare: boolean }) {
   const [open, setOpen] = useState<'unit' | null>(null);
@@ -19,14 +40,14 @@ export function UnitPage({ data, building, unit, compare }: { data: Data; buildi
       <div className="title">
         <div>
           <h1>Apartment {unit.label}</h1>
-          <p className="facts">{building.address}</p>
+          {addressLine(building) && <p className="facts">{building.address}</p>}
         </div>
       </div>
-      <nav className="units" aria-label="Other apartments">
+      {all.length > FEW ? <Neighbors data={data} all={all} unit={unit} compare={compare} /> : <nav className="units" aria-label="Other apartments">
         {all.map((u) => (
           <a key={u.id} href={`#unit-${u.id}${compare ? '-compare' : ''}`} className={unitLight(data, u.id)} aria-current={u.id === unit.id ? 'page' : undefined}>{u.label}</a>
         ))}
-      </nav>
+      </nav>}
       <div className="card tenant">
         <span className="kind" aria-hidden><User /></span>
         <div className="grow">

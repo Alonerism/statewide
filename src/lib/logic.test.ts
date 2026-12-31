@@ -3,7 +3,7 @@ import { sampleData } from '@/data/sample';
 import type { Data, Policy, Reminder, Unit } from '@/data/types';
 import { addDays, addMonths, daysBetween, today, twelveMonths } from './dates';
 import { renewalDraft } from './insurance';
-import { floorOf, floors, getAlerts, getHistory, nextDue, parseUnits, search, unitLight } from './logic';
+import { addressLine, evenRows, floorOf, floors, getAlerts, getHistory, nextDue, parseUnits, search, unitLight } from './logic';
 
 const NOW = '2026-12-30';
 const empty: Data = {
@@ -90,14 +90,16 @@ describe('building front', () => {
     expect(['2B', '203', '1204', 'Rear', '7'].map(floorOf)).toEqual([2, 2, 12, null, null]);
   });
   it('puts the top floor first', () => {
-    expect(floors(['1A', '2B', '2A', '10A'].map(unit)).map((r) => r.map((u) => u.label))).toEqual([['10A'], ['2A', '2B'], ['1A']]);
+    expect(floors(['1A', '2B', '2A', '10A'].map(unit))?.map((r) => r.map((u) => u.label))).toEqual([['10A'], ['2A', '2B'], ['1A']]);
   });
   it('keeps every unit when labels have no floor', () => {
-    expect(floors(['Rear', '1', '2', 'Front', '3'].map(unit)).flat()).toHaveLength(5);
-    expect(floors([])).toEqual([]);
+    expect(floors(['Rear', '1', '2', 'Front', '3'].map(unit))).toBeNull();
+    expect(floors(['10562', '10562.5', '10564'].map(unit))).toBeNull();
+    expect(evenRows(['2', '10', '1'].map(unit)).flat().map((u) => u.label)).toEqual(['1', '2', '10']);
+    expect(floors([])).toBeNull();
   });
   it('gives odd labels their own row and keeps the floors', () => {
-    expect(floors(['PH1', '101', '102', '201'].map(unit)).map((r) => r.map((u) => u.label))).toEqual([['PH1'], ['201'], ['101', '102']]);
+    expect(floors(['PH1', '101', '102', '201'].map(unit))?.map((r) => r.map((u) => u.label))).toEqual([['PH1'], ['201'], ['101', '102']]);
   });
   it('lights a window by its open repairs only', () => {
     const d = sampleData();
@@ -107,11 +109,21 @@ describe('building front', () => {
   });
 });
 
+describe('a building without a name', () => {
+  it('shows its address once', () => {
+    const b = sampleData().buildings[0];
+    expect(addressLine(b)).toBe(b.address);
+    expect(addressLine({ ...b, name: b.address })).toBe('');
+  });
+});
+
 describe('typing apartments', () => {
   it('reads ranges, words and mixed case', () => {
     expect(parseUnits('1-4')).toEqual(['1', '2', '3', '4']);
     expect(parseUnits('101 - 103, 1A-1C')).toEqual(['101', '102', '103', '1A', '1B', '1C']);
     expect(parseUnits('1a 1A 2B Apt 3 #4, unit 5')).toEqual(['1A', '2B', '3', '4', '5']);
+    expect(parseUnits('01, Store 2, 13937/1, 10562.5')).toEqual(['01', 'Store 2', '13937/1', '10562.5']);
+    expect(parseUnits('13937-2, unit 7, 1a, 8', ['13937-2', 'Unit 7', '1a'])).toEqual(['13937-2', 'Unit 7', '1a', '8']);
     expect(parseUnits('Rear, PH1')).toEqual(['Rear', 'PH1']);
   });
 });
