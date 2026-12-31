@@ -615,3 +615,34 @@ select { appearance: none; padding-right: 40px; text-overflow: ellipsis; backgro
 /* Stretched over several rows of buildings, the clouds would hide them. */
 .scene.whole .sky g:first-of-type { display: none; }
 @media (max-width: 640px) { .card.next > .acts > .quiet { flex: 1 1 auto; padding: 0 6px; } }
+
+/* Apartments by state, the same everywhere: plain is occupied, light blue with a dashed edge is vacant, orange is a repair.
+   A vacant apartment with a repair is split between the two. */
+.window.vacant-unit { background: #d9ebff; color: var(--blue-dark); outline: 2px dashed #7fa9ea; outline-offset: -3px; }
+.small .window.vacant-unit { outline: 0; }
+.window.open { background: #ffb47a; }
+.window.vacant-unit.open { background: linear-gradient(135deg, #d9ebff 0 46%, #ffb47a 46%); color: #2b1200; }
+.window.vacant-unit.urgent { background: linear-gradient(135deg, #d9ebff 0 46%, var(--orange) 46%); color: #2b1200; }
+.legend .occupied { background: #143d94; }
+.legend .vacant-unit { background: #d9ebff; border: 2px dashed #7fa9ea; }
+.legend .open { background: #ffb47a; }
+.home .legend { margin: 0; padding: 4px 16px 14px; background: #ffffffeb; }
+.home .sky { inset: 0 0 110px; height: calc(100% - 110px); }
+.column > .legend { justify-content: flex-start; margin: 14px 0 6px; }
+.column > .legend .occupied { background: #fff; border: 1.5px solid #c5d4ef; }
+.vacant { background: #d9ebff; color: var(--blue-dark); }
+.kind.apt { background: #fff; border: 1.5px solid #c5d4ef; }
+.kind.apt.open { background: #ffd3b0; border-color: #ffb47a; color: #6b2a00; }
+.kind.apt.urgent { background: var(--orange); border-color: var(--orange); color: #2b1200; }
+.tag.repair { background: var(--orange-soft); color: #8a3500; }
+.rows > li.vacant-unit > a { background: #eef6ff; }
+.rows > li.vacant-unit > a:hover { background: #e0eeff; }
+@media (max-width: 640px) {
+  .legend { gap: 6px 12px; }
+  .states { flex-wrap: nowrap; gap: 6px; }
+  .states a { flex: 1 1 auto; justify-content: center; padding: 0 8px; white-space: nowrap; }
+  /* The name keeps its line, and the repair goes under it. */
+  .flats > li > a:has(.tag) { flex-wrap: wrap; row-gap: 4px; }
+  .flats > li > a:has(.tag) > .grow { flex: 1 1 calc(100% - 170px); }
+  .flats > li > a > .tag { order: 3; margin-left: 66px; }
+}
