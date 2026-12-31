@@ -12,6 +12,8 @@ export function settings() {
     publicUrl: env.PUBLIC_URL ?? `http://localhost:${port}`,
     filesFolder: path.resolve(env.FILES_DIR ?? 'data/files'),
     siteFolder: path.resolve(env.SITE_DIR ?? 'dist'),
+    claudeKey: env.ANTHROPIC_API_KEY ?? '',
+    claudeModel: env.CLAUDE_MODEL || 'claude-opus-5-6',
     behindProxy: env.BEHIND_PROXY === '1',
   };
 }

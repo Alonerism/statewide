@@ -1,3 +1,4 @@
+import Anthropic from '@anthropic-ai/sdk';
 import { serve } from '@hono/node-server';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { serveStatic } from '@hono/node-server/serve-static';
@@ -18,6 +19,7 @@ const app = createApp({
   db,
   files: await folderStore(s.filesFolder),
   publicUrl: s.publicUrl,
+  helper: s.claudeKey ? { client: new Anthropic({ apiKey: s.claudeKey, maxRetries: 1 }), model: s.claudeModel } : undefined,
   // Behind a proxy every visitor would look like the proxy, so take the address it saw. Only its own, last entry can be trusted.
   addressOf: (c) => (s.behindProxy && c.req.header('x-forwarded-for')?.split(',').pop()?.trim()) || getConnInfo(c).remote.address || '',
 });

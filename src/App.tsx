@@ -9,6 +9,7 @@ import { Apartments } from '@/screens/Apartments';
 import { BuildingPage } from '@/screens/BuildingPage';
 import { Check } from '@/screens/Check';
 import { DispatchApp } from '@/screens/Dispatch';
+import { Found } from '@/screens/Found';
 import { Home } from '@/screens/Home';
 import { Insurance } from '@/screens/Insurance';
 import { JobPage } from '@/screens/Job';
@@ -23,6 +24,7 @@ import { Logo } from '@/ui/Logo';
 import { Toasts } from '@/ui/toast';
 import { AddWorker, WorkerList } from '@/ui/Assign';
 import { UrgentNow } from '@/ui/UrgentNow';
+import { Helper } from '@/ui/Helper';
 import { ViewBar, type View } from '@/ui/ViewBar';
 import { Back } from '@/ui/bits';
 import { LanguageSwitch } from '@/ui/LanguageSwitch';
@@ -36,6 +38,7 @@ function Screen({ data, route }: { data: Data; route: string }) {
   if (page === 'check') return <Check key={route} data={data} repairId={route.slice(6)} />;
   if (page === 'people' && LIVE) return <People data={data} />;
   if (page === 'yardi' && LIVE) return id ? <YardiReview key={id} id={route.slice(6)} /> : <YardiFiles />;
+  if (page === 'find') return <Found data={data} find={route.slice(5)} />;
   if (page === 'insurance') return <Insurance data={data} view={id} />;
   if (page === 'apartments') return <Apartments data={data} filter={id} />;
   if (page === 'building') {
@@ -167,7 +170,7 @@ function Office({ route }: { route: string }) {
           <button className="orange" onClick={() => setAdding(true)}><Plus /> New repair</button>
           <nav aria-label="Main">
             <a {...tab('home', ['home', 'building'])}><House /> Home</a>
-            <a {...tab('repairs', ['repairs', 'repair', 'workers'])}><Wrench /> Repairs{fresh > 0 && <em aria-label={`${fresh} to pass on`}>{fresh}</em>}</a>
+            <a {...tab('repairs', ['repairs', 'repair', 'workers', 'find'])}><Wrench /> Repairs{fresh > 0 && <em aria-label={`${fresh} to pass on`}>{fresh}</em>}</a>
             <a {...tab('check', ['check'])}><ClipboardCheck /> <span><span className="wide">Weekly </span>check</span>{waiting > 0 && <em aria-label={`${waiting} to check`}>{waiting}</em>}</a>
             <a {...tab('apartments', ['apartments', 'unit'])}><DoorOpen /> Apartments</a>
             <a {...tab('insurance', ['insurance'])}><ShieldCheck /> Insurance</a>
@@ -189,6 +192,7 @@ function Office({ route }: { route: string }) {
         </div>
       </div>
       {adding && <RepairForm data={data} buildingId={buildingId} unitId={unit?.id} onClose={() => setAdding(false)} />}
+      <Helper data={data} route={route} />
     </>
   );
 }
