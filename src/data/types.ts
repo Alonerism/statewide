@@ -84,6 +84,8 @@ export interface Photo {
   on: Day;
   /** Taken after the work, to show that it is finished. */
   after: boolean;
+  /** Shows what the material cost. Kept apart from the photos of the work, in a repair's `receipts`. */
+  receipt?: boolean;
 }
 
 export interface Note {
@@ -146,6 +148,8 @@ export interface Repair {
   /** Who lived in the apartment when it was sent in. Office only, and empty when that is not known. */
   tenant?: string;
   photos: Photo[];
+  /** Photos of receipts. Office only, and left out when there are none. */
+  receipts?: Photo[];
   notes: Note[];
 }
 

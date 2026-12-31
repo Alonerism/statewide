@@ -93,12 +93,13 @@ export async function jobFor(db: Queryable, token: string): Promise<{ id: string
   return r && sameWorker({ name: r.made_for, phone: r.made_phone }, { name: r.worker, phone: r.worker_phone }) ? r : null;
 }
 
-/** What the worker sees. No tenant, phone, rent or office notes, because a link is easily passed on. */
+/** What the worker sees. No tenant, phone, rent, receipts or office notes, because a link is easily passed on. */
 export async function readJob(db: Queryable, repairId: string) {
   const { rows } = await db.query(
     `select r.number, r.title, r.details, r.urgent, r.status, b.name as building, b.address, coalesce(u.label, '') as unit, r.scheduled_on as "scheduledOn",
-       r.sent_back as "sentBack", r.stuck, r.worker, r.work_done as "workDone", r.cost, r.hours, r.finished_on as "finishedOn"
+       r.sent_back as "sentBack", r.stuck, r.worker, r.work_done as "workDone", r.cost, r.hours, r.finished_on as "finishedOn",
+       (select count(*)::int from photos p where p.repair_id = r.id and p.receipt) as "receiptsSent"
      from repairs r join buildings b on b.id = r.building_id left join units u on u.id = r.unit_id where r.id = $1`, [repairId]);
-  const photos = await db.query('select id, taken_on as "on", after from photos where repair_id = $1 order by created_at, id', [repairId]);
+  const photos = await db.query('select id, taken_on as "on", after from photos where repair_id = $1 and not receipt order by created_at, id', [repairId]);
   return { ...rows[0], photos: photos.rows };
 }

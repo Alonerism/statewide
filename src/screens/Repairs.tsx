@@ -186,6 +186,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
   const manager = data.managers.find((m) => m.buildingIds.includes(building.id));
   const home = unit ? `unit-${unit.id}` : `building-${building.id}`;
   const missing = missingFrom(r);
+  const pictures = [...r.photos, ...(r.receipts ?? [])];
   const missed = r.status === 'scheduled' && r.scheduledOn !== null && r.scheduledOn < today();
 
   return (
@@ -275,9 +276,9 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
         <div className="rest">
           <EarlierVisits repair={r} />
 
-          {(r.details || r.photos.length > 0) && <h2>The report</h2>}
+          {(r.details || pictures.length > 0) && <h2>The report</h2>}
           {r.details && <p className="report">{r.details}</p>}
-          <Photos photos={r.photos} />
+          <Photos photos={pictures} />
           {r.status !== 'done' && <PhotoInput after={r.status === 'review'} photos={[]} onChange={(p) => addPhotos(r.id, p)} />}
 
           <h2>Notes</h2>

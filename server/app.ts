@@ -218,7 +218,7 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
   api.get('/job', async (c) => c.json(await readJob(db, await job(c))));
 
   api.get('/job/photos/:photo', async (c) => {
-    const { rows } = await db.query('select file_key, content_type from photos where repair_id = $1 and id = $2', [await job(c), key(c, 'photo')]);
+    const { rows } = await db.query('select file_key, content_type from photos where repair_id = $1 and id = $2 and not receipt', [await job(c), key(c, 'photo')]);
     if (!rows[0]) throw stop(404, 'Not found.');
     return sendFile(c, rows[0]);
   });
@@ -327,14 +327,16 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     const photoId = key(c, 'photo');
     const on = day.safeParse(c.req.query('on'));
     if (!on.success) throw stop(400, 'The photo has no date.');
+    const receipt = c.req.query('receipt') === '1';
+    if (receipt && c.get('me')?.role === 'manager') throw stop(403, 'Only the worker or the office can add a receipt.');
     await change(c, check);
     await keepFile(c, ['image/'], 'That file is not a JPEG, PNG or WebP photo.', async (tx, file) => {
       await check(tx);
       const { rows } = await tx.query('select count(*)::int as n from photos where repair_id = $1', [repairId]);
       if (rows[0].n >= MAX_PHOTOS_PER_REPAIR) throw stop(400, `A repair can hold ${MAX_PHOTOS_PER_REPAIR} photos.`);
       return tx.query(
-        `insert into photos (id, repair_id, taken_on, after, file_key, content_type, bytes, user_id) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (id) do nothing`,
-        [photoId, repairId, on.data, c.req.query('after') === '1', file.key, file.type, file.bytes, c.get('me')?.id ?? null]);
+        `insert into photos (id, repair_id, taken_on, after, file_key, content_type, bytes, user_id, receipt) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (id) do nothing`,
+        [photoId, repairId, on.data, !receipt && c.req.query('after') === '1', file.key, file.type, file.bytes, c.get('me')?.id ?? null, receipt]);
     });
   }
 
@@ -409,9 +411,9 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
 
   api.get('/photos/:id', async (c) => {
     const { rows } = await db.query(
-      'select p.file_key, p.content_type, r.building_id, r.status from photos p join repairs r on r.id = p.repair_id where p.id = $1 and r.deleted_at is null', [key(c)]);
+      'select p.file_key, p.content_type, r.building_id, r.status, p.receipt from photos p join repairs r on r.id = p.repair_id where p.id = $1 and r.deleted_at is null', [key(c)]);
     const me = c.get('me');
-    if (!rows[0] || !canSee(me, rows[0].building_id) || (me.role === 'dispatcher' && !isPassedOn(rows[0].status))) throw stop(404, 'Not found.');
+    if (!rows[0] || !canSee(me, rows[0].building_id) || (me.role === 'dispatcher' && !isPassedOn(rows[0].status)) || (rows[0].receipt && me.role !== 'office')) throw stop(404, 'Not found.');
     return sendFile(c, rows[0]);
   });
 
