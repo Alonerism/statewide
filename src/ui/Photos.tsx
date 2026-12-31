@@ -18,7 +18,7 @@ async function shrink(file: File): Promise<string> {
   return canvas.toDataURL('image/jpeg', 0.75);
 }
 
-export function PhotoInput({ photos, onChange, onBusy, after = false, label = 'Add photos' }: { photos: Photo[]; onChange: (p: Photo[]) => unknown; onBusy?: (busy: boolean) => void; after?: boolean; label?: string }) {
+export function PhotoInput({ photos, onChange, onBusy, after = false, label = 'Add photos', more = 'Add more photos' }: { photos: Photo[]; onChange: (p: Photo[]) => unknown; onBusy?: (busy: boolean) => void; after?: boolean; label?: string; more?: string }) {
   const id = useId();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string[]>([]);
@@ -52,7 +52,7 @@ export function PhotoInput({ photos, onChange, onBusy, after = false, label = 'A
           ))}
         </div>
       )}
-      <label className="button" htmlFor={id}><Camera /> {busy ? 'Adding photos…' : photos.length ? 'Add more photos' : label}</label>
+      <label className="button" htmlFor={id}><Camera /> {busy ? 'Adding photos…' : photos.length ? more : label}</label>
       <input id={id} className="hidden" type="file" accept="image/*" multiple disabled={busy}
         onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ''; }} />
       {failed.length > 0 && <small role="alert" className="bad">{failed.length === 1 ? '1 file' : `${failed.length} files`} could not be added. Take the photo again, or pick another one.</small>}
@@ -63,7 +63,7 @@ export function PhotoInput({ photos, onChange, onBusy, after = false, label = 'A
 export function Photos({ photos }: { photos: Photo[] }) {
   const [open, setOpen] = useState<Photo | null>(null);
   if (!photos.length) return null;
-  const name = (p: Photo) => (p.after ? 'Finished work' : 'Report');
+  const name = (p: Photo) => (p.after ? 'After' : 'Before');
   return (
     <div className="photos">
       {photos.map((p) => (

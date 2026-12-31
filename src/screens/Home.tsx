@@ -26,7 +26,7 @@ export function Home({ data }: { data: Data }) {
   const street = !many ? data.buildings : whole ? byName : byName.sort((a, b) => work(b.id) - work(a.id)).slice(0, STREET);
   const figures: [number, string, string][] = [
     [open.filter((r) => r.status !== 'review').length, 'open repairs', 'repairs'],
-    [open.filter((r) => r.status === 'review').length, 'waiting for your OK', 'repairs'],
+    [open.filter((r) => r.status === 'review').length, 'finished, to check', 'check'],
     [data.units.filter((u) => !u.tenant).length, 'vacant apartments', 'apartments-vacant'],
     [data.units.filter((u) => leaseEnding(u)).length, 'leases ending soon', 'apartments-ending'],
   ];

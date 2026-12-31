@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
-import { CircleUserRound, DoorOpen, FileUp, House, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
-import { LIVE, resetSample, setViewer, useData, useSession, useViewer } from '@/data/store';
-import { search } from '@/lib/logic';
+import { CircleUserRound, ClipboardCheck, DoorOpen, FileUp, House, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
+import { LIVE, finishWork, resetSample, setViewer, useData, useSession, useViewer } from '@/data/store';
+import { addressLine, search, unitName } from '@/lib/logic';
 import { useRoute } from '@/lib/route';
 import { ChoosePassword, Loading, SignIn } from '@/screens/Account';
 import { Apartments } from '@/screens/Apartments';
 import { BuildingPage } from '@/screens/BuildingPage';
+import { Check } from '@/screens/Check';
 import { Home } from '@/screens/Home';
 import { Insurance } from '@/screens/Insurance';
+import { JobPage } from '@/screens/Job';
 import { ManagerApp } from '@/screens/ManagerApp';
 import { People } from '@/screens/People';
 import { RepairPage, Repairs } from '@/screens/Repairs';
@@ -21,6 +23,7 @@ import type { Data } from '@/data/types';
 function Screen({ data, route }: { data: Data; route: string }) {
   const [page, id = '', ...rest] = route.split('-');
   if (page === 'repairs') return <Repairs data={data} view={id} />;
+  if (page === 'check') return <Check data={data} />;
   if (page === 'people' && LIVE) return <People data={data} />;
   if (page === 'yardi' && LIVE) return id ? <YardiReview key={id} id={route.slice(6)} /> : <YardiFiles />;
   if (page === 'insurance') return <Insurance data={data} view={id} />;
@@ -83,7 +86,10 @@ function Office({ route }: { route: string }) {
   const [, shown = ''] = route.split(/-(.*)/);
   const unit = page === 'unit' ? data.units.find((u) => u.id === shown.replace(/-compare$/, '')) : undefined;
   const buildingId = unit?.buildingId ?? (page === 'building' ? shown.split('-')[0] : undefined);
-  const waiting = data.repairs.filter((r) => r.status === 'review').length;
+  const count = (status: string) => data.repairs.filter((r) => r.status === status).length;
+  const fresh = count('new');
+  const waiting = count('review');
+  const job = !LIVE && page === 'job' ? data.repairs.find((r) => r.id === shown) : undefined;
   useEffect(() => {
     scrollTo(0, 0);
   }, [route]);
@@ -91,13 +97,24 @@ function Office({ route }: { route: string }) {
   const sample = !LIVE && (
     <div className="sample">
       <span>Sample data. See it as</span>
-      <select aria-label="See it as" value={manager?.id ?? 'office'} onChange={(e) => { setViewer(e.target.value); location.hash = 'home'; }}>
-        <option value="office">The office</option>
+      <select aria-label="See it as" value={job ? 'worker' : manager?.id ?? (page === 'check' ? 'check' : 'office')} onChange={(e) => {
+        const to = e.target.value;
+        const next = data.repairs.find((r) => r.status === 'scheduled') ?? data.repairs.find((r) => r.status !== 'done');
+        setViewer(data.managers.some((m) => m.id === to) ? to : 'office');
+        location.hash = to === 'check' ? 'check' : to === 'worker' && next ? `job-${next.id}` : 'home';
+      }}>
         {data.managers.map((m) => <option key={m.id} value={m.id}>{m.name}, building manager</option>)}
+        <option value="office">The office</option>
+        <option value="worker">A worker, one job</option>
+        <option value="check">The office, weekly check</option>
       </select>
       {sure ? <><button onClick={() => { resetSample(); setSure(false); }}>Erase my changes</button><button className="quiet" onClick={() => setSure(false)}>Keep them</button></> : <button className="quiet" onClick={() => setSure(true)}>Start over</button>}
     </div>
   );
+  if (job) {
+    const b = data.buildings.find((x) => x.id === job.buildingId)!;
+    return <>{sample}<Toasts /><JobPage key={job.id} job={{ ...job, building: b.name, address: addressLine(b), unit: unitName(data, job.unitId) }} onSend={(work, photos) => finishWork(job.id, work, photos)} /></>;
+  }
   if (manager) return <>{sample}<Toasts /><ManagerApp key={manager.id} data={data} manager={manager} route={route} /></>;
   return (
     <>
@@ -109,7 +126,8 @@ function Office({ route }: { route: string }) {
           <button className="orange" onClick={() => setAdding(true)}><Plus /> New repair</button>
           <nav aria-label="Main">
             <a {...tab('home', ['home', 'building'])}><House /> Home</a>
-            <a {...tab('repairs', ['repairs', 'repair'])}><Wrench /> Repairs{waiting > 0 && <em aria-label={`${waiting} waiting for your OK`}>{waiting}</em>}</a>
+            <a {...tab('repairs', ['repairs', 'repair'])}><Wrench /> Repairs{fresh > 0 && <em aria-label={`${fresh} to pass on`}>{fresh}</em>}</a>
+            <a {...tab('check', ['check'])}><ClipboardCheck /> Weekly check{waiting > 0 && <em aria-label={`${waiting} to check`}>{waiting}</em>}</a>
             <a {...tab('apartments', ['apartments', 'unit'])}><DoorOpen /> Apartments</a>
             <a {...tab('insurance', ['insurance'])}><ShieldCheck /> Insurance</a>
           </nav>

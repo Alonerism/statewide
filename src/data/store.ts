@@ -11,7 +11,13 @@ import type { Building, Data, Day, ImportColumns, Note, Photo, Policy, Reminder,
  */
 export { LIVE, type Session } from './sync';
 
-const KEY = 'statewide-sample-v6';
+/**
+ * Links that open one job or one manager's page without a password, hours, and the manager's own answer.
+ * Hidden in the live build until the server has them.
+ */
+export const LINKS = !LIVE;
+
+const KEY = 'statewide-sample-v7';
 const nothing: Data = { managers: [], buildings: [], units: [], repairs: [], policies: [], reminders: [] };
 
 function load(): Data {
@@ -159,7 +165,7 @@ export async function addRepair(draft: Omit<Repair, 'id' | 'number' | 'notes' | 
   return (await saved) ? id : null;
 }
 
-export type RepairChange = Partial<Pick<Repair, 'title' | 'details' | 'urgent' | 'type' | 'status' | 'worker' | 'scheduledOn' | 'doneOn' | 'workDone' | 'cost' | 'sentBack'>>;
+export type RepairChange = Partial<Pick<Repair, 'title' | 'details' | 'urgent' | 'type' | 'status' | 'worker' | 'scheduledOn' | 'doneOn' | 'workDone' | 'cost' | 'sentBack' | 'hours' | 'finishedOn' | 'managerSays'>>;
 
 /** False when the sample had no room for it. */
 export function updateRepair(id: string, c: RepairChange): boolean {
@@ -181,25 +187,30 @@ export async function addPhotos(id: string, added: Photo[]): Promise<boolean> {
   return (await Promise.all(upload(id, photos).map(deliver))).every(Boolean);
 }
 
-/** The work is finished. The repair stays open until the office approves it. True once this is really saved. */
-export async function sendForReview(id: string, workDone: string, added: Photo[]): Promise<boolean> {
+export type Work = Pick<Repair, 'worker' | 'workDone' | 'cost'> & { hours: number | null };
+
+/** The worker is finished. The repair stays open until the office has checked it. True once this is really saved. */
+export async function finishWork(id: string, work: Work, added: Photo[]): Promise<boolean> {
   const photos = own(added);
-  if (!LIVE && !change(id, (r) => ({ status: 'review', workDone, sentBack: '', photos: [...r.photos, ...photos] }))) return false;
+  const before = data.repairs.find((r) => r.id === id);
+  // Correcting a report must not move the day it was finished, or undo the manager's answer.
+  const again = before?.status === 'review';
+  const next: RepairChange = { ...work, status: 'review', sentBack: '', finishedOn: again ? (before.finishedOn ?? today()) : today(), ...(!again && { managerSays: '' }) };
+  if (!LIVE) return change(id, (r) => ({ ...next, photos: [...r.photos, ...photos] }));
   // The photos go first, so the office never checks a repair whose pictures are still on their way.
   const uploads = upload(id, photos).map(deliver);
-  const sent = deliver({ method: 'POST', path: `/repairs/${id}/review`, body: { workDone } });
+  const sent = deliver({ method: 'PATCH', path: `/repairs/${id}`, body: next });
   await Promise.all(uploads);
   return sent;
 }
 
-export function approveRepair(id: string, cost: number | null) {
-  updateRepair(id, { status: 'done', doneOn: today(), cost });
-}
+/** Checked with the manager. It counts from the day the work was finished, not from the day of the call. */
+export const closeRepair = (r: Repair) => updateRepair(r.id, { status: 'done', doneOn: r.finishedOn ?? today() });
 
-/** Back to the manager with the reason. The visit has to be planned again. */
+/** The check showed that it is not fixed. It has to be passed on again. */
 export function sendBack(id: string, reason: string) {
-  const note: Note = { id: newId(), on: today(), text: `Sent back by the office: ${reason}`, by: byMe() };
-  change(id, (r) => ({ status: 'new', scheduledOn: null, sentBack: reason, notes: [...r.notes, note] }));
+  const note: Note = { id: newId(), on: today(), text: `Still open: ${reason}`, by: byMe() };
+  change(id, (r) => ({ status: 'new', scheduledOn: null, sentBack: reason, managerSays: '', notes: [...r.notes, note] }));
   send({ method: 'PUT', path: `/repairs/${id}/notes/${note.id}`, body: { on: note.on, text: note.text } }, { method: 'POST', path: `/repairs/${id}/send-back`, body: { reason } });
 }
 

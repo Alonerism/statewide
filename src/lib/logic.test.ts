@@ -64,9 +64,9 @@ describe('leases and approvals', () => {
     expect(lease(addDays(NOW, -1))).toEqual(['late']);
     expect(lease(addDays(NOW, 5), '')).toEqual([]);
   });
-  it('asks the office to approve finished work, even when the visit date passed', () => {
+  it('asks the office to check finished work, even when the visit date passed', () => {
     const own = getAlerts(sampleData(), today()).filter((a) => a.title.includes('Bathroom sink drips'));
-    expect(own.map((a) => a.title)).toEqual(['OK the finished work: Bathroom sink drips']);
+    expect(own.map((a) => a.title)).toEqual(['Check and close: Bathroom sink drips']);
   });
 });
 
@@ -81,7 +81,7 @@ describe('repairs on the list', () => {
   });
   it('brings back rejected work, even when it is new and not urgent', () => {
     expect(list({})).toEqual([]);
-    expect(list({ sentBack: 'Still drips' })[0].detail).toContain('needs a new visit');
+    expect(list({ sentBack: 'Still drips' })[0].detail).toContain('pass it on again');
   });
 });
 

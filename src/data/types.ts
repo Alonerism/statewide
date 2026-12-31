@@ -25,6 +25,7 @@ export interface Unit {
 export interface Manager {
   id: string;
   name: string;
+  phone?: string;
   buildingIds: string[];
 }
 
@@ -42,7 +43,10 @@ export interface User {
   active: boolean;
 }
 
-/** 'review' means the work is finished and the office has not approved it yet. */
+/**
+ * 'scheduled' means the job was passed on, with or without a worker's name and a day.
+ * 'review' means the worker is finished and the office has not checked and closed it yet.
+ */
 export type RepairStatus = 'new' | 'scheduled' | 'review' | 'done';
 
 export type RepairType = 'water' | 'heat' | 'power' | 'appliance' | 'door' | 'shell' | 'other';
@@ -80,11 +84,17 @@ export interface Repair {
   reportedOn: Day;
   doneOn: Day | null;
   workDone: string;
+  /** Dollars spent on material. */
   cost: number | null;
+  hours?: number | null;
+  /** The day the worker reported it finished. It is closed later, after the weekly check. */
+  finishedOn?: Day | null;
+  /** What the building manager answered to "Is it fixed?". */
+  managerSays?: '' | 'yes' | 'no';
   reportedBy: string;
-  /** Why the office did not accept the work yet. Empty when it was not sent back. */
+  /** Why it is still open after it was reported finished. Empty otherwise. */
   sentBack: string;
-  /** Who in the office marked it done. Empty while it is open. */
+  /** Who in the office closed it. Empty while it is open. */
   approvedBy: string;
   photos: Photo[];
   notes: Note[];
