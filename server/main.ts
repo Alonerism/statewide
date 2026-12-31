@@ -1,6 +1,7 @@
 import { serve } from '@hono/node-server';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { serveStatic } from '@hono/node-server/serve-static';
+import { compress } from 'hono/compress';
 import path from 'node:path';
 import { createApp } from './app';
 import { connect, migrate } from './db';
@@ -22,7 +23,8 @@ const app = createApp({
 });
 
 const site = path.relative(process.cwd(), s.siteFolder) || '.';
-app.use('/assets/*', async (c, next) => {
+// Without this the first opening takes three times as long on a weak signal. A proxy in front may not compress.
+app.use('/assets/*', compress(), async (c, next) => {
   await next();
   if (c.res.ok) c.header('cache-control', 'public, max-age=31536000, immutable');
 });
