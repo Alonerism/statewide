@@ -16,12 +16,15 @@ const depth = new Map<string, number>();
 let returned = false;
 // The browser would jump before the page is drawn. App.tsx scrolls once it is.
 history.scrollRestoration = 'manual';
+/** The tabs of one building or apartment are one place, so Back leaves it instead of going through its tabs. */
+const place = (route: string) => (route.startsWith('unit-') ? route.replace(/-compare$/, '') : route.startsWith('building-') ? route.split('-', 2).join('-') : route);
 addEventListener('hashchange', () => {
   depth.set(trail[trail.length - 1], scrollY);
   current = read();
   returned = trail.length > 1 && trail[trail.length - 2] === current;
   if (returned) trail.pop();
-  else if (trail[trail.length - 1] !== current) trail.push(current);
+  else if (place(trail[trail.length - 1]) === place(current)) trail[trail.length - 1] = current;
+  else trail.push(current);
   if (trail.length > 100) trail.shift();
 });
 

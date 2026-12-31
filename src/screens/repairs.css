@@ -101,7 +101,7 @@
 .found-line svg { width: 16px; height: 16px; }
 .closed-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .closed-table th { padding: 8px 12px; border-bottom: 2px solid var(--blue); color: var(--soft); font-size: 14.5px; font-weight: 650; text-align: left; white-space: nowrap; }
-.closed-table td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.closed-table td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: normal; overflow-wrap: break-word; }
 .closed-table td:first-child { width: 36%; box-shadow: inset 5px 0 0 var(--type); }
 .closed-table td:first-child > button { display: flex; justify-content: flex-start; gap: 12px; width: 100%; min-height: 0; padding: 0; border: 0; background: none; color: inherit; font-weight: inherit; text-align: left; }
 .closed-table td small { display: block; }

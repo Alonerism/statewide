@@ -1,0 +1,41 @@
+/* An apartment, in the box behind a window and on its own page. */
+.unit-box { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 28px; align-items: start; }
+.unit-main { display: grid; gap: 20px; }
+.unit-main h3 { font-size: 17px; }
+.unit-side { display: grid; gap: 14px; }
+.unit-side > .button { width: 100%; }
+.unit-side .mark-it, .unit-side .more-marks { margin-left: 0; justify-self: start; }
+.unit-facts { display: grid; gap: 12px; padding: 16px 18px; border-radius: 16px; background: #f4f8ff; }
+.unit-facts dt { font-size: 14px; color: var(--soft); }
+.unit-facts dd { font-weight: 650; }
+.unit-facts dd small { display: block; font-weight: 500; }
+.unit-facts dd a { display: flex; align-items: center; gap: 6px; min-height: 32px; font-weight: 600; color: var(--blue-dark); }
+.unit-facts dd a svg { width: 16px; height: 16px; }
+.unit-who dd { font-size: 18px; line-height: 1.3; }
+.unit-note { padding: 12px 14px; border-radius: 14px; background: var(--blue-soft); font-size: 15px; }
+.open-now { display: grid; gap: 10px; padding: 18px 20px; border: 2px solid #ffb47a; border-radius: 20px; background: #fffaf6; }
+.open-now.is-urgent { border-color: var(--orange); }
+.open-now header { display: flex; align-items: flex-start; gap: 14px; }
+.open-now header h3 { flex: 1; font-size: 19px; line-height: 1.25; }
+.open-now header small { display: block; margin-top: 2px; font-weight: 500; letter-spacing: 0; }
+.open-now .kind:not(.hot) { background: #ffe1c8; color: #8a3500; }
+.open-now > .facts { margin: 0; }
+@media (max-width: 760px) { .unit-box { grid-template-columns: minmax(0, 1fr); } }
+.unit-main .photos img { width: 210px !important; height: 158px !important; }
+.unit-main .rows .kind { width: 38px; height: 38px; }
+
+/* The apartment's own page */
+.unit-page { margin-top: 22px; }
+@media (min-width: 1000px) { .unit-page { grid-template-columns: minmax(0, 1fr) 300px; gap: 36px; } }
+.unit-page .tabs { margin-top: 0; }
+.unit-page .title { margin-top: 24px; }
+.to-building { text-decoration: none; }
+.to-building:hover { text-decoration: underline; text-underline-offset: 3px; }
+.title h1 > .tag { vertical-align: middle; letter-spacing: 0; }
+.snapshots > h2 { margin-bottom: 12px; }
+.snapshots > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.snapshots button { display: grid; justify-items: start; align-content: start; gap: 0; padding: 0; border: 0; background: none; color: var(--ink); font-size: 15px; line-height: 1.3; text-align: left; }
+.snapshots button:hover b { color: var(--blue); }
+.snapshots img { width: 100%; aspect-ratio: 4 / 3; margin-bottom: 6px; object-fit: cover; border-radius: 14px; background: var(--blue-soft); }
+.lived-here p { margin-top: 8px; font-weight: 600; }
+.lived-here small { display: block; font-weight: 400; }
