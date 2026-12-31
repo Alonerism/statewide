@@ -54,14 +54,35 @@ export function SignIn() {
   );
 }
 
-/** A manager's personal link opens their page at once. The link then leaves the address bar. */
+/**
+ * A personal link works on the first phone that opens it. That takes a tap, because messaging apps open links by themselves
+ * to show a preview. On that phone, the link and the icon on the home screen go straight in afterwards.
+ */
 export function EnterWithLink({ token }: { token: string }) {
+  const [name, setName] = useState('');
   const [wrong, setWrong] = useState('');
+  const enter = async (open: boolean) => {
+    try {
+      const answer = await enterWithLink(token, open);
+      if (answer.state === 'ready') setName(answer.name);
+      else location.replace('#home');
+    } catch (e) {
+      setWrong((e as Error).message);
+    }
+  };
   useEffect(() => {
-    enterWithLink(token).then(() => location.replace('#home'), (e: Error) => setWrong(e.message));
+    void enter(false);
+    // Only once for each link.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
-  if (!wrong) return <Loading offline={false} />;
-  return <Front title="This link did not open"><p role="alert">{wrong}</p><button className="primary" onClick={() => location.reload()}>Try again</button><p><a href="#home">Go to StateWide</a></p></Front>;
+  if (wrong) return <Front title="This link did not open"><p role="alert">{wrong}</p><button className="primary" onClick={() => location.reload()}>Try again</button><p><a href="#home">Go to StateWide</a></p></Front>;
+  if (!name) return <Loading offline={false} />;
+  return (
+    <Front title={`Hi ${name.split(' ')[0]}`}>
+      <p>This link is only for you. After you open it here, it works on this phone and nowhere else.</p>
+      <Form submit="Open on this phone" onSubmit={() => enter(true)}>{null}</Form>
+    </Front>
+  );
 }
 
 /** People arrive here from a link the office sent them. */

@@ -8,9 +8,9 @@ import { secureHeaders } from 'hono/secure-headers';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { Data, User } from '../src/data/types';
-import { choosePassword, createPasswordLink, Limiter, listUsers, PASSWORD_MIN, signIn, signOut, userFor } from './auth';
-import { readAll, readBuildings, readPolicies, readReminders, readRepairFor, readUnits } from './data';
-import { createEntryLink, createJobLink, enterWithLink, jobFor, readJob, removeEntry, removeJobLinks } from './links';
+import { choosePassword, createPasswordLink, Limiter, listUsers, PASSWORD_MIN, sessionFor, signIn, signOut } from './auth';
+import { isPassedOn, readAll, readBuildings, readPolicies, readReminders, readRepairFor, readUnits, readWorkers } from './data';
+import { createEntryLink, createHomeLink, createJobLink, enterWithLink, jobFor, readJob, removeEntry, removeJobLinks } from './links';
 import { transaction, type Db, type Tx } from './db';
 import { fileType, type FileStore } from './files';
 import { addImports, addIncoming } from './imports';
@@ -24,11 +24,18 @@ export interface Settings {
   addressOf?: (c: Context) => string;
 }
 
-export type Env = { Variables: { me: User } };
+export type Env = { Variables: {
+  /** Whose rights count. The id and name are always those of the person really signed in, so changes are recorded under them. */
+  me: User;
+  /** Set while the owner looks at StateWide as this person. */
+  seen?: User;
+} };
 
 const MAX_FILE = 10 * 1024 * 1024;
 const MAX_PHOTOS_PER_REPAIR = 60;
 const CLOSED = 'The office already closed this job. Call the office if something is still wrong.';
+const OWNER_ONLY = 'Only the owner can change the owner\u2019s account.';
+const NO_ENTRY = 'People in the office sign in with a password.';
 const COOKIE = 'statewide_session';
 
 const id = z.string().regex(/^[A-Za-z0-9-]{1,40}$/);
@@ -48,9 +55,15 @@ const unitBody = z.object({ tenant: line, phone: line, notes: text, rent: amount
 const repairBody = z.object({
   id, buildingId: id, unitId: id.nullable(), title: needed, details: text, urgent: z.boolean(), type: z.enum(['', 'water', 'heat', 'power', 'appliance', 'door', 'shell', 'other']).optional(), status, worker: line,
   scheduledOn: day.nullable(), reportedOn: day, doneOn: day.nullable(), workDone: text, cost: amount,
-  hours: hours.optional(), finishedOn: day.nullable().optional(),
+  hours: hours.optional(), finishedOn: day.nullable().optional(), workerPhone: line.optional(), toldOn: day.nullable().optional(),
 });
 const repairChange = repairBody.omit({ id: true, buildingId: true, unitId: true, reportedOn: true }).partial();
+/** What the person who picks the workers may change. Anything else is refused, not ignored. */
+const jobChange = z.strictObject({
+  worker: line, workerPhone: line, scheduledOn: day.nullable(), toldOn: day.nullable(), status: z.enum(['scheduled', 'review']),
+  workDone: text, cost: amount, hours, finishedOn: day.nullable(), sentBack: z.literal(''), managerSays: z.literal(''),
+}).partial();
+const workerBody = z.object({ name: needed, phone: line, email: z.union([z.literal(''), z.email().max(200)], 'Check the email address.') });
 const policyBody = z.object({
   buildingId: id, kind: needed, company: needed, policyNumber: line, contact: line, premium: amount, limit: amount, deductible: amount,
   startsOn: day, endsOn: day, renewedById: id.nullable(), renews: id.optional(),
@@ -60,8 +73,8 @@ const reminderBody = z.object({
   buildingId: id, title: needed, dueOn: day, everyMonths: z.number().int().min(1).max(600).nullable(), doneOn: z.array(day).max(1000), closed: z.boolean(),
 });
 const jobReport = z.object({ workDone: text.min(1), cost: amount, hours, worker: line, on: day });
-const userBody = z.object({ name: needed, email: z.union([z.literal(''), z.email().max(200)], 'Check the email address.'), phone: line.optional(), role: z.enum(['office', 'manager']), buildingIds: z.array(id).max(1000), active: z.boolean() })
-  .refine((u) => u.email || u.role === 'manager', 'Someone in the office needs an email.');
+const userBody = z.object({ name: needed, email: z.union([z.literal(''), z.email().max(200)], 'Check the email address.'), phone: line.optional(), role: z.enum(['office', 'manager', 'dispatcher']), buildingIds: z.array(id).max(1000), active: z.boolean(), opensOn: z.enum(['home', 'check']).optional() })
+  .refine((u) => u.email || u.role !== 'office', 'Someone in the office needs an email.');
 
 export const stop = (code: 400 | 401 | 403 | 404 | 409 | 413 | 429, message: string) => new HTTPException(code, { message });
 
@@ -158,15 +171,18 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     return c.json({ ok: true });
   });
 
-  /** A manager's personal link. It works until the office turns it off. */
+  /** A personal link, which belongs to the first device that opens it. Without `open` this only says what would happen. */
   api.post('/session/link', async (c) => {
-    const { token } = await body(c, z.object({ token: z.string().max(100) }));
-    const now = getCookie(c, COOKIE);
-    if (now && (await userFor(db, now))?.role === 'office') throw stop(409, 'You are signed in as the office. Sign out first to open a manager\u2019s link.');
-    const session = await enterWithLink(db, token);
-    if (!session) throw stop(401, 'This link no longer works. Ask the office for a new one.');
-    setCookie(c, COOKIE, session, cookie);
-    return c.json({ ok: true });
+    const { token, open } = await body(c, z.object({ token: z.string().max(100), open: z.boolean() }));
+    const cookieNow = getCookie(c, COOKIE);
+    const now = cookieNow ? (await sessionFor(db, cookieNow))?.user : null;
+    if (now?.role === 'office') throw stop(409, 'You are signed in as the office. Sign out first to open someone else\u2019s link.');
+    const entry = await enterWithLink(db, token, now?.id ?? null, open);
+    if (entry.state === 'gone') throw stop(401, 'This link no longer works. Ask the office for a new one.');
+    if (entry.state === 'taken') throw stop(401, 'This link was already opened on another phone, or in another app on this one. Ask the office for a new one.');
+    if (entry.state === 'ready') return c.json({ state: 'ready', name: entry.name });
+    if (entry.state === 'opened') setCookie(c, COOKIE, entry.session, { ...cookie, maxAge: entry.days * 86_400 });
+    return c.json({ state: 'in' });
   });
 
   api.delete('/session', async (c) => {
@@ -212,7 +228,8 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     await transaction(db, null, async (tx) => {
       await openJob(tx, repairId);
       await tx.query(
-        `update repairs set status = 'review', work_done = $2, cost = $3, hours = $4, worker = case when $5 = '' then worker else $5 end, finished_on = $6,
+        `update repairs set status = 'review', work_done = $2, cost = $3, hours = $4, worker = case when $5 = '' then worker else $5 end,
+           worker_phone = case when $5 in ('', worker) then worker_phone else '' end, finished_on = $6,
            sent_back = '', manager_says = '' where id = $1`, [repairId, r.workDone, r.cost, r.hours, r.worker, r.on]);
     });
     return c.json(await readJob(db, repairId));
@@ -222,25 +239,37 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
 
   api.use(async (c, next) => {
     const token = getCookie(c, COOKIE);
-    const me = token ? await userFor(db, token) : null;
-    if (!me) throw stop(401, 'Please sign in.');
-    c.set('me', me);
+    const found = token ? await sessionFor(db, token) : null;
+    if (!token || !found) throw stop(401, 'Please sign in.');
+    if (found.renew) setCookie(c, COOKIE, token, { ...cookie, maxAge: found.renew * 86_400 });
+    c.set('me', found.user);
+    const as = c.req.header('x-view-as');
+    if (as && as !== found.user.id) {
+      if (!found.user.owner) throw stop(403, 'Only the owner can switch between views.');
+      const [seen] = await listUsers(db, as.slice(0, 40));
+      if (!seen?.active) throw stop(404, 'That person can not sign in any more.');
+      c.set('seen', seen);
+      c.set('me', { ...seen, owner: false, id: found.user.id, name: found.user.name });
+    }
     await next();
   });
 
   api.get('/data', compress(), etag({ weak: true }), async (c) => {
-    const me = c.get('me');
-    const users = me.role === 'office' ? await listUsers(db) : [];
+    const seen = c.get('seen');
+    const me = seen ?? c.get('me');
+    const users = seen || me.role === 'office' ? await listUsers(db) : [];
     c.header('cache-control', 'private, no-cache');
-    return c.json({ me, users, data: await readAll(db, me, users) });
+    c.header('vary', 'x-view-as', { append: true });
+    const viewedBy = seen ? { id: c.get('me').id, name: c.get('me').name } : null;
+    return c.json({ me, viewedBy, users, data: await readAll(db, me, users) });
   });
 
-  const canSee = (me: User, buildingId: string) => me.role === 'office' || me.buildingIds.includes(buildingId);
+  const canSee = (me: User, buildingId: string) => me.role !== 'manager' || me.buildingIds.includes(buildingId);
 
   /** Locks the repair until the change is saved. Someone else's building looks the same as no repair at all. */
   async function repairFor(tx: Tx, me: User, repairId: string) {
     const { rows } = await tx.query('select * from repairs where id = $1 and deleted_at is null for update', [repairId]);
-    if (!rows[0] || !canSee(me, rows[0].building_id)) throw stop(404, 'That repair is no longer there.');
+    if (!rows[0] || !canSee(me, rows[0].building_id) || (me.role === 'dispatcher' && !isPassedOn(rows[0].status))) throw stop(404, 'That repair is no longer there.');
     if (me.role === 'manager' && rows[0].status === 'done') throw stop(403, 'The office already closed this repair.');
     return rows[0];
   }
@@ -288,14 +317,18 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     return c.body(content, 200, { 'content-type': row.content_type, 'cache-control': 'private, max-age=86400' });
   }
 
-  // What managers and the office can both do
+  // What people outside the office can do too
+
+  const noDispatcher = (me: User) => { if (me.role === 'dispatcher') throw stop(403, 'Only managers and the office can do that.'); };
+  const noManager = (me: User) => { if (me.role === 'manager') throw stop(403, 'Only the office can do that.'); };
 
   api.post('/repairs', async (c) => {
     const me = c.get('me');
+    noDispatcher(me);
     const sent = await body(c, repairBody);
     if (!canSee(me, sent.buildingId)) throw stop(403, 'That building is not one of yours.');
     // A manager reports a problem. Everything else about a repair is the office's to fill in.
-    const r = me.role === 'office' ? sent : { ...sent, type: '' as const, status: 'new' as const, worker: '', scheduledOn: null, doneOn: null, workDone: '', cost: null, hours: null, finishedOn: null };
+    const r = me.role === 'office' ? sent : { ...sent, type: '' as const, status: 'new' as const, worker: '', scheduledOn: null, doneOn: null, workDone: '', cost: null, hours: null, finishedOn: null, workerPhone: '', toldOn: null };
     const doneOn = r.status === 'done' ? r.doneOn ?? r.reportedOn : null;
     await change(c, async (tx) => {
       const { rows } = await tx.query('select reported_by_id, deleted_at from repairs where id = $1', [r.id]);
@@ -306,10 +339,10 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
       }
       await tx.query(
         `insert into repairs (id, building_id, unit_id, title, details, urgent, status, worker, scheduled_on, reported_on, done_on, work_done, cost,
-           reported_by, reported_by_id, approved_by, approved_by_id, type, hours, finished_on)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
+           reported_by, reported_by_id, approved_by, approved_by_id, type, hours, finished_on, worker_phone, told_on)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
         [r.id, r.buildingId, r.unitId, r.title, r.details, r.urgent, r.status, r.worker, r.scheduledOn, r.reportedOn, doneOn, r.workDone, r.cost,
-          me.name, me.id, doneOn ? me.name : '', doneOn ? me.id : null, r.type ?? '', r.hours ?? null, r.finishedOn ?? null],
+          me.name, me.id, doneOn ? me.name : '', doneOn ? me.id : null, r.type ?? '', r.hours ?? null, r.finishedOn ?? null, r.workerPhone ?? '', r.toldOn ?? null],
       );
     });
     return sendRepair(c, r.id);
@@ -336,14 +369,16 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
 
   api.get('/photos/:id', async (c) => {
     const { rows } = await db.query(
-      'select p.file_key, p.content_type, r.building_id from photos p join repairs r on r.id = p.repair_id where p.id = $1 and r.deleted_at is null', [key(c)]);
-    if (!rows[0] || !canSee(c.get('me'), rows[0].building_id)) throw stop(404, 'Not found.');
+      'select p.file_key, p.content_type, r.building_id, r.status from photos p join repairs r on r.id = p.repair_id where p.id = $1 and r.deleted_at is null', [key(c)]);
+    const me = c.get('me');
+    if (!rows[0] || !canSee(me, rows[0].building_id) || (me.role === 'dispatcher' && !isPassedOn(rows[0].status))) throw stop(404, 'Not found.');
     return sendFile(c, rows[0]);
   });
 
   /** Whether finished work really is finished, for the office's weekly check. */
   api.put('/repairs/:id/manager-says', async (c) => {
     const repairId = key(c);
+    noDispatcher(c.get('me'));
     const { says } = await body(c, z.object({ says: z.enum(['', 'yes', 'no']) }));
     await change(c, async (tx) => {
       const r = await repairFor(tx, c.get('me'), repairId);
@@ -353,17 +388,17 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     return sendRepair(c, repairId);
   });
 
-  // The office only, from here on
-
-  api.use(async (c, next) => {
-    if (c.get('me').role !== 'office') throw stop(403, 'Only the office can do that.');
-    await next();
-  });
+  async function onlyJob(c: Context<Env>) {
+    const parsed = jobChange.safeParse(await c.req.json().catch(() => null));
+    if (parsed.success) return parsed.data;
+    throw parsed.error.issues.some((i) => i.code === 'unrecognized_keys' || i.path[0] === 'status') ? stop(403, 'Only the office can change that.') : stop(400, 'Something in the form is not right.');
+  }
 
   api.patch('/repairs/:id', async (c) => {
     const me = c.get('me');
     const repairId = key(c);
-    const sent = await body(c, repairChange);
+    noManager(me);
+    const sent: z.infer<typeof repairChange> = me.role === 'dispatcher' ? await onlyJob(c) : await body(c, repairChange);
     await change(c, async (tx) => {
       const r = await repairFor(tx, me, repairId);
       const has = <K extends keyof typeof sent>(k: K, now: unknown) => (sent[k] === undefined ? now : sent[k]);
@@ -376,20 +411,11 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
       await tx.query(
         `update repairs set title = $2, details = $3, urgent = $4, status = $5, worker = $6, scheduled_on = $7, done_on = $8, work_done = $9, cost = $10,
            approved_by = $11, approved_by_id = $12, type = $13, sent_back = case when $5 in ('review', 'done') then '' else sent_back end,
-           manager_says = case when $5 in ('review', 'done') then manager_says else '' end, hours = $14, finished_on = $15 where id = $1`,
+           manager_says = case when $5 in ('review', 'done') then manager_says else '' end, hours = $14, finished_on = $15,
+           worker_phone = $16, told_on = case when $5 = 'new' then null else $17::date end where id = $1`,
         [repairId, has('title', r.title), has('details', r.details), has('urgent', r.urgent), next, has('worker', r.worker), has('scheduledOn', r.scheduled_on), doneOn,
-          has('workDone', r.work_done), has('cost', r.cost), newlyDone ? me.name : done ? r.approved_by : '', newlyDone ? me.id : done ? r.approved_by_id : null, has('type', r.type), has('hours', r.hours), has('finishedOn', r.finished_on)]);
-    });
-    return sendRepair(c, repairId);
-  });
-
-  api.post('/repairs/:id/send-back', async (c) => {
-    const repairId = key(c);
-    const { reason } = await body(c, z.object({ reason: text.min(1) }));
-    await change(c, async (tx) => {
-      const r = await repairFor(tx, c.get('me'), repairId);
-      if (r.status === 'done') throw stop(409, 'This repair is already closed.');
-      await tx.query("update repairs set status = 'new', scheduled_on = null, finished_on = null, manager_says = '', sent_back = $2 where id = $1", [repairId, reason]);
+          has('workDone', r.work_done), has('cost', r.cost), newlyDone ? me.name : done ? r.approved_by : '', newlyDone ? me.id : done ? r.approved_by_id : null, has('type', r.type), has('hours', r.hours), has('finishedOn', r.finished_on),
+          sent.workerPhone ?? (has('worker', r.worker) === r.worker ? r.worker_phone : ''), sent.toldOn === undefined && has('worker', r.worker) !== r.worker ? null : has('toldOn', r.told_on)]);
     });
     return sendRepair(c, repairId);
   });
@@ -398,6 +424,7 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
 
   /** For the worker. Made again each time the office copies the message, and the earlier ones keep working. */
   api.post('/repairs/:id/link', async (c) => {
+    noManager(c.get('me'));
     const repairId = key(c);
     const token = await change(c, async (tx) => {
       const r = await repairFor(tx, c.get('me'), repairId);
@@ -408,8 +435,53 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
   });
 
   api.delete('/repairs/:id/link', async (c) => {
-    await removeJobLinks(db, key(c));
+    noManager(c.get('me'));
+    await change(c, async (tx) => {
+      await repairFor(tx, c.get('me'), key(c));
+      await removeJobLinks(tx, key(c));
+    });
     return send(c, {});
+  });
+
+  /** Repairs keep the name and phone they were given, whatever happens to this list. */
+  api.put('/workers/:id', async (c) => {
+    noManager(c.get('me'));
+    const workerId = key(c);
+    const w = await body(c, workerBody);
+    await change(c, (tx) => tx.query(
+      'insert into workers (id, name, phone, email) values ($1, $2, $3, $4) on conflict (id) do update set name = $2, phone = $3, email = $4, removed_at = null', [workerId, w.name, w.phone, w.email]));
+    return send(c, { workers: await readWorkers(db, { ids: [workerId] }) });
+  });
+
+  api.delete('/workers/:id', async (c) => {
+    noManager(c.get('me'));
+    await change(c, (tx) => tx.query('update workers set removed_at = now() where id = $1 and removed_at is null', [key(c)]));
+    return send(c, {});
+  });
+
+  /** Another way in for a phone that is already in: the icon on an iPhone's home screen doesn't share the browser's sign-in. */
+  api.post('/session/home-link', async (c) => {
+    const me = c.get('me');
+    if (me.role === 'office' || c.get('seen')) throw stop(403, 'This is only for personal links.');
+    return c.json(linkTo('m', await change(c, (tx) => createHomeLink(tx, me.id))));
+  });
+
+  // The office only, from here on
+
+  api.use(async (c, next) => {
+    if (c.get('me').role !== 'office') throw stop(403, 'Only the office can do that.');
+    await next();
+  });
+
+  api.post('/repairs/:id/send-back', async (c) => {
+    const repairId = key(c);
+    const { reason } = await body(c, z.object({ reason: text.min(1) }));
+    await change(c, async (tx) => {
+      const r = await repairFor(tx, c.get('me'), repairId);
+      if (r.status === 'done') throw stop(409, 'This repair is already closed.');
+      await tx.query("update repairs set status = 'new', worker = '', worker_phone = '', told_on = null, scheduled_on = null, finished_on = null, manager_says = '', sent_back = $2 where id = $1", [repairId, reason]);
+    });
+    return sendRepair(c, repairId);
   });
 
   api.delete('/repairs/:id', async (c) => {
@@ -523,10 +595,12 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
     const u = await body(c, userBody);
     if (userId === c.get('me').id && (!u.active || u.role !== 'office')) throw stop(400, 'You can not remove your own access. Ask someone else in the office.');
     await change(c, async (tx) => {
-      const { rows } = await tx.query('select role from users where id = $1 for update', [userId]);
+      const { rows } = await tx.query('select role, owner from users where id = $1 for update', [userId]);
+      if (rows[0]?.owner && !c.get('me').owner) throw stop(403, OWNER_ONLY);
       await tx.query(
-        `insert into users (id, name, email, role, active, phone) values ($1, $2, $3, $4, $5, coalesce($6, ''))
-         on conflict (id) do update set name = $2, email = $3, role = $4, active = $5, phone = coalesce($6, users.phone)`, [userId, u.name, u.email, u.role, u.active, u.phone ?? null]);
+        `insert into users (id, name, email, role, active, phone, opens_on) values ($1, $2, $3, $4, $5, coalesce($6, ''), coalesce($7, 'home'))
+         on conflict (id) do update set name = $2, email = $3, role = $4, active = $5, phone = coalesce($6, users.phone), opens_on = coalesce($7, users.opens_on)`,
+        [userId, u.name, u.email, u.role, u.active, u.phone ?? null, u.opensOn ?? null]);
       // A device that came in through a manager's link must not wake up with the office's rights.
       if (!u.active || (rows[0] && rows[0].role !== u.role)) await removeEntry(tx, userId);
       await tx.query('delete from user_buildings where user_id = $1', [userId]);
@@ -542,20 +616,22 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
   api.post('/users/:id/link', async (c) => {
     const [user] = await listUsers(db, key(c));
     if (!user?.active) throw stop(404, 'That person can not sign in right now.');
+    // Whoever has that link becomes the owner.
+    if (user.owner && !c.get('me').owner) throw stop(403, OWNER_ONLY);
     if (!user.email) throw stop(400, 'Add an email first, or send their personal link instead.');
     return c.json({ url: passwordUrl(publicUrl, await createPasswordLink(db, user.id)) });
   });
 
-  /** A manager's own page, without a password. */
+  /** The page of a manager or dispatcher, without a password. */
   api.post('/users/:id/entry', async (c) => {
     const [user] = await listUsers(db, key(c));
-    if (!user?.active || user.role !== 'manager') throw stop(404, 'Only managers can have a personal link.');
+    if (!user?.active || user.role === 'office') throw stop(404, NO_ENTRY);
     return c.json(linkTo('m', await createEntryLink(db, user.id, c.get('me').id)));
   });
 
   api.delete('/users/:id/entry', async (c) => {
     const [user] = await listUsers(db, key(c));
-    if (user?.role !== 'manager') throw stop(404, 'Only managers can have a personal link.');
+    if (!user || user.role === 'office') throw stop(404, NO_ENTRY);
     await change(c, (tx) => removeEntry(tx, user.id));
     return send(c, {});
   });
