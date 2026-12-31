@@ -31,9 +31,11 @@ export function Compare({ data, building, unit }: { data: Data; building: Buildi
   const period = periods.find(([m]) => m === months)![1].toLowerCase();
 
   const verdict = () => {
+    if (!data.repairs.length) return 'No repairs recorded yet, so there is nothing to compare';
     if (c.mine === null) return `No finished repairs to go by for ${name} in the ${period}`;
     if (c.other === null) return `Nothing to compare ${name} with in the ${period}`;
     if (!c.mine) return `${measure === 'cost' ? 'Nothing was spent on' : 'No repairs for'} ${name} in the ${period}`;
+    if (Math.min(c.mineRepairs, c.otherRepairs) < FEW) return `Too few repairs in the ${period} to compare yet`;
     const words = `${inWords(c.mine, c.other)} ${others}`;
     if (measure === 'cost') return `Repairs ${unit ? 'in' : 'at'} ${name} cost ${words}${unit ? '' : ', per apartment'}`;
     if (measure === 'count') return `${name} had ${words.replace(/ times /, ' times as many repairs as ').replace(/about the same as/, 'about as many repairs as').replace(/(more|less) than/, (_, w) => `${w === 'less' ? 'fewer' : 'more'} repairs than`)}${unit ? '' : ', for its size'}`;
@@ -83,7 +85,7 @@ export function Compare({ data, building, unit }: { data: Data; building: Buildi
             {listed.map((r) => (
               <li key={r.id} className={r.id === id ? 'mine' : r.id === against ? 'picked' : ''}>
                 <a href={`#${r.href}`} aria-current={r.id === id ? 'page' : undefined}>
-                  <span className="who">{r.name}</span>
+                  <span className="who" title={r.name}>{r.name}{!unit && <small>{plural(r.repairs, 'repair')}</small>}</span>
                   <span className="rail">
                     <i style={size(r.value, top)} />
                     <b>{show(r.value)}</b>

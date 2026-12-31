@@ -5,6 +5,8 @@ import { addMonths, daysBetween, plural, relative, showDay, today } from './date
 export const REMINDER_WARNING_DAYS = 30;
 export const LEASE_WARNING_DAYS = 60;
 export const STALE_REPAIR_DAYS = 7;
+/** A job that a worker has, without a visit day, is asked about after this long. */
+export const SLOW_REPAIR_DAYS = 14;
 
 export interface Alert {
   id: string;
@@ -62,18 +64,18 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
     if (r.status === 'review') {
       alerts.push({
         id: `repair-${r.id}`,
-        level: 'soon',
-        title: `Check and close: ${r.title}`,
+        level: r.managerSays === 'no' ? 'late' : 'soon',
+        title: `${r.managerSays === 'no' ? 'Not fixed' : 'Check and close'}: ${r.title}`,
         detail: `${unitName(data, r.unitId)}, ${r.managerSays === 'no' ? 'the manager says it is not fixed' : 'the worker is finished'}`,
         buildingId: r.buildingId,
-        href: 'check',
+        href: r.managerSays === 'no' ? `repair-${r.id}` : 'check',
         rank: -500,
       });
       continue;
     }
     const age = daysBetween(r.reportedOn, now);
     const missed = r.scheduledOn !== null && r.scheduledOn < now;
-    const stale = r.status === 'new' && age >= STALE_REPAIR_DAYS;
+    const stale = r.status === 'new' ? age >= STALE_REPAIR_DAYS : isStuck(r, now);
     const sentBack = r.status === 'new' && r.sentBack !== '';
     if (!r.urgent && !missed && !stale && !sentBack) continue;
     const planned = r.scheduledOn !== null && !missed;
@@ -82,7 +84,7 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
       : r.scheduledOn
         ? `urgent, visit ${relative(r.scheduledOn, now)}`
         : r.status === 'scheduled'
-          ? 'urgent, passed on, not finished yet'
+          ? `${r.urgent ? 'urgent, ' : ''}${r.worker ? `${r.worker} has it, not finished` : 'passed on, no worker yet'}${age > 0 ? ` after ${plural(age, 'day')}` : ''}`
           : sentBack
             ? 'still open, pass it on again'
             : `${r.urgent ? 'urgent, ' : ''}not passed on${age > 0 ? ` for ${plural(age, 'day')}` : ''}`;
@@ -100,6 +102,10 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
 
   return alerts.sort((a, b) => (a.level === b.level ? a.rank - b.rank : a.level === 'late' ? -1 : 1));
 }
+
+/** Passed on, with nobody or no news for too long. */
+export const isStuck = (r: Repair, now: Day = today()) =>
+  r.status === 'scheduled' && r.scheduledOn === null && daysBetween(r.reportedOn, now) >= (r.worker ? SLOW_REPAIR_DAYS : STALE_REPAIR_DAYS);
 
 /** True from 60 days before the lease ends, for as long as the tenant is still listed. */
 export const leaseEnding = (u: Unit, now: Day = today()) =>
@@ -124,6 +130,14 @@ export function groupUninsured(alerts: Alert[]): Alert[] {
   const [first, ...rest] = alerts.filter((a) => a.id.startsWith('uninsured'));
   if (rest.length < 2) return alerts;
   const one: Alert = { ...first, id: 'uninsured-all', title: `${rest.length + 1} buildings have no insurance on file`, detail: 'Add their policies to get renewal alerts', buildingId: '', href: 'insurance' };
+  return alerts.flatMap((a) => (a === first ? one : rest.includes(a) ? [] : a));
+}
+
+/** The weekly check has its own page, so its jobs take one line among everything else. */
+export function groupChecks(alerts: Alert[]): Alert[] {
+  const [first, ...rest] = alerts.filter((a) => a.href === 'check');
+  if (!rest.length) return alerts;
+  const one: Alert = { ...first, id: 'check-all', title: `${rest.length + 1} finished jobs to check`, detail: 'Call the managers and close them', buildingId: '' };
   return alerts.flatMap((a) => (a === first ? one : rest.includes(a) ? [] : a));
 }
 
@@ -277,8 +291,11 @@ export interface Hit {
   href: string;
 }
 
+/** One more than this comes back when there are more, so the screen can say so. */
+export const MOST_HITS = 12;
+
 export function search(data: Data, text: string): Hit[] {
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = text.toLowerCase().split(/\s+/).map((w) => w.replace(/^#(?=\d)/, '')).filter(Boolean);
   if (!words.length) return [];
   const match = (...fields: string[]) => {
     const all = fields.join(' ').toLowerCase();
@@ -296,13 +313,18 @@ export function search(data: Data, text: string): Hit[] {
     if (match('apt', u.label, u.tenant, u.phone, b.name, b.code) || (digits.length >= 4 && u.phone.replace(/\D/g, '').includes(digits)))
       hits.push({ id: u.id, title: `${b.name}, apt ${u.label}`, detail: [u.tenant || 'Vacant', u.phone].filter(Boolean).join(', '), href: `unit-${u.id}` });
   }
-  for (const r of data.repairs) {
+  for (const m of data.managers) {
+    if (m.buildingIds.length && (match('manager', m.name) || (digits.length >= 4 && (m.phone ?? '').replace(/\D/g, '').includes(digits))))
+      hits.push({ id: m.id, title: m.name, detail: `Manager${m.phone ? `, ${m.phone}` : ''}, ${m.buildingIds.map((id) => building(id)?.name).filter(Boolean).join(', ')}`, href: `building-${m.buildingIds[0]}` });
+  }
+  // Open ones first, then the newest.
+  for (const r of [...data.repairs].sort((x, y) => Number(x.status === 'done') - Number(y.status === 'done') || (y.doneOn ?? y.reportedOn).localeCompare(x.doneOn ?? x.reportedOn))) {
     const b = building(r.buildingId);
     if (match(String(r.number), r.title, r.details, r.workDone, r.worker, unitName(data, r.unitId), b.name))
       hits.push({
         id: r.id,
         title: r.title,
-        detail: `${b.name}, ${unitName(data, r.unitId)}, ${r.status === 'done' ? 'done' : 'open'}`,
+        detail: `${b.name}, ${unitName(data, r.unitId)}, ${r.status === 'done' ? `closed, ${showDay(r.doneOn!)}` : 'open'}${r.worker && `, ${r.worker}`}`,
         href: `repair-${r.id}`,
       });
   }
@@ -316,7 +338,7 @@ export function search(data: Data, text: string): Hit[] {
         href: `building-${b.id}-insurance`,
       });
   }
-  return hits.slice(0, 12);
+  return hits.slice(0, MOST_HITS + 1);
 }
 
 /** Everyone who has done a repair, the ones used most first. */

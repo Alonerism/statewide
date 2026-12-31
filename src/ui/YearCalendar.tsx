@@ -23,9 +23,13 @@ export function Entry({ item: i, full }: { item: CalendarItem; full?: boolean })
   return i.href !== undefined ? <a {...shared} href={i.href}>{inside}</a> : <button {...shared} onClick={i.onOpen}>{inside}</button>;
 }
 
+/** A busier month folds the rest away, so the rows stay even. */
+const FULL = 5;
+
 /** Twelve months from this one, each listing what falls in it. Items from before this month show above, under the heading in before. */
 export function YearCalendar({ items, before, empty }: { items: CalendarItem[]; before: string; empty: string }) {
   const [skip, setSkip] = useState(0);
+  const [full, setFull] = useState<string[]>([]);
   const now = today();
   const sorted = [...items].sort((a, b) => a.on.localeCompare(b.on));
   const months = twelveMonths(now, skip).map((first) => ({ first, items: sorted.filter((i) => sameMonth(i.on, first)) }));
@@ -43,7 +47,8 @@ export function YearCalendar({ items, before, empty }: { items: CalendarItem[]; 
         {months.map(({ first, items: due }) => (
           <section key={first} className={`${due.length ? '' : 'quiet-month'} ${sameMonth(first, now) ? 'this-month' : ''}`}>
             <h3>{monthName(first)}{(first.slice(5, 7) === '01' || first === months[0].first) && <small> {first.slice(0, 4)}</small>}</h3>
-            {due.map((i) => <Entry key={i.id} item={i} />)}
+            {(full.includes(first) || due.length <= FULL ? due : due.slice(0, FULL - 1)).map((i) => <Entry key={i.id} item={i} />)}
+            {due.length > FULL && !full.includes(first) && <button className="quiet" onClick={() => setFull([...full, first])}>{due.length - FULL + 1} more</button>}
           </section>
         ))}
       </div>

@@ -34,7 +34,8 @@ export function JobPage({ job, onSend }: { job: Job; onSend: (work: Work, photos
         <Photos photos={job.photos} />
         {job.status !== 'done' && !sent && (
           <div className="card">
-            <h2>When it is fixed</h2>
+            <h2>Your report</h2>
+            <p className="facts">Take the photo before when you get there. It stays on this phone until you send the report.</p>
             <WorkForm repair={job} store={`statewide-job-${job.id}`} submit="Send to the office" onSend={async (work, photos) => {
               const ok = await onSend(work, photos);
               if (ok) { setEditing(false); scrollTo(0, 0); }

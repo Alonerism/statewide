@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Phone } from 'lucide-react';
 import { LIVE, finishWork, useSession } from '@/data/store';
 import type { Data, Repair } from '@/data/types';
-import { plural, relative } from '@/lib/dates';
-import { addressLine, unitName } from '@/lib/logic';
+import { plural, relative, showDay, today } from '@/lib/dates';
+import { addressLine, isStuck, unitName } from '@/lib/logic';
 import { AddWorker, SendJob, WorkerList, WorkerPicker, toldText } from '@/ui/Assign';
 import { Back, Dialog } from '@/ui/bits';
 import { WorkForm } from '@/ui/forms';
@@ -70,19 +70,22 @@ function JobCard({ data, repair: r, fresh = false, onPicked }: { data: Data; rep
   const [reporting, setReporting] = useState(false);
   const b = data.buildings.find((x) => x.id === r.buildingId)!;
   const unit = data.units.find((u) => u.id === r.unitId);
+  const manager = data.managers.find((m) => m.phone && m.buildingIds.includes(r.buildingId));
+  const late = (r.scheduledOn !== null && r.scheduledOn < today()) || isStuck(r);
   return (
     <article className={`card job ${r.worker ? '' : 'waiting'}`}>
       <div>
         <h3>{r.title}</h3>
         <small>{b.name}, {unitName(data, r.unitId)}{addressLine(b) && <><br />{addressLine(b)}</>}</small>
-        <p className="tags">{r.urgent && <span className="tag urgent">Urgent</span>}{r.worker && <span className={`tag ${r.toldOn ? 'yes' : 'review'}`}>{toldText(r)}</span>}<small>Reported {relative(r.reportedOn)}</small></p>
+        <p className="tags">{r.urgent && <span className="tag urgent">Urgent</span>}{late && <span className="tag urgent">Late</span>}{r.worker && <span className={`tag ${r.toldOn ? 'yes' : 'review'}`}>{toldText(r)}</span>}<small>{r.scheduledOn ? `Visit ${showDay(r.scheduledOn, false)}` : `Reported ${relative(r.reportedOn)}`}</small></p>
       </div>
       {open ? (
         <>
           {r.sentBack && <p><b>Still wrong:</b> {r.sentBack}</p>}
           {r.details && <p>{r.details}</p>}
           <Photos photos={r.photos} />
-          {unit?.tenant && <p>Tenant: {unit.tenant}{unit.phone && <>, <a href={`tel:${unit.phone}`}><Phone className="inline-icon" />{unit.phone}</a></>}</p>}
+          {unit?.tenant && <p>Tenant: {unit.tenant}{unit.phone ? <>, <a href={`tel:${unit.phone}`}><Phone className="inline-icon" />{unit.phone}</a></> : ', no phone on file'}</p>}
+          {!unit?.phone && manager && <p>Manager: {manager.name}, <a href={`tel:${manager.phone}`}><Phone className="inline-icon" />{manager.phone}</a></p>}
           <WorkerPicker data={data} repair={r} onPicked={onPicked} />
           {r.worker && <SendJob key={`${r.worker}${r.workerPhone}`} data={data} repair={r} />}
           {r.worker && <div className="acts more"><button className="quiet" onClick={() => setReporting(true)}>It is finished</button>{!fresh && <button className="quiet" onClick={() => setOpen(false)}>Close</button>}</div>}

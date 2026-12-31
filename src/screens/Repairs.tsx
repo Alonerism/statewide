@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { CalendarDays, Check, List, UsersRound } from 'lucide-react';
+import { CalendarDays, Check, CircleCheck, List, UsersRound } from 'lucide-react';
 import { addNote, addPhotos, deleteRepair, finishWork, updateRepair } from '@/data/store';
 import type { Data, Repair } from '@/data/types';
 import { daysBetween, money, plural, relative, showDay, today } from '@/lib/dates';
-import { unitName, workersOf } from '@/lib/logic';
+import { byName, unitName, workersOf } from '@/lib/logic';
 import { REPAIR_TYPES, typeOf, type RepairType } from '@/lib/repairTypes';
 import { KindIcon } from '@/ui/kind';
 import { go } from '@/lib/route';
@@ -18,47 +18,52 @@ import { Verdict } from './Check';
 
 export function Repairs({ data, view }: { data: Data; view: string }) {
   const [building, setBuilding] = useState('');
+  /** New requests that wait. Everything else goes into the message. */
+  const [held, setHeld] = useState<string[]>([]);
   const open = data.repairs.filter((r) => r.status !== 'done' && (!building || r.buildingId === building));
-  const at = view === 'workers' || view === 'calendar' ? view : 'list';
+  const at = view === 'workers' || view === 'calendar' || view === 'closed' ? view : 'list';
   const tab = (id: string) => ({ href: id === 'list' ? '#repairs' : `#repairs-${id}`, 'aria-current': at === id ? ('page' as const) : undefined });
   const oldest = (a: Repair, b: Repair) => a.reportedOn.localeCompare(b.reportedOn);
   const urgentFirst = (a: Repair, b: Repair) => Number(b.urgent) - Number(a.urgent);
   const fresh = open.filter((r) => r.status === 'new').sort((a, b) => urgentFirst(a, b) || oldest(a, b));
   const groups: [string, Repair[]][] = [
     ['New, pass these on', fresh],
-    ['Passed on', open.filter((r) => r.status === 'scheduled').sort((a, b) => urgentFirst(a, b) || (a.scheduledOn ?? '9').localeCompare(b.scheduledOn ?? '9'))],
+    ['Passed on', open.filter((r) => r.status === 'scheduled').sort((a, b) => urgentFirst(a, b) || oldest(a, b))],
     ['Finished, to check this week', open.filter((r) => r.status === 'review').sort(oldest)],
   ];
   return (
-    <main className={at === 'list' ? 'column' : undefined}>
-      <h1>Open repairs</h1>
+    <main className={at === 'list' || at === 'closed' ? 'column' : undefined}>
+      <h1>{at === 'closed' ? 'Closed repairs' : 'Open repairs'}</h1>
       <div className="views">
         <nav className="chips links" aria-label="Repair views">
           <a {...tab('list')}><List /> List</a>
           <a {...tab('workers')}><UsersRound /> Workers</a>
           <a {...tab('calendar')}><CalendarDays /> Calendar</a>
+          <a {...tab('closed')}><CircleCheck /> Closed</a>
         </nav>
         <select aria-label="Building" value={building} onChange={(e) => setBuilding(e.target.value)}>
           <option value="">All buildings</option>
-          {data.buildings.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          {[...data.buildings].sort(byName).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
         </select>
       </div>
+      {at === 'closed' && <Closed data={data} building={building} />}
       {at === 'workers' && <><p className="facts"><a href="#workers">Add or edit workers</a></p><WorkerBoard data={data} repairs={open} /></>}
       {at === 'calendar' && <VisitCalendar data={data} repairs={open} />}
       {at === 'list' && !open.length && <p className="empty">No open repairs here.</p>}
       {at === 'list' && groups.filter(([, list]) => list.length).map(([name, list]) => (
         <section className="year" key={name}>
           <h3>{name}<small>{list.length}</small></h3>
-          {list === fresh && <PassOn data={data} repairs={fresh} />}
+          {list === fresh && <PassOn data={data} repairs={fresh.filter((r) => !held.includes(r.id))} />}
           {list[0].status === 'review' && <p className="facts"><a href="#check">Open the weekly check</a></p>}
           <ul className="rows">
             {list.map((r) => (
-              <li key={r.id}>
+              <li key={r.id} className={list === fresh && fresh.length > 1 ? 'pickable' : undefined}>
+                {list === fresh && fresh.length > 1 && <input type="checkbox" aria-label={`Pass on ${r.title}`} checked={!held.includes(r.id)} onChange={(e) => setHeld(e.target.checked ? held.filter((x) => x !== r.id) : [...held, r.id])} />}
                 <a href={`#repair-${r.id}`}>
                   <KindIcon title={r.title} type={r.type} hot={r.urgent} />
                   <span className="grow">
                     <b>{r.title}</b>
-                    <small>{data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}. {r.worker ? `${r.worker}. ` : ''}Sent {relative(r.reportedOn)}</small>
+                    <small>{data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}. {r.worker ? `${r.worker}. ` : r.status === 'scheduled' ? 'No worker yet. ' : ''}Sent {relative(r.reportedOn)}</small>
                   </span>
                   <Status repair={r} />
                 </a>
@@ -68,6 +73,42 @@ export function Repairs({ data, view }: { data: Data; view: string }) {
         </section>
       ))}
     </main>
+  );
+}
+
+const PAGE = 50;
+
+/** Everything that is finished, to look up what was done, when and by whom. */
+function Closed({ data, building }: { data: Data; building: string }) {
+  const [text, setText] = useState('');
+  const [shown, setShown] = useState(PAGE);
+  const words = text.toLowerCase().split(/\s+/).map((w) => w.replace(/^#(?=\d)/, '')).filter(Boolean);
+  const place = (r: Repair) => `${data.buildings.find((b) => b.id === r.buildingId)?.name}, ${unitName(data, r.unitId)}`;
+  const list = data.repairs
+    .filter((r) => r.status === 'done' && (!building || r.buildingId === building))
+    .filter((r) => {
+      const all = [r.number, r.title, r.details, r.workDone, r.worker, place(r), showDay(r.doneOn!)].join(' ').toLowerCase();
+      // "7" is worker 7 or apartment 7, not every address with a 7 in it.
+      return words.every((w) => (/^\d+$/.test(w) ? new RegExp(`(^|\\D)${w}(\\D|$)`).test(all) : all.includes(w)));
+    })
+    .sort((a, b) => b.doneOn!.localeCompare(a.doneOn!) || b.number - a.number);
+  return (
+    <>
+      <input type="search" aria-label="Search closed repairs" placeholder="Worker, problem, apartment or work order number" value={text} onChange={(e) => { setText(e.target.value); setShown(PAGE); }} />
+      {!list.length && <p className="empty">{words.length ? 'Nothing matches.' : 'No closed repairs here yet.'}</p>}
+      <ul className="rows">
+        {list.slice(0, shown).map((r) => (
+          <li key={r.id}>
+            <a href={`#repair-${r.id}`}>
+              <KindIcon title={r.title} type={r.type} />
+              <span className="grow"><b>{r.title}</b><small>{place(r)}. {r.worker && `${r.worker}. `}{showDay(r.doneOn!)}. Work order {r.number}</small></span>
+              {r.cost !== null && <span className="num">{money(r.cost)}</span>}
+            </a>
+          </li>
+        ))}
+      </ul>
+      {list.length > shown && <button className="quiet" onClick={() => setShown(shown + PAGE)}>Show more of {list.length}</button>}
+    </>
   );
 }
 
@@ -135,6 +176,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
               <button className="primary" onClick={() => setOpen('work')}><Check /> It is finished</button>
               {!to && <PassOn data={data} repairs={[r]} again />}
               <button className="quiet" onClick={() => setOpen('assign')}>Set who and when</button>
+              {!r.worker && <button className="quiet" onClick={() => updateRepair(r.id, { status: 'new' })}>Not passed on after all</button>}
             </div>
           </>
         )}

@@ -78,7 +78,7 @@ form.inline { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; margin-top:
 .side nav a { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border-radius: 12px; font-weight: 600; text-decoration: none; color: var(--soft); }
 .side nav a:hover { color: var(--blue-dark); background: #f4f8ff; }
 .side nav a[aria-current] { background: var(--blue-soft); color: var(--blue-dark); }
-.side em { margin-left: auto; min-width: 24px; padding: 1px 7px; border-radius: 12px; background: var(--orange); color: #2b1200; font-style: normal; font-size: 14px; font-weight: 700; text-align: center; }
+.side em { flex: none; white-space: nowrap; margin-left: auto; min-width: 24px; padding: 1px 7px; border-radius: 12px; background: var(--orange); color: #2b1200; font-style: normal; font-size: 14px; font-weight: 700; text-align: center; }
 .page { padding: 18px clamp(16px, 3vw, 40px) 60px; }
 .search { position: relative; max-width: 520px; }
 .search > svg { position: absolute; left: 14px; top: 14px; color: var(--soft); pointer-events: none; }
@@ -483,3 +483,48 @@ button.link { min-height: 0; padding: 0; border: 0; background: none; text-decor
   .top { gap: 12px; }
   .top > span button { width: 44px; padding: 0; gap: 0; font-size: 0; }
 }
+
+/* After the check of every role */
+.side nav span::first-letter { text-transform: uppercase; }
+.call > header .who { flex: 1 1 220px; justify-content: flex-start; min-height: 54px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
+.call > header .who span { display: grid; }
+.call > header .who b { font-size: 20px; }
+.call > header .who svg { transition: transform .15s; color: var(--blue); }
+.call.folded { margin-top: 0; }
+.call.folded + .call.folded > header { border-top: 0; }
+.call.folded > header { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.call.folded > header .who svg { transform: rotate(-90deg); }
+.call > header .who:hover b { color: var(--blue); }
+.card.answered { display: flex; flex-wrap: wrap; align-items: center; min-height: 64px; padding: 10px 18px; background: #f7f9fd; }
+.card.answered > div { flex: 1 1 200px; }
+.pickable { display: flex; align-items: center; gap: 16px; }
+.pickable > a { flex: 1; }
+.pickable > input { flex: none; width: 24px; min-height: 0; height: 24px; accent-color: var(--blue); }
+.has { padding: 0 0 14px; }
+.has ul { list-style: none; padding: 12px 16px; margin-top: 10px; display: grid; gap: 10px; border-radius: 14px; background: #f4f8ff; }
+.has li { display: grid; }
+.compare .who small { display: block; font-weight: 400; }
+.large .all { display: flex; margin: 10px auto 0; }
+.large.many.whole .wall { max-height: none; }
+.calendar .quiet { justify-content: flex-start; padding: 0 8px; }
+.fortnight .due-date { overflow-wrap: break-word; }
+.toast p { display: flex; align-items: center; gap: 4px; }
+@media (max-width: 1020px) { .side nav .wide { display: none; } }
+@media (max-width: 640px) {
+  .card .acts.more > * { flex: 1 1 auto; }
+  .card.answered { padding: 10px 14px; }
+  .phone .rows > li > a { flex-wrap: wrap; row-gap: 4px; }
+  .phone .rows > li > a > .grow { flex-basis: calc(100% - 60px); }
+  .phone .rows > li > a > .tag { margin-left: 56px; }
+}
+@media print {
+  .viewbar, .side, .bar, .tabs, .chips, .toast, .acts, .back, .legend, .stand, .sky, .neighbors, .todo, .timeline, button { display: none !important; }
+  .shell { display: block; }
+  .page, main { padding: 0; margin: 0; max-width: none; }
+  .scene, .card { background: none; padding: 0; }
+  .scene::after { display: none; }
+  .rows > li { break-inside: avoid; }
+  .rows > li > a, .rows > li > div { min-height: 0; padding: 5px 0; }
+}
+.side nav a > span { white-space: nowrap; }
+@media (min-width: 1021px) { .side nav a { gap: 10px; padding: 0 12px; } }
