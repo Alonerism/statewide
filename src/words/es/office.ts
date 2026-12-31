@@ -365,11 +365,6 @@ export const office: Record<string, string> = {
   'The links of {name} are off, and their devices are signed out.': 'Los enlaces de {name} están apagados y sus sesiones, cerradas.',
   '{name} opens the link once on their phone and stays signed in there, without a password. For a new phone, make a new link: it takes the place of the old phone.': '{name} abre el enlace una vez en su teléfono y ya no tiene que entrar otra vez ni usar contraseña. Para un teléfono nuevo, cree un enlace nuevo: reemplaza al teléfono anterior.',
   'Lost phone? Turn off their links': '¿Perdió el teléfono? Apagar sus enlaces',
-  'Emergency number for managers': 'Teléfono de emergencia para los encargados',
-  'Managers can call it with one tap when a report is urgent.': 'Los encargados pueden llamar con un toque cuando un reporte es urgente.',
-  'Not set. Managers don’t see a number until you add one.': 'Sin número. Los encargados no ven ninguno hasta que agregue uno.',
-  'Save number': 'Guardar número',
-  'Phone, answered day and night': 'Teléfono que contesta de día y de noche',
 
   // Insurance
   Property: 'Propiedad',

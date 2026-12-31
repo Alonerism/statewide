@@ -561,12 +561,6 @@ export function createApp({ db, files, publicUrl, addressOf = () => '', helper }
     await next();
   });
 
-  api.put('/office', async (c) => {
-    const { urgentPhone } = await body(c, z.object({ urgentPhone: phoneNumber }));
-    await change(c, (tx) => tx.query('update office set urgent_phone = $1', [urgentPhone]));
-    return send(c, { urgentPhone });
-  });
-
   /** The first one who takes it keeps it, so two people don't both start calling. */
   api.post('/repairs/:id/seen', async (c) => {
     const repairId = key(c);

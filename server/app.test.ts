@@ -727,12 +727,6 @@ describe.skipIf(!base)('server', () => {
       expect((await db.query("select user_id from changes where record_id = 'n5' and after ->> 'deleted_at' is not null")).rows[0].user_id).toBe('m1');
       expect(await ramon.status('POST', '/repairs/n3/cancel')).toBe(409);
     });
-    it('shows managers the number for urgent calls, which only the office sets', async () => {
-      expect(await ramon.status('PUT', '/office', { urgentPhone: '818 555 0100' })).toBe(403);
-      expect((await ramon.data()).data.urgentPhone).toBe('');
-      expect(await office.status('PUT', '/office', { urgentPhone: '818 555 0100' })).toBe(200);
-      expect((await ramon.data()).data.urgentPhone).toBe('818 555 0100');
-    });
     it('keeps the language each person picks, also while the owner looks at another view', async () => {
       expect(await ramon.status('PUT', '/me/language', { language: 'es' })).toBe(200);
       expect(await ramon.status('PUT', '/me/language', { language: 'fr' })).toBe(400);

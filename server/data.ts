@@ -97,8 +97,6 @@ export async function readRepairFor(db: Queryable, me: User, id: string): Promis
   return me.role === 'office' ? found : found.map(forManager.repair);
 }
 
-const readUrgentPhone = async (db: Queryable): Promise<string> => (await db.query('select urgent_phone from office')).rows[0]?.urgent_phone ?? '';
-
 /** For the office's weekly calls, with who did not pick up. */
 export async function readManagers(db: Queryable, users: User[]): Promise<Manager[]> {
   const missed = new Map((await db.query('select id, missed_at from users where missed_at is not null')).rows.map((r) => [r.id, new Date(r.missed_at).toISOString()]));
@@ -112,7 +110,7 @@ export async function readAll(db: Queryable, me: User, users: User[]): Promise<D
   if (me.role === 'office') {
     return {
       managers: await readManagers(db, users), buildings: await readBuildings(db), units: await readUnits(db), repairs: await readRepairs(db),
-      policies: await readPolicies(db), reminders: await readReminders(db), workers: await readWorkers(db), urgentPhone: await readUrgentPhone(db), markKinds: await readMarkKinds(db),
+      policies: await readPolicies(db), reminders: await readReminders(db), workers: await readWorkers(db), markKinds: await readMarkKinds(db),
       dispatchers: users.filter((u) => u.role === 'dispatcher' && u.active).map(({ id, name, phone }) => ({ id, name, phone })),
     };
   }
@@ -132,7 +130,6 @@ export async function readAll(db: Queryable, me: User, users: User[]): Promise<D
   const only = { buildings: me.buildingIds };
   return {
     managers: managers([me]),
-    urgentPhone: await readUrgentPhone(db),
     buildings: (await readBuildings(db, only)).map(forManager.building),
     units: (await readUnits(db, only)).map(forManager.unit),
     repairs: (await readRepairs(db, only)).map(forManager.repair),

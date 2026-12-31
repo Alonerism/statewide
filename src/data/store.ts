@@ -82,7 +82,6 @@ function merge(saved: Saved[]) {
       policies: upsertAll(data.policies, s.policies),
       reminders: upsertAll(data.reminders, s.reminders),
       managers: upsertAll(data.managers, s.managers),
-      urgentPhone: s.urgentPhone ?? data.urgentPhone,
       markKinds: s.markKinds ?? data.markKinds,
     };
   }
@@ -339,12 +338,6 @@ export async function cancelRequest(id: string): Promise<boolean> {
   const gone = await deliver({ method: 'POST', path: `/repairs/${id}/cancel` });
   if (gone) set({ ...data, repairs: data.repairs.filter((r) => r.id !== id) });
   return gone;
-}
-
-/** Office only. Empty hides it from the managers. */
-export function saveUrgentPhone(urgentPhone: string) {
-  set({ ...data, urgentPhone });
-  send({ method: 'PUT', path: '/office', body: { urgentPhone } });
 }
 
 export function deleteRepair(id: string) {

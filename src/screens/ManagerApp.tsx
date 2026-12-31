@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Phone, Plus, X } from 'lucide-react';
+import { Check, Plus, X } from 'lucide-react';
 import { LIVE, addNote, addPhotos, addRepair, answerFixed, cancelRequest, newId, useSession } from '@/data/store';
 import { SignOut } from './People';
 import { KeepOnPhone } from '@/ui/KeepOnPhone';
@@ -115,17 +115,6 @@ function Requests({ data, repairs, manager }: { data: Data; repairs: Repair[]; m
       {done.length > 3 && <button className="quiet" onClick={() => setOlder(!older)}>{older ? w.fewer : w.all(done.length)}</button>}
       <KeepOnPhone />
     </main>
-  );
-}
-
-/** A message can wait on a screen that nobody looks at. A call can't. */
-function CallNow({ data }: { data: Data }) {
-  const w = useManagerWords();
-  return (
-    <div className="note back-note call-now">
-      <p><b>{w.danger}</b></p>
-      {data.urgentPhone && <a className="button" href={`tel:${data.urgentPhone}`}><Phone /> {w.call(data.urgentPhone)}</a>}
-    </div>
   );
 }
 
@@ -256,7 +245,6 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
             {other && <Field label={w.words} required maxLength={80} value={title} onChange={(v) => change({ title: v, other: true })} />}
             <Field label={w.notes} rows={5} value={details} onChange={(v) => change({ details: v })} hint={w.hint} />
             <label className="check"><input type="checkbox" checked={urgent} onChange={(e) => change({ urgent: e.target.checked })} /> {w.isUrgent}</label>
-            {urgent && <CallNow data={data} />}
           </Form>
         </>
       )}
@@ -331,7 +319,7 @@ function Request({ data, manager, repair: r, sent }: { data: Data; manager: Mana
     <main className="phone">
       <Back href="home">{w.yours}</Back>
       {sent && r.status === 'new' && !r.sentBack && !r.urgent && <p className="note"><b>{w.has}</b> {w.follow}</p>}
-      {r.urgent && r.status === 'new' && !r.sentBack && (r.seenBy ? <p className="note"><b>{w.onIt(r.seenBy)}</b></p> : <><p className="note"><b>{w.sentDot}</b> {w.nobody}</p><CallNow data={data} /></>)}
+      {r.urgent && r.status === 'new' && !r.sentBack && (r.seenBy ? <p className="note"><b>{w.onIt(r.seenBy)}</b></p> : <p className="note"><b>{w.sentDot}</b> {w.nobody}</p>)}
       <h1>{showProblem(w, r.title)}</h1>
       <p className="facts"><Progress repair={r} />{r.urgent && r.status !== 'done' && <> <span className="tag urgent">{w.urgent}</span></>} {placeOf(w, data, manager, r.buildingId, r.unitId)}. {w.sentAt(w.ago(r.reportedOn))}</p>
       {r.status === 'review' && <IsItFixed repair={r} />}

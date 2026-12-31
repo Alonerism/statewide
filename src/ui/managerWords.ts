@@ -22,7 +22,6 @@ const en = {
   nothing: 'Nothing is open right now.', fewer: 'Show fewer', all: (n: number) => `Show all ${n}`,
   yes: 'Yes', no: 'No', thanks: 'Thank you',
   // Report
-  danger: 'Fire, a gas smell or someone in danger? Get out and call 911 first.', call: (n: string) => `Can’t wait? Call ${n}`,
   noBuilding: 'No building is assigned to you yet. Ask the office to add one.', step: (n: number) => `Step ${n} of 3`,
   where: 'Where is it?', find: 'Type the apartment number', noMatch: (t: string) => `No apartment matches “${t}”.`, shared: 'Whole building or shared area',
   what: 'What is wrong?', problem: 'Problem', choose: 'Choose from the list', other: 'Other (type it)', words: 'Say it in a few words', group: (g: Group): string => REPAIR_TYPES.find((t) => t.id === g.type)!.label, isUrgent: 'Urgent, needs someone today', next: 'Next',
@@ -59,7 +58,6 @@ const es: ManagerWords = {
   unfinished: (t) => `No terminó su último reporte${t && `: ${t}`}.`, finish: 'Terminar y enviar', remove: 'Borrarlo',
   nothing: 'No hay nada abierto en este momento.', fewer: 'Mostrar menos', all: (n) => `Mostrar todos (${n})`,
   yes: 'Sí', no: 'No', thanks: 'Gracias',
-  danger: '¿Fuego, olor a gas o alguien en peligro? Salga y llame primero al 911.', call: (n) => `¿No puede esperar? Llame al ${n}`,
   noBuilding: 'Todavía no tiene un edificio asignado. Pida a la oficina que lo agregue.', step: (n) => `Paso ${n} de 3`,
   where: '¿Dónde es?', find: 'Escriba el número de apartamento', noMatch: (t) => `Ningún apartamento coincide con “${t}”.`, shared: 'Todo el edificio o área común',
   what: '¿Qué pasa?', problem: 'Problema', choose: 'Elija de la lista', other: 'Otro (escríbalo)', words: 'Dígalo en pocas palabras', group: (g) => g.es, isUrgent: 'Urgente, alguien debe venir hoy', next: 'Siguiente',
