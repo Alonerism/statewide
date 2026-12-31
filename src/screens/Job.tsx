@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CircleCheck } from 'lucide-react';
+import { CircleCheck, MapPin } from 'lucide-react';
 import type { Work } from '@/data/store';
 import type { Photo, Repair } from '@/data/types';
 import { showDay } from '@/lib/dates';
@@ -8,7 +8,8 @@ import { Logo } from '@/ui/Logo';
 import { Photos } from '@/ui/Photos';
 import { WorkForm } from '@/ui/forms';
 import { useKept } from '@/ui/useKept';
-import { Speech, languages, type Language } from '@/ui/words';
+import { Speech, languages, useLanguage } from '@/ui/words';
+import './job.css';
 
 /** What a worker's link shows. No tenant, rent or other jobs: anyone holding the link can open it. */
 export type Job = Pick<Repair, 'id' | 'number' | 'title' | 'details' | 'urgent' | 'sentBack' | 'status' | 'workDone' | 'cost' | 'hours' | 'worker' | 'photos' | 'scheduledOn' | 'stuck'> & {
@@ -17,21 +18,19 @@ export type Job = Pick<Repair, 'id' | 'number' | 'title' | 'details' | 'urgent' 
   unit: string;
 };
 
-const own: Language = navigator.language.toLowerCase().startsWith('es') ? 'es' : 'en';
-
 /** One job on one page, with nothing to sign in to. */
 export function JobPage({ job, onSend, onStuck }: { job: Job; onSend: (work: Work, photos: Photo[]) => Promise<boolean>; onStuck: (reason: string) => Promise<boolean> }) {
-  const [picked, setPicked] = useKept<Language | ''>('statewide-language', '');
-  const language = picked || own;
+  const [language, setLanguage] = useLanguage();
   const w = languages[language];
   const [editing, setEditing] = useState(false);
   const [reason, setReason] = useKept<string | null>(`statewide-job-${job.id}-stuck`, null);
   const [failed, setFailed] = useState(false);
+  const visit = job.status !== 'review' && job.status !== 'done' && job.scheduledOn;
   const sent = job.status === 'review' && !editing;
   return (
     <Speech.Provider value={w}>
       <div lang={language}>
-        <header className="top"><span className="logo"><Logo /> StateWide</span><span className="words">{w.job} {job.number} <button className="quiet" onClick={() => setPicked(language === 'es' ? 'en' : 'es')}>{w.switchTo}</button></span></header>
+        <header className="top"><span className="logo"><Logo /> StateWide</span><span className="words">{w.job} {job.number} <button className="quiet" onClick={() => setLanguage(language === 'es' ? 'en' : 'es')}>{w.switchTo}</button></span></header>
         <main className="phone">
           {(sent || job.status === 'done') && (
             <section className="hello thanks">
@@ -42,7 +41,11 @@ export function JobPage({ job, onSend, onStuck }: { job: Job; onSend: (work: Wor
             </section>
           )}
           <h1>{job.title}</h1>
-          <p className="facts">{job.urgent && <><span className="tag urgent">{w.urgent}</span> </>}<b>{job.building}, {job.unit ? `${w.apt} ${job.unit}` : w.whole}</b>{job.address && <><br />{job.address}</>}{job.scheduledOn && job.status !== 'review' && job.status !== 'done' && <><br />{w.visit}: {showDay(job.scheduledOn, false, language)}</>}</p>
+          {(job.urgent || visit) && <p className="facts">{job.urgent && <span className="tag urgent">{w.urgent}</span>} {visit && <>{w.visit}: {showDay(visit, false, language)}</>}</p>}
+          {/* Opens the maps app, or the map in the browser. Some buildings are named after their address. */}
+          <a className="directions" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.address || job.building)}`} target="_blank" rel="noreferrer">
+            <MapPin aria-hidden /><span><b>{job.building}, {job.unit ? `${w.apt} ${job.unit}` : w.whole}</b>{job.address && <small>{job.address}</small>}<small className="go">{w.directions}</small></span>
+          </a>
           {job.sentBack && job.status !== 'review' && <p className="note back-note"><b>{w.stillWrong}</b><br />{job.sentBack}</p>}
           {job.details && <p className="report">{job.details}</p>}
           <Photos photos={job.photos} />

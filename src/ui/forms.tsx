@@ -140,11 +140,14 @@ export function WorkForm({ repair, submit, store, suggestions, aside, onSend }: 
   const [failed, setFailed] = useState(false);
   /** Only the worker is asked, and only once. */
   const [asked, setAsked] = useState(false);
+  /** A worker's own name is already known, so it is only a line. */
+  const [naming, setNaming] = useState(!store || !repair.worker || text.worker !== repair.worker);
+  const missing = [!after.length && w.photoAfter, !text.cost.trim() && w.material, !text.hours.trim() && w.hours].filter(Boolean);
   const set = (part: Partial<typeof first>) => setText({ ...text, ...part });
   return (
-    <Form submit={submit} aside={aside} busy={busy ? w.adding : ''} onSubmit={async () => {
+    <Form submit={asked && missing.length ? w.sendAnyway : submit} aside={aside} busy={busy ? w.adding : ''} onSubmit={async () => {
       setFailed(false);
-      if (store && !asked && !after.length && !repair.workDone) return setAsked(true);
+      if (store && !asked && missing.length && !repair.workDone) return setAsked(true);
       // In the sample, the kept copy makes room first. It comes back if sending fails.
       if (!LIVE && store) forget(keys[1], keys[2]);
       const ok = await onSend({ worker: text.worker.trim(), workDone: text.workDone.trim(), cost: num(text.cost), hours: num(text.hours) }, [...before, ...after], was);
@@ -163,12 +166,13 @@ export function WorkForm({ repair, submit, store, suggestions, aside, onSend }: 
       {store && !(beforeKept && afterKept) && <p className="bad">{w.noRoom}</p>}
       <Field label={w.done} rows={3} required value={text.workDone} onChange={(workDone) => set({ workDone })} />
       <div className="two">
-        <Field label={w.material} type="number" value={text.cost} onChange={(cost) => set({ cost })} hint={w.materialHint} />
-        <Field label={w.hours} type="number" value={text.hours} onChange={(hours) => set({ hours })} />
+        <Field label={w.material} type="number" value={text.cost} onChange={(cost) => set({ cost })} hint={w.materialHint} wanted={Boolean(store)} />
+        <Field label={w.hours} type="number" value={text.hours} onChange={(hours) => set({ hours })} wanted={Boolean(store)} />
       </div>
-      <Field label={w.by} required value={text.worker} onChange={(worker) => set({ worker })} suggestions={suggestions} />
+      {naming ? <Field label={w.by} required value={text.worker} onChange={(worker) => set({ worker })} suggestions={suggestions} autoFocus={Boolean(store && repair.worker)} />
+        : <p className="done-by">{w.by} <b>{text.worker}</b><button type="button" className="quiet" onClick={() => { set({ worker: '' }); setNaming(true); }}>{w.notYou}</button></p>}
       {!store && <Unusual cost={num(text.cost)} hours={num(text.hours)} />}
-      {asked && !after.length && <p role="alert" className="bad">{w.noAfter}</p>}
+      {asked && missing.length > 0 && <p role="alert" className="note"><b>{w.missing}: {missing.join(', ')}</b><br />{w.addOrSend}</p>}
       {failed && <p role="alert" className="bad">{w.failed}</p>}
     </Form>
   );
