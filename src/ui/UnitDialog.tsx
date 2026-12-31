@@ -24,7 +24,7 @@ export function OpenRepairs({ data, repairs, onStory }: { data: Data; repairs: R
           <article className={`open-now ${r.urgent ? 'is-urgent' : ''}`} key={r.id}>
             <header><KindIcon title={r.title} type={r.type} hot={r.urgent} /><h3>{titleShown(r.title)}<small>{t('Sent {when} by {name}', { when: relative(r.reportedOn), name: t(r.reportedBy) })}{manager?.phone && <>, <a href={callLink(manager.phone)}>{manager.phone}</a></>}</small></h3><Status repair={r} /></header>
             {r.details && <p>{r.details}</p>}
-            <p className="facts">{r.status === 'new' ? t('The office has not passed it on yet.') : r.status === 'review' ? t('{name} is finished. It waits for the weekly check.', { name: r.worker || t('The worker') }) : r.worker ? r.scheduledOn ? t('{name} has it, visit {day}.', { name: r.worker, day: showDay(r.scheduledOn, false) }) : t('{name} has it, no visit day yet.', { name: r.worker }) : t('Passed on, no worker yet.')}</p>
+            <p className="facts">{r.status === 'new' ? t('The office has not sent it out yet.') : r.status === 'review' ? t('{name} is finished. It waits for the weekly check.', { name: r.worker || t('The worker') }) : r.worker ? r.scheduledOn ? t('{name} has it, visit {day}.', { name: r.worker, day: showDay(r.scheduledOn, false) }) : t('{name} has it, no visit day yet.', { name: r.worker }) : t('Sent out, no worker yet.')}</p>
             {r.workDone && <p>{r.workDone}</p>}
             <Photos photos={r.photos} />
             <div className="acts"><a className="button primary" href={`#repair-${r.id}`}>{t('Open the work order')} <ArrowRight /></a><button className="quiet" onClick={() => onStory(r)}>{t('What happened so far')}</button></div>
