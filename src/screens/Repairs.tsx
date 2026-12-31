@@ -4,7 +4,7 @@ import { addNote, addPhotos, deleteRepair, finishWork, reopenRepair, sendBack, u
 import type { Data, Repair } from '@/data/types';
 import { daysBetween, money, plural, relative, showDay, today } from '@/lib/dates';
 import { noteShown, titleShown } from '@/lib/problems';
-import { byName, costOf, isStuck, missingFrom, unitName, workersOf } from '@/lib/logic';
+import { byName, costOf, isStuck, missingFrom, unitName, workersOf, callLink } from '@/lib/logic';
 import { CorrectRepair, EarlierVisits, TenantThen } from '@/ui/RepairExtras';
 import { REPAIR_TYPES, typeOf, type RepairType } from '@/lib/repairTypes';
 import { KindIcon } from '@/ui/kind';
@@ -263,8 +263,8 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
 
         <aside className="card about-job" aria-label={t('About this repair')}>
           <dl>
-            {unit && <div><dt>{t('Tenant')}</dt><dd>{unit.tenant || t('Vacant')}{unit.phone && <a href={`tel:${unit.phone}`}>{unit.phone}</a>}</dd></div>}
-            {manager && <div><dt>{t('Building manager')}</dt><dd>{manager.name}{manager.phone && <a href={`tel:${manager.phone}`}>{manager.phone}</a>}</dd></div>}
+            {unit && <div><dt>{t('Tenant')}</dt><dd>{unit.tenant || t('Vacant')}{unit.phone && <a href={callLink(unit.phone)}>{unit.phone}</a>}</dd></div>}
+            {manager && <div><dt>{t('Building manager')}</dt><dd>{manager.name}{manager.phone && <a href={callLink(manager.phone)}>{manager.phone}</a>}</dd></div>}
           </dl>
           <TenantThen repair={r} unit={unit} />
           <label className="field">{t('Type')}

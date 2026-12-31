@@ -372,3 +372,6 @@ export function workersOf(data: Data): string[] {
 /** The jobs a worker can have on their phone, the ones that were sent first. */
 export const jobsOut = (data: Data): Repair[] =>
   data.repairs.filter((r) => r.status === 'scheduled' && r.worker).sort((a, b) => Number(Boolean(b.toldOn)) - Number(Boolean(a.toldOn)));
+
+/** What a call link dials. People also type words behind a number, such as "(work)", and a phone would dial the letters. */
+export const callLink = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`;

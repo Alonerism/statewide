@@ -4,7 +4,7 @@ import { LIVE, closeRepair, markMissed, sendBack, updateRepair } from '@/data/st
 import type { Data, Manager, Repair } from '@/data/types';
 import { addDays, money, plural, relative, showDay, today } from '@/lib/dates';
 import { titleShown } from '@/lib/problems';
-import { unitName } from '@/lib/logic';
+import { unitName, callLink } from '@/lib/logic';
 import { Field, Form } from '@/ui/bits';
 import { Photos } from '@/ui/Photos';
 import { toast } from '@/ui/toast';
@@ -118,7 +118,7 @@ export function Check({ data, repairId }: { data: Data; /** The job to start at,
   });
   const answered = data.repairs.filter((r) => handled.includes(r.id) && r.status !== 'review');
   const closedNow = answered.filter((r) => r.status === 'done').length;
-  const phoneOf = (m: Manager) => m.phone ? <a className="button" href={`tel:${m.phone}`}><Phone /> {m.phone}</a>
+  const phoneOf = (m: Manager) => m.phone ? <a className="button" href={callLink(m.phone)}><Phone /> {m.phone}</a>
     : LIVE ? <a className="button quiet" href="#people">{t('Add a phone number')}</a> : <span className="facts">{t('No phone number')}</span>;
 
   return (
