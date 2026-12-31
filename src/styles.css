@@ -104,17 +104,31 @@ main { max-width: 1180px; margin: 20px auto 0; }
 .scene { position: relative; overflow: hidden; border-radius: 24px; background: linear-gradient(#cfe2ff, #edf4ff 70%); isolation: isolate; }
 .scene::after { content: ''; position: absolute; z-index: -1; inset: auto 0 0; height: var(--ground, 64px); background: #fff; border-top: 5px solid #a9c5f5; opacity: .92; }
 .sky { position: absolute; z-index: -1; inset: 0 0 var(--ground, 64px); width: 100%; height: calc(100% - var(--ground, 64px)); }
-.scene-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 26px 28px 0; }
-.scene-head p { margin-top: 4px; font-size: 17px; }
-.street-row { display: flex; flex-wrap: wrap; align-items: flex-end; margin-top: 30px; row-gap: 26px; }
-.street-row > a { flex: 1 1 auto; text-decoration: none; }
-.street-row .facade { position: relative; margin: 0 26px; width: fit-content; justify-self: center; transition: transform .18s ease-out; }
-.street-row > a { display: grid; }
-.street-row > a:hover .facade { transform: scale(1.04); transform-origin: bottom; }
-.plate { display: grid; height: 70px; align-content: center; text-align: center; background: #ffffffeb; border-top: 5px solid #a9c5f5; }
-.home .scene::after { display: none; }
-.home .sky { inset: 0 0 70px; height: calc(100% - 70px); }
-.plate b { font-size: 17px; }
+/* Home: every building on its street, and what needs the office beside it */
+.home { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 22px 36px; align-items: start; }
+.home > .title { grid-column: 1 / -1; }
+.beside { display: grid; gap: 30px; }
+.street-row { --per: 4; display: flex; flex-wrap: wrap; overflow: hidden; border-radius: 20px; }
+.street-row > a { display: grid; grid-template-rows: 1fr auto auto; flex: 0 0 calc(100% / var(--per)); padding-top: 14px; text-decoration: none; background: linear-gradient(#d3e4ff, #edf4ff); }
+.street-row > a > .facade { grid-row: 2; align-self: end; transform-origin: bottom; transition: transform .18s ease-out; }
+.street-row > a > .pin { grid-row: 1; align-self: end; }
+.street-row > a > .plate { grid-row: 3; }
+.street-row > a:hover .facade { transform: scale(1.05); }
+.street-row > a:hover .plate b { color: var(--blue); }
+.road { display: grid; align-items: end; flex: 1 1 0; background: linear-gradient(#d3e4ff, #edf4ff); }
+.plate { display: grid; height: 88px; align-content: start; justify-items: center; padding: 8px 6px 0; text-align: center; background: #fff; border-top: 5px solid #a9c5f5; }
+.plate b { font-size: 17px; line-height: 1.25; }
+.plate .vacant { justify-self: center; padding: 0 9px; font-size: 13.5px; }
+.buildings { container-type: inline-size; }
+.tight { --per: 6; }
+@container (width < 760px) { .tight { --per: 5; } }
+@container (width < 640px) { .tight { --per: 4; } }
+@container (width < 500px) { .tight { --per: 3; } }
+@container (width < 500px) { .street-row:not(.tight) { --per: 2; } }
+.tight .plate { height: 104px; }
+.tight .plate b { font-size: 15px; }
+.tight .plate small { font-size: 14px; }
+.tight .pin { min-width: 28px; height: 28px; border-width: 2px; }
 .pin { justify-self: center; margin-bottom: -4px; min-width: 32px; height: 32px; padding: 0 8px; display: grid; place-items: center; border-radius: 16px; border: 3px solid #fff; background: var(--blue); color: #fff; font-weight: 750; font-size: 15px; }
 .pin.urgent { background: var(--orange); color: #2b1200; }
 
@@ -147,12 +161,6 @@ main { max-width: 1180px; margin: 20px auto 0; }
 .large.many { --h: 42px; --gap: 10px; }
 .large.many .window { font-size: 15.5px; }
 .large .window { white-space: nowrap; }
-.small { --h: 13px; --gap: 5px; }
-.small .wall { padding: 9px 9px 0; }
-.street-row .small { margin: 0 14px; }
-.street-row a:has(.small) { flex: 1 1 21%; }
-.street-row a:has(.small) .plate { height: 84px; padding: 0 8px; }
-.street-row a:has(.small) .plate b { font-size: 15.5px; line-height: 1.25; }
 .stand { overflow-x: auto; padding: 0 10px; scrollbar-width: thin; }
 .large .window { font-size: 17px; border-radius: 6px; transition: transform .15s ease-out; }
 .large .window:hover { transform: scale(1.06); }
@@ -170,8 +178,6 @@ main { max-width: 1180px; margin: 20px auto 0; }
 .legend .urgent { background: var(--orange); }
 
 /* Home, below the street */
-.home { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 32px 48px; }
-.home .scene { grid-column: 1 / -1; }
 .home h2 { margin-bottom: 8px; }
 .todo > .quiet { margin-left: -12px; }
 .figures { display: grid; align-content: start; }
@@ -310,12 +316,9 @@ dialog > header { display: flex; align-items: center; justify-content: space-bet
   .side nav a { position: relative; flex-direction: column; justify-content: center; gap: 2px; min-height: 54px; padding: 0; font-size: 14px; }
   .side em { position: absolute; top: 2px; left: calc(50% + 8px); margin: 0; min-width: 20px; padding: 0 5px; }
   .page { padding: 4px 16px 110px; }
-  .home { grid-template-columns: minmax(0, 1fr); }
   .search { max-width: none; }
 }
 @media (max-width: 640px) {
-  .scene-head { padding: 20px 18px 0; }
-  .street-row .facade { margin: 0 14px; }
   .inside { grid-template-columns: minmax(0, 1fr); padding: 14px 20px var(--ground); }
   .about { padding: 0; }
   .large { --h: 50px; --gap: 10px; margin-inline: 8px; }
@@ -371,7 +374,6 @@ dialog > header { display: flex; align-items: center; justify-content: space-bet
 .fold summary:hover b { color: var(--blue); }
 .fold[open] summary { border-bottom: 2px solid var(--blue); }
 .fold .rows { margin-bottom: 18px; }
-@media (max-width: 640px) { .street-row a:has(.small) { flex-basis: 45%; } }
 .neighbors .button { white-space: nowrap; }
 .chips + .fold { margin-top: 14px; }
 .large.many .wall { max-height: 560px; overflow-y: auto; scrollbar-color: #ffffff80 #0000; scrollbar-width: thin; }
@@ -445,8 +447,6 @@ button.link { min-height: 0; padding: 0; border: 0; background: none; text-decor
 .vacant { justify-self: start; padding: 2px 11px; border-radius: 14px; background: var(--orange-soft); color: #8a3500; font-size: 14.5px; font-weight: 700; }
 .kind.apt { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
 
-/* Clouds stay clear of the greeting */
-.home .sky g:first-of-type { transform: translate(430px, 14px); }
 
 /* Apartments sit side by side where there is room */
 @media (min-width: 1100px) {
@@ -458,13 +458,7 @@ button.link { min-height: 0; padding: 0; border: 0; background: none; text-decor
   .inside.slim { padding: 8px 18px var(--ground); }
   .slim .about { padding-bottom: 12px; }
   .slim .about .acts button { width: 46px; padding: 0; gap: 0; font-size: 0; }
-  .home .sky g:first-of-type { display: none; }
   .title > .neighbors { flex: 1 1 100%; }
-  /* The street is one row to swipe, so what needs attention stays in reach. */
-  .street-row { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; margin-top: 18px; scrollbar-width: none; }
-  .street-row > a, .street-row a:has(.small) { flex: 1 0 auto; scroll-snap-align: start; }
-  .street-row a:has(.small) { max-width: 170px; }
-  .scene-head h1 { font-size: 26px; }
   .inside:not(.slim) .large { --h: 42px; --gap: 8px; }
 }
 @media (max-width: 640px) { .tabs:has(a:nth-child(4)) { justify-content: space-between; } .tabs:not(:has(a:nth-child(4))) { gap: 26px; } }
@@ -556,7 +550,6 @@ select { appearance: none; padding-right: 40px; text-overflow: ellipsis; backgro
 .viewbar select { padding-right: 34px; background-position: right 9px center; }
 .views .links { margin-top: 0; }
 .print { margin-left: -12px; }
-.home .scene-head p { max-width: 520px; }
 .large.long .wall { max-height: 306px; }
 .large:not(.long) .wall { max-height: none; }
 
@@ -601,8 +594,6 @@ select { appearance: none; padding-right: 40px; text-overflow: ellipsis; backgro
   .views .links svg { display: none; }
   .compare .picks select { flex: 1 1 0; }
   .large.long .wall { max-height: 236px; }
-  .home .scene-head .acts { flex-wrap: nowrap; }
-  .home .scene-head .acts button { padding: 0 12px; white-space: nowrap; }
 }
 .fold .place { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
 .fold summary > .num { flex: none; }
@@ -613,8 +604,6 @@ select { appearance: none; padding-right: 40px; text-overflow: ellipsis; backgro
   .urgent-now { gap: 10px; padding: 10px 10px 10px 14px; }
   .urgent-now small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 }
-/* Stretched over several rows of buildings, the clouds would hide them. */
-.scene.whole .sky g:first-of-type { display: none; }
 @media (max-width: 640px) { .card.next > .acts > .quiet { flex: 1 1 auto; padding: 0 6px; } }
 
 /* Apartments by state, the same everywhere: plain is occupied, light blue with a dashed edge is vacant, orange is a repair.
@@ -627,8 +616,6 @@ select { appearance: none; padding-right: 40px; text-overflow: ellipsis; backgro
 .legend .occupied { background: #143d94; }
 .legend .vacant-unit { background: #d9ebff; border: 2px dashed #7fa9ea; }
 .legend .open { background: #ffb47a; }
-.home .legend { margin: 0; padding: 4px 16px 14px; background: #ffffffeb; }
-.home .sky { inset: 0 0 110px; height: calc(100% - 110px); }
 .column > .legend { justify-content: flex-start; margin: 14px 0 6px; }
 .column > .legend .occupied { background: #fff; border: 1.5px solid #c5d4ef; }
 .vacant { background: #d9ebff; color: var(--blue-dark); }
@@ -647,3 +634,26 @@ select { appearance: none; padding-right: 40px; text-overflow: ellipsis; backgro
   .flats > li > a:has(.tag) > .grow { flex: 1 1 calc(100% - 170px); }
   .flats > li > a > .tag { order: 3; margin-left: 66px; }
 }
+
+@media (min-width: 1021px) { .beside .go { display: none; } }
+@media (max-width: 1020px) {
+  .home { grid-template-columns: minmax(0, 1fr); }
+  .home > .title { order: -2; }
+  .beside { display: contents; }
+  .home .todo { order: -1; }
+}
+@media (max-width: 640px) {
+  .home > .title { flex-wrap: nowrap; align-items: flex-start; }
+  .home > .title > button { flex: none; padding: 0 12px; }
+}
+
+/* Small fronts, so every building fits on Home */
+.small { --h: 9px; --gap: 3px; }
+.small .wall { padding: 7px 7px 0; }
+.small .window { border-radius: 2px; box-shadow: none; }
+.small .window.urgent { box-shadow: 0 0 0 2px #fff; }
+.small .street { height: 20px; }
+.small .street i { width: 13px; height: 15px; }
+.small .roof { height: 8px; margin: 12px -4px 0; }
+.buildings > .legend { justify-content: flex-start; margin: 0 0 12px; }
+@container (width < 500px) { .tight .plate { height: 122px; } }
