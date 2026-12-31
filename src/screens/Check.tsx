@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { Check as Tick, ChevronDown, Phone, PhoneMissed } from 'lucide-react';
+import { ArrowRight, Check as Tick, ChevronDown, Phone, PhoneMissed } from 'lucide-react';
 import { LIVE, closeRepair, markMissed, sendBack, updateRepair } from '@/data/store';
-import type { Data, Repair } from '@/data/types';
+import type { Data, Manager, Repair } from '@/data/types';
 import { addDays, money, plural, relative, showDay, today } from '@/lib/dates';
 import { unitName } from '@/lib/logic';
 import { Field, Form } from '@/ui/bits';
 import { Photos } from '@/ui/Photos';
 import { toast } from '@/ui/toast';
 import { useKept } from '@/ui/useKept';
+import './check.css';
 
 /** Back to the check, with the report and the manager's answer as they were. */
 const reopenCheck = (r: Repair) => updateRepair(r.id, { status: 'review', doneOn: null, managerSays: r.managerSays ?? '' });
@@ -34,7 +35,7 @@ export function Verdict({ repair: r, onDone }: { repair: Repair; onDone?: () => 
   return (
     <>
       <CameBack repair={r} />
-      {r.workDone && <p>{r.workDone}</p>}
+      {r.workDone && <p className="reported"><small>What was done</small>{r.workDone}</p>}
       <p className="facts">{facts}</p>
       {r.managerSays && <p><span className={`tag ${r.managerSays === 'yes' ? 'yes' : 'urgent'}`}>The manager says it is {r.managerSays === 'yes' ? 'fixed' : 'not fixed'}</span></p>}
       {reason === null ? (
@@ -87,33 +88,56 @@ export function Check({ data }: { data: Data }) {
     markMissed(id);
     setPicked(null);
   };
+  /** Whoever did not pick up comes last. */
+  const nextCall = toCall.find((g) => g.m && !missedOn(g.id)) ?? toCall.find((g) => g.m);
+  const goTo = (id: string) => {
+    setPicked(id);
+    // The call above folds up first, which moves everything.
+    requestAnimationFrame(() => {
+      const who = document.getElementById(`call-${id}`);
+      who?.scrollIntoView({ block: 'start' });
+      who?.querySelector<HTMLElement>('.who')?.focus({ preventScroll: true });
+    });
+  };
+  /** Managers without finished work, so it is clear that nobody was forgotten. */
+  const quiet = data.managers.filter((m) => !groups.some((g) => g.m === m)).map((m) => {
+    const others = data.managers.filter((o) => o !== m && o.buildingIds.some((b) => m.buildingIds.includes(b)));
+    const open = data.repairs.filter((r) => r.status !== 'done' && m.buildingIds.includes(r.buildingId)).length;
+    return { m, detail: [open ? plural(open, 'open job') : 'No open jobs', others.length && `shares buildings with ${others.map((o) => o.name).join(', ')}`].filter(Boolean).join(', ') };
+  });
+  const answered = data.repairs.filter((r) => handled.includes(r.id) && r.status !== 'review');
+  const closedNow = answered.filter((r) => r.status === 'done').length;
+  const phoneOf = (m: Manager) => m.phone ? <a className="button" href={`tel:${m.phone}`}><Phone /> {m.phone}</a>
+    : LIVE ? <a className="button quiet" href="#people">Add a phone number</a> : <span className="facts">No phone number</span>;
 
   return (
     <main className="column">
       <h1>Weekly check</h1>
-      <p className="facts">{finished.length ? `${plural(finished.length, 'finished job')} to check, ${plural(toCall.filter((g) => g.m).length, 'manager')} left to call.`
-        : data.repairs.length ? 'Everything finished has been checked.' : 'No repairs recorded yet. Finished work shows up here by itself.'}</p>
+      {!finished.length && answered.length > 0
+        ? <p className="all-checked" role="status"><Tick aria-hidden /> <span><b>All done.</b> {closedNow} closed, {answered.length - closedNow} still open.</span></p>
+        : <p className="facts">{finished.length ? `${plural(finished.length, 'finished job')} to check, ${plural(toCall.filter((g) => g.m).length, 'manager')} left to call.`
+        : data.repairs.length ? 'Everything finished has been checked.' : 'No repairs recorded yet. Finished work shows up here by itself.'}</p>}
       {!groups.length && data.repairs.length > 0 && <p className="empty">Finished work shows up here by itself.</p>}
       {groups.map(({ m, id, list, left, waiting }) => {
         const sure = left.filter((r) => r.managerSays === 'yes');
         const shown = open === id;
         return (
-          <section className={`call ${shown ? '' : 'folded'}`} key={id}>
+          <section className={`call ${shown ? '' : 'folded'}`} key={id} id={`call-${id}`}>
             <header>
               <button className="who" aria-expanded={shown} onClick={() => setPicked(shown ? '' : id)}>
                 <ChevronDown aria-hidden />
                 <span><b>{m?.name ?? 'No manager set'}</b><small>{left.length ? `${plural(left.length, 'job')} to check` : 'All checked'}</small></span>
               </button>
               {!left.length ? <span className="tag yes">Done</span> : missedOn(id) && <span className="tag review">No answer, {missedOn(id)}</span>}
-              {m?.phone && <a className="button" href={`tel:${m.phone}`}><Phone /> {m.phone}</a>}
+              {m && phoneOf(m)}
+              {shown && m && left.length > 0 && <button onClick={() => noAnswer(id)}><PhoneMissed /> No answer</button>}
             </header>
             {shown && (
               <>
                 {!m && <p className="facts">Nobody is set as the manager of these buildings{LIVE && <>. <a href="#people">Choose one on the People page</a></>}.</p>}
-                {(m && left.length > 0 || sure.length > 1) && (
+                {sure.length > 1 && (
                   <div className="acts">
-                    {sure.length > 1 && <button onClick={() => { sure.forEach(closeRepair); done(id, sure.map((r) => r.id)); toast(`${sure.length} closed`, () => sure.forEach(reopenCheck)); }}><Tick /> Close the {sure.length} the manager confirmed</button>}
-                    {m && left.length > 0 && <button className="quiet" onClick={() => noAnswer(id)}><PhoneMissed /> No answer</button>}
+                    <button onClick={() => { sure.forEach(closeRepair); done(id, sure.map((r) => r.id)); toast(`${sure.length} closed`, () => sure.forEach(reopenCheck)); }}><Tick /> Close the {sure.length} the manager confirmed</button>
                   </div>
                 )}
                 {list.map((r) => {
@@ -128,11 +152,13 @@ export function Check({ data }: { data: Data }) {
                     <article className="card" key={r.id}>
                       <div><h3><a href={`#repair-${r.id}`}>{r.title}</a></h3><small>{place(r)}</small></div>
                       {others.length > 0 && <p className="facts">Also manages this building: {others.map((o) => [o.name, o.phone].filter(Boolean).join(', ')).join('. ')}</p>}
+                      <p className="reported"><small>Reported {relative(r.reportedOn)}</small>{r.details}</p>
                       <Photos photos={r.photos} />
                       <Verdict repair={r} onDone={() => done(id, [r.id])} />
                     </article>
                   );
                 })}
+                {!left.length && nextCall && <button className="primary next-call" onClick={() => goTo(nextCall.id)}>{missedOn(nextCall.id) ? `Try ${nextCall.m!.name} again` : `Next, call ${nextCall.m!.name}`} <ArrowRight /></button>}
                 {waiting.length > 0 && (
                   <details className="fold">
                     <summary><b>Not finished yet</b><span className="num">{waiting.length}</span></summary>
@@ -144,6 +170,12 @@ export function Check({ data }: { data: Data }) {
           </section>
         );
       })}
+      {quiet.length > 0 && data.repairs.length > 0 && (
+        <details className="fold done-jobs">
+          <summary><b>Managers with nothing to check</b><span className="num">{quiet.length}</span></summary>
+          <ul className="rows">{quiet.map(({ m, detail }) => <li key={m.id}><div><span className="grow"><b>{m.name}</b><small>{detail}</small></span>{phoneOf(m)}</div></li>)}</ul>
+        </details>
+      )}
       {closed.length > 0 && (
         <details className="fold done-jobs">
           <summary><b>Closed, finished in the last 2 weeks</b><span className="num">{closed.length}</span></summary>

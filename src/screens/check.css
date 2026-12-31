@@ -1,0 +1,15 @@
+/* The weekly check */
+.call { scroll-margin-top: 16px; }
+.reported { display: grid; gap: 2px; }
+.next-call { margin-bottom: 6px; }
+.all-checked { display: flex; align-items: center; gap: 12px; margin-top: 20px; padding: 16px 20px; border-radius: 16px; background: #dff3e4; color: #0b4a22; }
+.all-checked svg { flex: none; }
+.done-jobs + .done-jobs { margin-top: 0; }
+.all-checked + .call.folded { margin-top: 20px; }
+@media (max-width: 640px) {
+  .call:not(.folded) > header .who { flex-basis: 100%; }
+  .call:not(.folded) > header .button, .call:not(.folded) > header button:not(.who) { flex: 1 1 130px; }
+  .call .card.answered { flex-wrap: nowrap; gap: 8px; }
+  .call .card.answered > div { flex: 1 1 0; min-width: 0; }
+  .call .card.answered > button { padding: 0 6px; }
+}
