@@ -4,7 +4,7 @@ import { LIVE, finishWork, markStuck, resetSample, setViewer, useData, useSessio
 import { MOST_HITS, addressLine, jobsOut, search } from '@/lib/logic';
 import { titleShown } from '@/lib/problems';
 import { phone } from '@/data/phone';
-import { useRoute } from '@/lib/route';
+import { arriveAt, useRoute } from '@/lib/route';
 import { ChoosePassword, EnterWithLink, Loading, SignIn } from '@/screens/Account';
 import { Apartments } from '@/screens/Apartments';
 import { BuildingPage } from '@/screens/BuildingPage';
@@ -135,7 +135,7 @@ function Office({ route }: { route: string }) {
   // Picking a filter on the Review page changes the address too, but it is still the same page.
   const place = page === 'review' ? route.split('?')[0] : route;
   useEffect(() => {
-    scrollTo(0, 0);
+    scrollTo(0, arriveAt());
   }, [place]);
   // Whoever does the weekly check starts there. Home stays one click away.
   const startsAtCheck = me?.opensOn === 'check';

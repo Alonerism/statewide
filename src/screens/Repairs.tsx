@@ -9,7 +9,8 @@ import { CorrectRepair, EarlierVisits, TenantThen } from '@/ui/RepairExtras';
 import { REPAIR_TYPES, typeOf, type RepairType } from '@/lib/repairTypes';
 import { KindIcon } from '@/ui/kind';
 import { go } from '@/lib/route';
-import { Back, DeleteButton, Dialog, Field, Form, Status } from '@/ui/bits';
+import { CameFrom } from '@/ui/CameFrom';
+import { DeleteButton, Dialog, Field, Form, Status } from '@/ui/bits';
 import { PhotoInput, Photos } from '@/ui/Photos';
 import { VisitCalendar, WorkerBoard } from '@/ui/RepairViews';
 import { FinishForm, WorkForm } from '@/ui/forms';
@@ -194,7 +195,7 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
 
   return (
     <main className="column">
-      {r.status === 'new' || r.status === 'scheduled' ? <Back href="repairs">{t('Open repairs')}</Back> : <Back href={home}>{unit ? t('{building}, apt {label}', { building: building.name, label: unit.label }) : building.name}</Back>}
+      <CameFrom data={data} {...(r.status === 'done' ? { href: home, label: unit ? t('{building}, apt {label}', { building: building.name, label: unit.label }) : building.name } : { href: 'repairs', label: t('Open repairs') })} />
       <div className="title lead">
         <KindIcon title={r.title} type={r.type} hot={r.urgent && r.status !== 'done'} />
         <div className="grow">
