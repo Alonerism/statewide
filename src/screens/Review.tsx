@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Building2, ChevronLeft, ChevronRight, Download, HardHat, Images } from 'lucide-react';
-import type { Building, Data, Repair } from '@/data/types';
+import type { Data, Repair } from '@/data/types';
 import { money, plural, showDay, today } from '@/lib/dates';
 import { titleShown } from '@/lib/problems';
-import { byLabel, costOf, unitName } from '@/lib/logic';
+import { byLabel, byName, codeName, costOf, unitName } from '@/lib/logic';
 import { currentLanguage, say, t } from '@/lib/language';
 import { zipShots } from '@/lib/photoFiles';
 import { REPAIR_TYPES, SHORT_TYPES } from '@/lib/repairTypes';
 import {
-  albumsOf, allShots, byCode, ENOUGH, PERIODS, pickShots, readReview, reviewAddress, reviewBuildings, reviewUnits, reviewWorkers, sameName, withCode,
+  albumsOf, allShots, ENOUGH, PERIODS, pickShots, readReview, reviewAddress, reviewBuildings, reviewUnits, reviewWorkers, sameName,
   type BuildingRow, type Cell, type Figure, type PhotoKind, type ReviewPick, type Shot, type Verdict, type WorkerRow,
 } from '@/lib/review';
 import { go } from '@/lib/route';
 import { repairDay } from '@/lib/timeline';
+import { BuildingName } from '@/ui/BuildingName';
 import { Back, Dialog, Status } from '@/ui/bits';
 import { KindIcon, typeIcons } from '@/ui/kind';
 import './review.css';
@@ -45,8 +46,6 @@ export function Review({ data, route }: { data: Data; route: string }) {
     </main>
   );
 }
-
-const Named = ({ building: b }: { building: Building | undefined }) => <>{b?.code && <span className="code">{b.code}</span>} {b?.name}</>;
 
 function Period({ pick, set }: Omit<Props, 'data'>) {
   const exact = pick.from || pick.to;
@@ -86,7 +85,7 @@ function PhotoWall({ data, pick, set }: Props) {
   const months = [...new Set(shots.slice(0, limit).map((s) => s.photo.on.slice(0, 7)))];
   const openBuilding = (building: string) => { set({ building, unit: '' }); scrollTo(0, 0); };
   // Only what has photos can be picked, and what is picked already stays in the list.
-  const buildings = data.buildings.filter((b) => b.id === pick.building || all.some((s) => s.repair.buildingId === b.id)).sort(byCode);
+  const buildings = data.buildings.filter((b) => b.id === pick.building || all.some((s) => s.repair.buildingId === b.id)).sort(byName);
   const units = data.units.filter((u) => u.buildingId === pick.building && (u.id === pick.unit || all.some((s) => s.repair.unitId === u.id))).sort(byLabel);
   const workers = new Map<string, string>();
   for (const name of [...all.map((s) => s.worker), pick.worker]) if (name.trim() && !workers.has(sameName(name))) workers.set(sameName(name), name.trim());
@@ -112,7 +111,7 @@ function PhotoWall({ data, pick, set }: Props) {
       <div className="picks five">
         <select aria-label={t('Building')} value={pick.building} onChange={(e) => set({ building: e.target.value, unit: '' })}>
           <option value="">{t('All buildings')}</option>
-          {buildings.map((b) => <option key={b.id} value={b.id}>{withCode(b)}</option>)}
+          {buildings.map((b) => <option key={b.id} value={b.id}>{codeName(b)}</option>)}
         </select>
         <select aria-label={t('Apartment')} value={pick.unit} disabled={!pick.building} onChange={(e) => set({ unit: e.target.value })}>
           <option value="">{t('All apartments')}</option>
@@ -143,11 +142,11 @@ function PhotoWall({ data, pick, set }: Props) {
       {pick.by === 'date' ? months.map((month) => (
         <section className="album" key={month}>
           <header><h2>{new Date(`${month}-15T12:00`).toLocaleDateString(currentLanguage() === 'es' ? 'es-US' : 'en-US', { month: 'long', year: 'numeric' })}</h2></header>
-          {wall(shots.slice(0, limit).filter((s) => s.photo.on.startsWith(month)), (s) => [unitName(data, s.repair.unitId), withCode(s.building)].join(', '))}
+          {wall(shots.slice(0, limit).filter((s) => s.photo.on.startsWith(month)), (s) => [unitName(data, s.repair.unitId), codeName(s.building)].join(', '))}
         </section>
       )) : pick.building ? (
         <>
-          {albums.length > 0 && <div className="one-building"><Back href={reviewAddress({ ...pick, building: '', unit: '' })}>{t('All buildings')}</Back><h2><Named building={albums[0].building} /></h2></div>}
+          {albums.length > 0 && <div className="one-building"><Back href={reviewAddress({ ...pick, building: '', unit: '' })}>{t('All buildings')}</Back><h2><BuildingName building={albums[0].building} /></h2></div>}
           {albums.map((a) => {
             const list = a.shots.filter((s) => at.get(s)! < limit);
             return list.length > 0 && (
@@ -161,7 +160,7 @@ function PhotoWall({ data, pick, set }: Props) {
       ) : albums.map((a) => (
         <section className="album" key={a.id}>
           <header>
-            <h2><Named building={a.building} /></h2>
+            <h2><BuildingName building={a.building} /></h2>
             <button className="quiet" onClick={() => openBuilding(a.id)}>{t('See all {n}', { n: a.shots.length })} <ChevronRight /></button>
           </header>
           {wall(a.shots.slice(0, ROW), (s) => `${unitName(data, s.repair.unitId)}, ${showDay(s.photo.on, false)}`, true)}
@@ -195,7 +194,7 @@ function BigPhoto({ data, shots, all, at, onAt }: { data: Data; shots: Shot[]; a
             {same.map((x) => <button key={x.photo.id} aria-pressed={x.photo.id === s.photo.id} onClick={() => setOther(x)}><img src={x.photo.url} alt="" /><small>{t(kindNames[x.kind])}</small></button>)}
           </div>
         )}
-        <p>{withCode(s.building)}, {unitName(data, s.repair.unitId)}{s.worker && `. ${t('Worker')}: ${s.worker}`}{cost !== null && `. ${t('Material')}: ${money(cost)}`}.</p>
+        <p>{codeName(s.building)}, {unitName(data, s.repair.unitId)}{s.worker && `. ${t('Worker')}: ${s.worker}`}{cost !== null && `. ${t('Material')}: ${money(cost)}`}.</p>
         {s.repair.workDone && <p className="facts">{s.repair.workDone}</p>}
         <a className="button" href={`#repair-${s.repair.id}`}>{t('Open this repair')}</a>
       </div>
@@ -323,7 +322,7 @@ function OneWorker({ data, row, pick }: { data: Data; row: WorkerRow; pick: Revi
               <KindIcon title={j.repair.title} type={j.repair.type} />
               <span className="grow">
                 <b>{titleShown(j.repair.title)}</b>
-                <small>{showDay(j.on)}. {withCode(data.buildings.find((b) => b.id === j.repair.buildingId))}, {unitName(data, j.repair.unitId)}.{j.why && ` ${t(j.why)}`}</small>
+                <small>{showDay(j.on)}. {codeName(data.buildings.find((b) => b.id === j.repair.buildingId))}, {unitName(data, j.repair.unitId)}.{j.why && ` ${t(j.why)}`}</small>
               </span>
               {j.cameBack ? <span className="tag worse">{t('Came back')}</span> : j.cost !== null && <span className="num">{money(j.cost)}</span>}
             </a>
@@ -341,7 +340,7 @@ function OneWorker({ data, row, pick }: { data: Data; row: WorkerRow; pick: Revi
 function standing(rows: BuildingRow[]): string {
   const found = rows.flatMap((row) => row.cells.filter((c) => c.stands).map((c) => ({ row, c }))).sort((a, b) => a.c.chance - b.c.chance).slice(0, 2);
   if (!found.length) return t('No building stands out for its size');
-  return found.map(({ row, c }) => (c.stands === 'more' ? t('{building} had more repairs than usual: {kind}', { building: withCode(row.building), kind: typeWords(c.type) }) : t('{building} had fewer repairs than usual: {kind}', { building: withCode(row.building), kind: typeWords(c.type) }))).join('. ');
+  return found.map(({ row, c }) => (c.stands === 'more' ? t('{building} had more repairs than usual: {kind}', { building: codeName(row.building), kind: typeWords(c.type) }) : t('{building} had fewer repairs than usual: {kind}', { building: codeName(row.building), kind: typeWords(c.type) }))).join('. ');
 }
 
 function Buildings({ data, pick, set }: Props) {
@@ -350,7 +349,7 @@ function Buildings({ data, pick, set }: Props) {
   const rows = reviewBuildings(data, pick);
   const some = rows.some((r) => r.total.length);
   const units = reviewUnits(data, pick, pick.type);
-  const says = (row: BuildingRow, c: Cell) => `${withCode(row.building)}, ${typeName(c.type)}: ${plural(c.repairs.length, 'repair')}${c.level ? `, ${t('more than usual for its size')}` : ''}`;
+  const says = (row: BuildingRow, c: Cell) => `${codeName(row.building)}, ${typeName(c.type)}: ${plural(c.repairs.length, 'repair')}${c.level ? `, ${t('more than usual for its size')}` : ''}`;
   if (!some) return <><div className="picks"><Period pick={pick} set={set} /></div><p className="empty">{t('No repairs in this time.')}</p></>;
   return (
     <>
@@ -368,10 +367,10 @@ function Buildings({ data, pick, set }: Props) {
           <tbody>
             {rows.map((row) => (
               <tr key={row.building.id}>
-                <th scope="row"><a href={`#building-${row.building.id}-compare`}><span><Named building={row.building} /></span><small>{plural(row.size, 'apartment')}</small></a></th>
+                <th scope="row"><a href={`#building-${row.building.id}-compare`}><span><BuildingName building={row.building} /></span><small>{plural(row.size, 'apartment')}</small></a></th>
                 {row.cells.map((c) => (
                   <td key={c.type}>
-                    {c.repairs.length ? <button className={`level-${c.level}`} aria-label={says(row, c)} title={says(row, c)} onClick={() => setOpen({ title: `${withCode(row.building)}: ${typeName(c.type)}`, repairs: c.repairs })}>{c.repairs.length}</button> : <span className="zero">0</span>}
+                    {c.repairs.length ? <button className={`level-${c.level}`} aria-label={says(row, c)} title={says(row, c)} onClick={() => setOpen({ title: `${codeName(row.building)}: ${typeName(c.type)}`, repairs: c.repairs })}>{c.repairs.length}</button> : <span className="zero">0</span>}
                   </td>
                 ))}
                 <td><b>{row.total.length}</b></td>
@@ -391,7 +390,7 @@ function Buildings({ data, pick, set }: Props) {
             <li key={u.unit.id}>
               <a href={`#unit-${u.unit.id}`}>
                 <span className="kind apt">{u.unit.label}</span>
-                <span className="grow"><b>{withCode(u.building)}</b><small>{u.types.map((x) => `${typeName(x.type)}: ${x.count}`).join('. ')}{cost > 0 && `. ${t('Material')}: ${money(Math.round(cost))}`}</small></span>
+                <span className="grow"><b>{codeName(u.building)}</b><small>{u.types.map((x) => `${typeName(x.type)}: ${x.count}`).join('. ')}{cost > 0 && `. ${t('Material')}: ${money(Math.round(cost))}`}</small></span>
                 <span className="num">{plural(u.repairs.length, 'repair')}</span>
               </a>
             </li>

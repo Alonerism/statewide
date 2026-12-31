@@ -9,7 +9,6 @@
 .album > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; margin-bottom: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
 .album > header h2, .one-building h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .album > header .quiet { flex: none; margin-right: -12px; }
-.review .code { color: var(--blue); font-weight: 800; }
 .one-building { margin-top: 18px; }
 .one-building + .album > header { border: 0; }
 /* Every filter keeps its place and its size, whatever is picked. */

@@ -2,6 +2,7 @@ import type { Building, Data, Day, Photo, Repair, Unit } from '@/data/types';
 import { addMonths, daysBetween, today } from './dates';
 import { say } from './language';
 import { REPAIR_TYPES, typeOf, type RepairType } from './repairTypes';
+import { byName } from './logic';
 import { repairDay } from './timeline';
 
 // What the office looks up on the Review page: photos and receipts, workers, and buildings.
@@ -68,11 +69,6 @@ export function reviewAddress(pick: Partial<ReviewPick>): string {
   // The page's address is decoded once before it gets here, so a name such as "Smith & Sons" is encoded twice.
   return `review-${tab}${query && `?${encodeURIComponent(query)}`}`;
 }
-
-/** The office knows buildings by their code. Those without one come last. */
-export const byCode = (a: Building, b: Building) =>
-  Number(!a.code) - Number(!b.code) || a.code.localeCompare(b.code, 'en', { numeric: true }) || a.name.localeCompare(b.name, 'en', { numeric: true });
-export const withCode = (b: Building | undefined) => [b?.code, b?.name].filter(Boolean).join(' · ');
 
 /** Names are typed by hand, so "manny " and "Manny" are one person. */
 export const sameName = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -143,7 +139,7 @@ export function albumsOf(shots: Shot[], byUnit: boolean): Album[] {
   // Work on the whole building comes before its apartments.
   return [...albums.values()].sort((a, b) =>
     byUnit ? Number(b.id === 'whole') - Number(a.id === 'whole') || (a.unit?.label ?? '').localeCompare(b.unit?.label ?? '', 'en', { numeric: true })
-      : a.building && b.building ? byCode(a.building, b.building) : Number(!a.building) - Number(!b.building));
+      : a.building && b.building ? byName(a.building, b.building) : Number(!a.building) - Number(!b.building));
 }
 
 // Fair comparisons. A difference is only named when chance alone would show it less than 1 time in 20.
