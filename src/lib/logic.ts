@@ -133,7 +133,12 @@ export function floorOf(label: string): number | null {
 export const byLabel = (a: Unit, b: Unit) =>
   a.label.localeCompare(b.label, 'en', { numeric: true, sensitivity: 'base' });
 
-export const byName = (a: Building, b: Building) => a.name.localeCompare(b.name, 'en', { numeric: true });
+/** The order for every list of buildings: by the office's own code. Those without one come last, by name. */
+export const byName = (a: Building, b: Building) =>
+  Number(!a.code.trim()) - Number(!b.code.trim()) || a.code.trim().localeCompare(b.code.trim(), 'en', { numeric: true }) || a.name.localeCompare(b.name, 'en', { numeric: true });
+
+/** "690 · 9040 Main St", for dropdowns, messages and sentences. On a page, use <BuildingName>. No code, no number. */
+export const codeName = (b: Pick<Building, 'code' | 'name'> | undefined) => (b ? [b.code.trim(), b.name].filter(Boolean).join(' · ') : '');
 
 /** Many buildings without insurance become one line, so they don't push everything else out of sight. */
 export function groupUninsured(alerts: Alert[]): Alert[] {

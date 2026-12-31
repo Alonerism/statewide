@@ -14,6 +14,9 @@ export const REPAIR_TYPES = [
 
 export type { RepairType };
 
+/** For narrow places, such as table headings and totals. */
+export const SHORT_TYPES: Record<RepairType, string> = { water: say('Water'), heat: say('Heat'), power: say('Power'), appliance: say('Appliances'), door: say('Doors'), shell: say('Walls, roof'), other: say('Other') };
+
 /** First match wins, so the more telling words come first. */
 const words: [RegExp, RepairType][] = [
   [/\b(roof|gutter|exterior)/i, 'shell'],
@@ -37,3 +40,6 @@ export const guessType = (title: string): RepairType => words.find(([re]) => re.
 
 /** What the office chose, or else a guess from the title. */
 export const typeOf = (r: Pick<Repair, 'title' | 'type'>): RepairType => r.type || guessType(r.title);
+
+/** Gives anything the color of a repair's kind: `<li className={`kind-card ${typeClass(r)}`}>`. */
+export const typeClass = (r: { title: string; type?: RepairType | '' }) => `type-${typeOf(r)}`;

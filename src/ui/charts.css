@@ -1,12 +1,4 @@
-/* Repairs over time, and comparisons. Orange stays for what needs the office, so no type uses it. */
-.type-water { --type: #1557e0; --on-type: #fff; }
-.type-heat { --type: #c2185b; --on-type: #fff; }
-.type-power { --type: #e0a800; --on-type: var(--ink); }
-.type-appliance { --type: #6a4ce2; --on-type: #fff; }
-.type-door { --type: #00b894; --on-type: var(--ink); }
-.type-shell { --type: #008a17; --on-type: #fff; }
-.type-other { --type: #6d7b95; --on-type: #fff; }
-
+/* Repairs over time, and comparisons. The colors of the kinds are in kinds.css. */
 .timeline { --names: 214px; margin: 22px 0 34px; }
 .ranges { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: #f1f5fd; }
 .ranges button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--soft); font-size: 15px; }

@@ -36,4 +36,8 @@ export const shared: Record<string, string> = {
   'StateWide is not answering. Try again in a minute.': 'StateWide no responde. Intente otra vez en un minuto.',
   'Something went wrong.': 'Algo salió mal.',
   Undo: 'Deshacer', Undone: 'Deshecho', OK: 'OK',
+  'Each kind and the total': 'Cada tipo y el total',
+  'Total': 'Total',
+  'Repairs count material only': 'De las reparaciones solo se cuenta el material',
+  '{repairs} without a cost': '{repairs} sin costo',
 };

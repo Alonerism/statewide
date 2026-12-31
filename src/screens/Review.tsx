@@ -6,7 +6,7 @@ import { titleShown } from '@/lib/problems';
 import { byLabel, costOf, unitName } from '@/lib/logic';
 import { currentLanguage, say, t } from '@/lib/language';
 import { zipShots } from '@/lib/photoFiles';
-import { REPAIR_TYPES } from '@/lib/repairTypes';
+import { REPAIR_TYPES, SHORT_TYPES } from '@/lib/repairTypes';
 import {
   albumsOf, allShots, byCode, ENOUGH, PERIODS, pickShots, readReview, reviewAddress, reviewBuildings, reviewUnits, reviewWorkers, sameName, withCode,
   type BuildingRow, type Cell, type Figure, type PhotoKind, type ReviewPick, type Shot, type Verdict, type WorkerRow,
@@ -337,8 +337,6 @@ function OneWorker({ data, row, pick }: { data: Data; row: WorkerRow; pick: Revi
 
 // Buildings and apartments
 
-const shortTypes = { water: say('Water'), heat: say('Heat'), power: say('Power'), appliance: say('Appliances'), door: say('Doors'), shell: say('Walls, roof'), other: say('Other') };
-
 /** The clearest differences in words. */
 function standing(rows: BuildingRow[]): string {
   const found = rows.flatMap((row) => row.cells.filter((c) => c.stands).map((c) => ({ row, c }))).sort((a, b) => a.c.chance - b.c.chance).slice(0, 2);
@@ -363,7 +361,7 @@ function Buildings({ data, pick, set }: Props) {
           <thead>
             <tr>
               <th scope="col">{t('Building')}</th>
-              {REPAIR_TYPES.map((x) => { const Icon = typeIcons[x.id]; return <th scope="col" key={x.id}><span className={`type-${x.id}`}><Icon aria-hidden /> {t(shortTypes[x.id])}</span></th>; })}
+              {REPAIR_TYPES.map((x) => { const Icon = typeIcons[x.id]; return <th scope="col" key={x.id}><span className={`type-${x.id}`}><Icon aria-hidden /> {t(SHORT_TYPES[x.id])}</span></th>; })}
               <th scope="col">{t('All#total')}</th>
             </tr>
           </thead>

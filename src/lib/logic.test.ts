@@ -3,7 +3,7 @@ import { sampleData } from '@/data/sample';
 import type { Data, Policy, Reminder, Unit } from '@/data/types';
 import { addDays, addMonths, daysBetween, today, twelveMonths } from './dates';
 import { renewalDraft } from './insurance';
-import { addressLine, callLink, evenRows, floorOf, floors, getAlerts, getHistory, groupChecks, groupUninsured, missingFrom, nextDue, parseUnits, search, unitLight } from './logic';
+import { addressLine, byName, callLink, codeName, evenRows, floorOf, floors, getAlerts, getHistory, groupChecks, groupUninsured, missingFrom, nextDue, parseUnits, search, unitLight } from './logic';
 
 const NOW = '2026-12-30';
 const empty: Data = {
@@ -204,5 +204,16 @@ describe('call links', () => {
   it('dial only the number, whatever was typed behind it', () => {
     expect(callLink('(818) 555-0114 (work)')).toBe('tel:8185550114');
     expect(callLink('+1 818 555 0114')).toBe('tel:+18185550114');
+  });
+});
+
+describe('building codes', () => {
+  const b = (code: string, name: string) => ({ id: name, code, name, address: '', notes: '', color: 0 });
+  it('shows the code before the name, and never makes one up', () => {
+    expect(codeName(b('620', '10 Main St'))).toBe('620 · 10 Main St');
+    expect(codeName(b(' ', '10 Main St'))).toBe('10 Main St');
+  });
+  it('sorts by code, and puts buildings without one last', () => {
+    expect([b('', 'A St'), b('620', 'B St'), b('127', 'Z St')].sort(byName).map((x) => x.name)).toEqual(['Z St', 'B St', 'A St']);
   });
 });
