@@ -5,9 +5,10 @@ import { markKinds } from '@/lib/marks';
 import { showIn, t, type Language } from '@/lib/language';
 import { newId } from './ids';
 import { listenToPage, phone, tellPage } from './phone';
+import { keepPaper } from './papers';
 import { sampleData } from './sample';
 import { LIVE, startSync, toBlob, type Saved, type Session } from './sync';
-import type { Building, Data, Day, ImportColumns, MarkKind, Note, Photo, Policy, Reminder, Repair, Unit, UnitMark, User, Worker } from './types';
+import type { Building, Data, Day, ImportColumns, InsuranceUpdates, MarkKind, Note, Photo, Policy, Reminder, Repair, Unit, UnitMark, User, Worker } from './types';
 
 /**
  * Everything the screens read and change. Changes show at once. In the production build they are also
@@ -83,6 +84,7 @@ function merge(saved: Saved[]) {
       reminders: upsertAll(data.reminders, s.reminders),
       managers: upsertAll(data.managers, s.managers),
       markKinds: s.markKinds ?? data.markKinds,
+      updates: s.updates ?? data.updates,
     };
   }
   tell();
@@ -352,7 +354,7 @@ export function deleteRepair(id: string) {
 
 // Insurance and dates
 
-type PolicyExtras = 'renewalStartedOn' | 'closedOn' | 'notes' | 'files';
+type PolicyExtras = 'renewalStartedOn' | 'closedOn' | 'notes' | 'files' | 'insured' | 'lender' | 'covers';
 /** The extras can be left out. They then stay as they were. */
 export type PolicyDraft = Omit<Draft<Policy>, PolicyExtras> & Partial<Pick<Policy, PolicyExtras>>;
 
@@ -366,6 +368,8 @@ export function savePolicy(draft: PolicyDraft, renews?: string, was = data.polic
   policy.files = policy.files
     .filter((f) => isNew(f.url) || before?.files.some((x) => x.id === f.id))
     .map((f) => (isNew(f.url) && !before?.files.some((x) => x.id === f.id) ? { ...f, id: newId() } : f));
+  // This browser has little room, so in the sample the papers go to a bigger store of their own.
+  if (!LIVE) policy.files = policy.files.map((f) => (isNew(f.url) && f.url.length > 50_000 ? { ...f, url: keepPaper(f) } : f));
   const policies = upsert(data.policies, policy);
   set({ ...data, policies: renews ? policies.map((p) => (p.id === renews ? { ...p, renewedById: id } : p)) : policies });
   if (!LIVE) return;
@@ -382,6 +386,12 @@ export function deletePolicy(id: string) {
     policies: data.policies.filter((p) => p.id !== id).map((p) => (p.renewedById === id ? { ...p, renewedById: null } : p)),
   });
   send({ method: 'DELETE', path: `/policies/${id}` });
+}
+
+/** Nothing is sent yet. The server starts to send once it runs online, and reads these choices then. */
+export function saveUpdates(updates: InsuranceUpdates) {
+  set({ ...data, updates });
+  send({ method: 'PUT', path: '/insurance-updates', body: updates });
 }
 
 export function saveReminder(draft: Draft<Reminder>, was = data.reminders.find((r) => r.id === draft.id)) {

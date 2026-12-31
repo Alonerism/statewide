@@ -1,0 +1,43 @@
+/* A policy paper on screen */
+dialog.wide { width: min(1080px, calc(100vw - 24px)); }
+.paper-view { display: grid; gap: 8px; align-content: start; }
+.paper-view canvas, .paper-view img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.paper-bar { display: flex; align-items: center; gap: 6px; min-height: 46px; color: var(--soft); }
+.paper-bar .doc { margin-left: auto; }
+
+/* Adding a policy: the document comes first */
+.paper-drop { display: grid; justify-items: center; gap: 12px; padding: 34px 22px; border: 2px dashed #9dbcf5; border-radius: 20px; background: var(--blue-soft); text-align: center; }
+.paper-drop.over { border-color: var(--blue); background: var(--sky); }
+.paper-drop > svg { width: 44px; height: 44px; color: var(--blue); }
+.paper-drop p { max-width: 44ch; color: var(--soft); }
+.paper-drop .button { min-height: 58px; padding: 0 30px; border-radius: 16px; background: var(--blue); border-color: var(--blue); color: #fff; font-size: 18px; }
+.paper-drop .button:hover { background: var(--blue-dark); border-color: var(--blue-dark); }
+.paper-drop.slim { grid-template-columns: auto minmax(0, 1fr) auto; justify-items: start; align-items: center; padding: 14px 18px; text-align: left; }
+.paper-drop.slim > svg { width: 28px; height: 28px; }
+.paper-drop.slim .button { min-height: 46px; padding: 0 18px; font-size: 16px; border-radius: 12px; }
+.paper-drop:has(input:focus-visible) .button { outline: 3px solid var(--orange); outline-offset: 2px; }
+.paper-start { display: grid; gap: 14px; justify-items: center; }
+.paper-start > * { width: 100%; }
+.paper-start > .quiet { width: auto; }
+.beside-paper { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.beside-paper > .paper-view { position: sticky; top: 0; }
+.paper-result { margin: 0 0 18px; }
+.paper-result.none { background: var(--orange-soft); }
+.from-paper input, .from-paper select { background-color: #f3f8ff; border-color: #7ea6f3; }
+.not-in-paper input, .not-in-paper select { border: 1.5px dashed var(--orange-text); background-color: #fffaf6; }
+.from-paper small::before { content: '✓ '; color: var(--blue-dark); font-weight: 700; }
+.not-in-paper small { color: var(--orange-text); font-weight: 600; }
+.cover-lines { display: grid; gap: 8px; }
+.cover-line { display: grid; grid-template-columns: minmax(0, 1fr) 134px 104px 36px; gap: 6px; }
+.cover-line button.icon { width: 36px; }
+.cover-line input, .cover-line select { padding-inline: 10px; }
+.policy-more { border-top: 1px solid var(--line); padding-top: 6px; }
+.policy-more summary { min-height: 44px; padding-block: 9px; font-weight: 650; color: var(--blue-dark); cursor: pointer; }
+.policy-more > div { display: grid; gap: 18px; padding-top: 8px; }
+@media (max-width: 860px) {
+  .beside-paper { grid-template-columns: minmax(0, 1fr); }
+  .beside-paper > .paper-view { display: none; }
+  .paper-drop.slim { grid-template-columns: minmax(0, 1fr); }
+  .cover-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px; }
+  .cover-line > :first-child { grid-column: 1 / -1; }
+}

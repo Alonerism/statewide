@@ -181,6 +181,13 @@ export interface PolicyFile {
   on: Day;
 }
 
+/** One thing a policy covers. Without an amount it is included in the policy, or, when not covered, ruled out by it. */
+export interface CoverLine {
+  name: string;
+  amount: number | null;
+  covered: boolean;
+}
+
 export interface Policy {
   id: string;
   buildingId: string;
@@ -200,8 +207,31 @@ export interface Policy {
   renewalStartedOn: Day | null;
   /** Ended on purpose, with no renewal to come. Warnings stop. */
   closedOn: Day | null;
+  /** Whose name the policy is in, as the paper has it. */
+  insured?: string;
+  /** The bank that has to be told about changes. */
+  lender?: string;
+  covers?: CoverLine[];
   notes: string;
   files: PolicyFile[];
+}
+
+/** Someone who gets the insurance updates. */
+export interface UpdatePerson {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  by: 'email' | 'text' | 'both';
+}
+
+/** How often the office wants to hear about insurance, and who gets it. */
+export interface InsuranceUpdates {
+  /** 'needed' sends nothing on a fixed day, only the warnings. */
+  every: 'week' | 'month' | 'needed';
+  /** Days before a policy ends at which a warning goes out. */
+  before: number[];
+  people: UpdatePerson[];
 }
 
 export interface Reminder {
@@ -226,6 +256,8 @@ export interface Data {
   reminders: Reminder[];
   /** Left out for everyone outside the office. */
   markKinds?: MarkKind[];
+  /** Left out until the office has chosen, and for everyone outside the office. */
+  updates?: InsuranceUpdates;
 }
 
 /** A file from Yardi that the office looks over before anything in it is saved. */

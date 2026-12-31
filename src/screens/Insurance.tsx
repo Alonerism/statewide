@@ -1,15 +1,17 @@
 import { useState } from 'react';
-import { CalendarDays, LayoutGrid, Plus, UsersRound } from 'lucide-react';
+import { BellRing, CalendarDays, LayoutGrid, Plus, UsersRound } from 'lucide-react';
 import type { Data } from '@/data/types';
 import { money, plural } from '@/lib/dates';
 import { currentPolicies, levelOf, missingKinds } from '@/lib/insurance';
 import { AgentBoard, BuildingGrid, EndCalendar, PolicyDialog } from '@/ui/InsuranceViews';
 import { PolicyForm, type PolicyTask } from '@/ui/PolicyForm';
+import { UpdatesForm, updatesLine } from '@/ui/Updates';
 import { t } from '@/lib/language';
 
 export function Insurance({ data, view }: { data: Data; view: string }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [form, setForm] = useState<{ task: PolicyTask; buildingId?: string } | null>(null);
+  const [updating, setUpdating] = useState(false);
   const current = currentPolicies(data);
   const count = (level: string) => current.filter((p) => levelOf(p) === level).length;
   const [onlyNeeds, setOnlyNeeds] = useState(false);
@@ -24,7 +26,10 @@ export function Insurance({ data, view }: { data: Data; view: string }) {
     <main className="insurance">
       <div className="title">
         <h1>{t('Insurance')}</h1>
-        <button onClick={() => setForm({ task: { do: 'add' } })}><Plus /> {t('Add policy')}</button>
+        <div className="insurance-acts">
+          <button className="updates-button" onClick={() => setUpdating(true)}><BellRing aria-hidden /><span><b>{t('Updates')}</b><small>{updatesLine(data.updates)}</small></span></button>
+          <button className="primary" onClick={() => setForm({ task: { do: 'add' } })}><Plus /> {t('Add policy')}</button>
+        </div>
       </div>
       <p className="facts">{needs.length > 0 && <><b className="bad">{needs.join(', ').replace(/^\p{Ll}/u, (c) => c.toUpperCase())}.</b> </>}{t(current.length === 1 ? '{n} policy in {buildings}, {cost} a year.' : '{n} policies in {buildings}, {cost} a year.', { n: current.length, buildings: plural(data.buildings.length, 'building'), cost: money(total) })}</p>
       <nav className="chips links" aria-label={t('Insurance views')}>
@@ -38,6 +43,7 @@ export function Insurance({ data, view }: { data: Data; view: string }) {
       {at === 'calendar' && <EndCalendar {...show} />}
       {open && !form && <PolicyDialog data={data} policy={open} onClose={() => setOpenId(null)}
         onTask={(task) => setForm({ task, buildingId: open.buildingId })} />}
+      {updating && <UpdatesForm updates={data.updates} onClose={() => setUpdating(false)} />}
       {form && <PolicyForm data={data} buildingId={form.buildingId} task={form.task} onClose={() => { setForm(null); if (form.task.do === 'renew') setOpenId(null); }} />}
     </main>
   );

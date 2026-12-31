@@ -2,7 +2,8 @@ import { useId, useState } from 'react';
 import { FileText, Paperclip, X } from 'lucide-react';
 import type { PolicyFile } from '@/data/types';
 import { today } from '@/lib/dates';
-import { Dialog } from './bits';
+import { newId } from '@/data/store';
+import { PaperDialog } from './PaperView';
 import { t } from '@/lib/language';
 
 const MAX_MB = 10;
@@ -17,32 +18,36 @@ const read = (file: File) =>
 
 export function DocumentLink({ file }: { file: PolicyFile }) {
   const [open, setOpen] = useState(false);
-  if (file.url.startsWith('data:image/'))
-    return (
-      <>
-        <button type="button" className="doc" onClick={() => setOpen(true)}><FileText aria-hidden /> {file.name}</button>
-        {open && <Dialog title={file.name} onClose={() => setOpen(false)}><img className="full" src={file.url} alt={file.name} /></Dialog>}
-      </>
-    );
-  return <a className="doc" href={file.url} download={file.name}><FileText aria-hidden /> {file.name}</a>;
+  return (
+    <>
+      <button type="button" className="doc" onClick={() => setOpen(true)}><FileText aria-hidden /> {file.name}</button>
+      {open && <PaperDialog file={file} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** Keeps the PDFs and pictures among the picked files, and names the ones it can't take. */
+export async function takePapers(picked: File[]): Promise<{ files: PolicyFile[]; problem: string }> {
+  const files: PolicyFile[] = [];
+  const bad: string[] = [];
+  for (const f of picked) {
+    const right = f.type === 'application/pdf' || f.type.startsWith('image/');
+    if (!right || f.size > MAX_MB * 1024 * 1024) { bad.push(f.name); continue; }
+    try {
+      files.push({ id: newId(), name: f.name, url: await read(f), on: today() });
+    } catch {
+      bad.push(f.name);
+    }
+  }
+  return { files, problem: bad.length ? t('Could not add {names}. Use a PDF or a picture under {n} MB.', { names: bad.join(', '), n: MAX_MB }) : '' };
 }
 
 export function DocumentInput({ files, onChange }: { files: PolicyFile[]; onChange: (f: PolicyFile[]) => void }) {
   const id = useId();
   const [problem, setProblem] = useState('');
   const add = async (picked: File[]) => {
-    const added: PolicyFile[] = [];
-    const bad: string[] = [];
-    for (const f of picked) {
-      const right = f.type === 'application/pdf' || f.type.startsWith('image/');
-      if (!right || f.size > MAX_MB * 1024 * 1024) { bad.push(f.name); continue; }
-      try {
-        added.push({ id: Math.random().toString(36).slice(2, 10), name: f.name, url: await read(f), on: today() });
-      } catch {
-        bad.push(f.name);
-      }
-    }
-    setProblem(bad.length ? t('Could not add {names}. Use a PDF or a picture under {n} MB.', { names: bad.join(', '), n: MAX_MB }) : '');
+    const { files: added, problem } = await takePapers(picked);
+    setProblem(problem);
     if (added.length) onChange([...files, ...added]);
   };
   return (

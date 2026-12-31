@@ -1,4 +1,4 @@
-import type { Building, Data, Manager, MarkKind, Note, Photo, Policy, PolicyFile, Reminder, Repair, Unit, User, Worker } from '../src/data/types';
+import type { Building, Data, InsuranceUpdates, Manager, MarkKind, Note, Photo, Policy, PolicyFile, Reminder, Repair, Unit, User, Worker } from '../src/data/types';
 import type { Db } from './db';
 
 type Queryable = Pick<Db, 'query'>;
@@ -33,7 +33,7 @@ export const readMarkKinds = async (db: Queryable): Promise<MarkKind[]> =>
 export async function readPolicies(db: Queryable, only: Only = {}): Promise<Policy[]> {
   const policies = await rows<Policy>(db, `select id, building_id as "buildingId", kind, company, policy_number as "policyNumber", contact, premium,
     coverage_limit as "limit", deductible, starts_on as "startsOn", ends_on as "endsOn", renewed_by_id as "renewedById",
-    renewal_started_on as "renewalStartedOn", closed_on as "closedOn", notes
+    renewal_started_on as "renewalStartedOn", closed_on as "closedOn", insured, lender, covers, notes
     from policies where deleted_at is null and ${limit('building_id', 'id')} order by starts_on, id`, only);
   const files = await rows<PolicyFile & { policyId: string }>(db, `select f.id, f.policy_id as "policyId", f.name, f.added_on as "on", '/api/files/' || f.id as url
     from policy_files f join policies p on p.id = f.policy_id
@@ -88,6 +88,10 @@ export const forDispatcher = {
 };
 export const isPassedOn = (status: string) => status === 'scheduled' || status === 'review';
 
+export async function readUpdates(db: Queryable): Promise<InsuranceUpdates | undefined> {
+  return (await db.query('select every, before, people from insurance_updates')).rows[0];
+}
+
 export const readWorkers = (db: Queryable, only: Only = {}) =>
   rows<Worker>(db, 'select id, name, phone, email from workers where removed_at is null and $1::text[] is null and ($2::text[] is null or id = any($2)) order by name, id', only);
 
@@ -110,7 +114,7 @@ export async function readAll(db: Queryable, me: User, users: User[]): Promise<D
   if (me.role === 'office') {
     return {
       managers: await readManagers(db, users), buildings: await readBuildings(db), units: await readUnits(db), repairs: await readRepairs(db),
-      policies: await readPolicies(db), reminders: await readReminders(db), workers: await readWorkers(db), markKinds: await readMarkKinds(db),
+      policies: await readPolicies(db), reminders: await readReminders(db), workers: await readWorkers(db), markKinds: await readMarkKinds(db), updates: await readUpdates(db),
       dispatchers: users.filter((u) => u.role === 'dispatcher' && u.active).map(({ id, name, phone }) => ({ id, name, phone })),
     };
   }

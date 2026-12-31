@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { Data, User } from '../src/data/types';
 import { choosePassword, fingerprint, createPasswordLink, Limiter, listUsers, PASSWORD_MIN, sessionFor, signIn, signOut } from './auth';
-import { forDispatcher, isPassedOn, readAll, readBuildings, readManagers, readMarkKinds, readPolicies, readReminders, readRepairFor, readRepairs, readUnits, readWorkers } from './data';
+import { forDispatcher, isPassedOn, readAll, readBuildings, readManagers, readMarkKinds, readPolicies, readReminders, readRepairFor, readRepairs, readUnits, readUpdates, readWorkers } from './data';
 import { createEntryLink, createHomeLink, createJobLink, enterWithLink, jobFor, readJob, removeEntry, removeJobLinks } from './links';
 import { transaction, type Db, type Tx } from './db';
 import { fileType, type FileStore } from './files';
@@ -78,7 +78,13 @@ const policyBody = z.object({
   buildingId: id, kind: needed, company: needed, policyNumber: line, contact: line, premium: amount, limit: amount, deductible: amount,
   startsOn: day, endsOn: day, renewedById: id.nullable(), renews: id.optional(),
   renewalStartedOn: day.nullable(), closedOn: day.nullable(), notes: text, files: z.array(id).max(200), was,
+  insured: line.optional(), lender: line.optional(), covers: z.array(z.object({ name: needed, amount, covered: z.boolean() })).max(60).optional(),
 }).refine((p) => p.endsOn >= p.startsOn, 'The policy ends before it starts.');
+const updatesBody = z.object({
+  every: z.enum(['week', 'month', 'needed']), before: z.array(z.number().int().min(1).max(365)).max(10),
+  people: z.array(z.object({ id, name: needed, email: z.union([z.literal(''), z.email().max(200)], 'Check the email address.'), phone: line, by: z.enum(['email', 'text', 'both']) })
+    .refine((p) => (p.by === 'text' || p.email) && (p.by === 'email' || p.phone), 'Someone has no email address or phone number for the way you picked.')).max(50),
+});
 const reminderBody = z.object({
   buildingId: id, title: needed, dueOn: day, everyMonths: z.number().int().min(1).max(600).nullable(), doneOn: z.array(day).max(1000), closed: z.boolean(), was,
 });
@@ -705,13 +711,13 @@ export function createApp({ db, files, publicUrl, addressOf = () => '', helper }
       if (now && seen && seen.renewedById === p.renewedById) p.renewedById = now.renewedById;
       const saved = await tx.query(
         `insert into policies (id, building_id, kind, company, policy_number, contact, premium, coverage_limit, deductible, starts_on, ends_on, renewed_by_id,
-           renewal_started_on, closed_on, notes)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+           renewal_started_on, closed_on, notes, insured, lender, covers)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
          on conflict (id) do update set kind = $3, company = $4, policy_number = $5, contact = $6, premium = $7, coverage_limit = $8, deductible = $9,
-           starts_on = $10, ends_on = $11, renewed_by_id = $12, renewal_started_on = $13, closed_on = $14, notes = $15
+           starts_on = $10, ends_on = $11, renewed_by_id = $12, renewal_started_on = $13, closed_on = $14, notes = $15, insured = $16, lender = $17, covers = $18
            where policies.deleted_at is null and policies.building_id = $2`,
         [policyId, p.buildingId, p.kind, p.company, p.policyNumber, p.contact, p.premium, p.limit, p.deductible, p.startsOn, p.endsOn, p.renewedById,
-          p.renewalStartedOn, p.closedOn, p.notes]);
+          p.renewalStartedOn, p.closedOn, p.notes, p.insured ?? now?.insured ?? '', p.lender ?? now?.lender ?? '', JSON.stringify(p.covers ?? now?.covers ?? [])]);
       if (!saved.rowCount) throw stop(404, 'That policy is no longer there.');
       await tx.query('update policy_files set removed_at = now() where policy_id = $1 and removed_at is null and id <> all($2) and ($3::text[] is null or id = any($3))',
         [policyId, p.files, Array.isArray(seen?.files) ? seen.files.map(String) : null]);
@@ -753,6 +759,14 @@ export function createApp({ db, files, publicUrl, addressOf = () => '', helper }
       await tx.query('update policies set deleted_at = now() where id = $1 and deleted_at is null', [key(c)]);
     });
     return send(c, {});
+  });
+
+  api.put('/insurance-updates', async (c) => {
+    const u = await body(c, updatesBody);
+    await change(c, (tx) => tx.query(
+      'insert into insurance_updates (every, before, people) values ($1, $2, $3) on conflict (id) do update set every = $1, before = $2, people = $3',
+      [u.every, u.before, JSON.stringify(u.people)]));
+    return send(c, { updates: await readUpdates(db) });
   });
 
   api.put('/reminders/:id', async (c) => {

@@ -1,0 +1,68 @@
+/* One policy, opened */
+dialog > header h2:has(.kind) { display: flex; align-items: center; gap: 14px; }
+dialog > header h2 .kind + span { display: grid; gap: 3px; }
+dialog > header h2 small { font-size: 15.5px; font-weight: 500; }
+.policy-details { gap: 24px; }
+.policy-details h3 { margin-bottom: 8px; font-size: 16px; color: var(--soft); font-weight: 650; }
+.term { padding: 18px 20px; border-radius: 18px; background: var(--blue-soft); }
+.term.soon, .term.late { background: var(--orange-soft); }
+.term-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.term-top b { font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+.term-bar { height: 10px; margin: 12px 0 6px; border-radius: 5px; background: #fff; overflow: hidden; }
+.term-bar i { display: block; height: 100%; border-radius: 5px; background: var(--blue); }
+.term.soon .term-bar i, .term.late .term-bar i { background: var(--orange); }
+.term-ends { display: flex; justify-content: space-between; font-size: 15px; font-weight: 600; }
+.policy-details dl.policy-figures { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.policy-figures > div { display: grid; align-content: start; gap: 2px; padding: 16px 18px; border: 1.5px solid var(--line); border-radius: 18px; }
+.policy-figures dt { color: var(--soft); font-weight: 600; }
+.policy-figures dd { font-size: 27px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; color: var(--blue-dark); }
+.policy-figures dd.unknown { font-size: 17px; font-weight: 600; letter-spacing: 0; color: var(--soft); }
+.policy-covers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; padding: 0; list-style: none; }
+.policy-covers li { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--line); }
+.policy-covers li b { margin-left: auto; text-align: right; }
+.policy-covers svg { color: var(--blue); }
+.policy-covers .not, .policy-covers .not svg { color: var(--orange-text); }
+.policy-people { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 20px 32px; }
+.policy-people p { margin-bottom: 8px; font-size: 18px; }
+.policy-details .policy-people dl { gap: 10px 20px; }
+.policy-people dt { color: var(--soft); font-size: 14.5px; }
+.policy-people dd { font-weight: 600; }
+.policy-people dd .quiet { min-height: 32px; padding: 0 8px; font-size: 14.5px; }
+.policy-people dd .quiet svg { width: 16px; height: 16px; }
+.policy-missing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0; }
+
+.ask-policy-open { justify-self: start; min-height: 52px; border-radius: 26px; background: var(--ink); border-color: var(--ink); color: #fff; }
+.ask-policy-open:hover { background: var(--blue-dark); border-color: var(--blue-dark); color: #fff; }
+.ask-policy { padding: 18px 20px; border: 1.5px solid #c5d4ef; border-radius: 18px; }
+.ask-policy h3 { color: var(--ink); }
+.ask-policy-log { display: grid; gap: 16px; }
+.ask-policy-log > div { display: grid; gap: 8px; justify-items: start; }
+.ask-policy-log:not(:empty) { margin-bottom: 14px; }
+.ask-policy-mine { justify-self: end; padding: 9px 14px; border-radius: 16px 16px 4px; background: var(--blue-soft); }
+.ask-policy-quote { display: grid; justify-content: start; justify-items: start; gap: 2px; padding: 10px 14px; font-weight: 400; color: var(--ink); text-align: left; border-left: 4px solid var(--blue); }
+.ask-policy-quote b { color: var(--blue-dark); }
+.ask-policy .examples { display: flex; flex-wrap: wrap; }
+
+/* Updates */
+.insurance-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.updates-button { gap: 14px; min-height: 60px; padding: 6px 20px; border-radius: 16px; text-align: left; }
+.updates-button svg { width: 24px; height: 24px; color: var(--orange-text); }
+.updates-button span { display: grid; line-height: 1.3; }
+.updates-button small { font-weight: 500; }
+.updates-note { margin: 0 0 18px; }
+fieldset > legend { margin-bottom: 8px; }
+.updates-every { display: grid; gap: 8px; }
+.updates-every label { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 16px; border: 1.5px solid #c5d4ef; border-radius: 14px; cursor: pointer; }
+.updates-every label:has(:checked) { border-color: var(--blue); background: var(--blue-soft); }
+.updates-every input { flex: none; width: 20px; height: 20px; min-height: 0; accent-color: var(--blue); }
+.updates-every label span { display: grid; color: var(--ink); }
+.updates-people { display: grid; gap: 14px; }
+.updates-person { display: grid; grid-template-columns: minmax(0, 1fr) 46px; gap: 6px; align-items: start; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.updates-people .acts { display: flex; }
+
+@media (max-width: 640px) {
+  .policy-details dl.policy-figures, .policy-covers, .policy-people { grid-template-columns: minmax(0, 1fr); }
+  .policy-figures > div { padding: 12px 16px; }
+  .updates-button { flex: 1 1 100%; justify-content: flex-start; }
+  .insurance-acts, .insurance-acts > .primary { width: 100%; }
+}
