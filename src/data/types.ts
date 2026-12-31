@@ -144,6 +144,8 @@ export interface Repair {
   /** Who lived in the apartment when it was sent in. Office only, and empty when that is not known. */
   tenant?: string;
   photos: Photo[];
+  /** Photos of what the material cost. Office only. */
+  receipts?: Photo[];
   notes: Note[];
 }
 

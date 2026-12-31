@@ -1,5 +1,6 @@
 import { addDays, addMonths, today } from '@/lib/dates';
 import { olderRepairs } from './sampleHistory';
+import { recentRepairs } from './sampleRecent';
 import type { Building, Data, Manager, Photo, Policy, Reminder, Repair, Unit } from './types';
 
 const svg = (body: string) =>
@@ -9,6 +10,16 @@ const svg = (body: string) =>
 const leak = (wet: boolean) =>
   svg(`<path fill="#c9b79c" d="M0 0h400v300H0z"/><path fill="#a8926f" d="M0 240h400v60H0z"/><path fill="#e9edee" d="M90 0h220l-26 62H116z"/><path fill="none" stroke="#8c979c" stroke-width="26" d="M200 56v74q0 42 40 42t40-42v-14h120"/><path fill="#5f6a6f" d="M180 84h40v20h-40z"/>${wet ? '<path fill="#3f8fc4" d="M238 192q-16 26 0 32 16-6 0-32z"/><ellipse cx="238" cy="258" rx="92" ry="17" fill="#3f8fc4"/>' : ''}`);
 const heater = svg('<path fill="#dfe3da" d="M0 0h400v300H0z"/><path fill="#a87f55" d="M0 246h400v54H0z"/><rect x="80" y="70" width="240" height="176" rx="8" fill="#f8f8f4"/><path stroke="#8d958f" stroke-width="9" d="M106 104h188M106 128h188M106 152h188M106 176h188M106 200h188"/><circle cx="292" cy="226" r="9" fill="#39413c"/>');
+
+const outlet = (broken: boolean) =>
+  svg(`<path fill="#d9dfe6" d="M0 0h400v300H0z"/><rect x="140" y="50" width="120" height="196" rx="14" fill="#fbfbf8"/><g fill="#3d4650"><path d="M178 84h9v30h-9zM213 84h9v30h-9zM178 172h9v30h-9zM213 172h9v30h-9z"/><circle cx="200" cy="128" r="7"/><circle cx="200" cy="216" r="7"/></g>${broken ? '<path fill="#4b3b33" opacity=".75" d="M150 60q50-26 96 8 12 40-14 66-50 22-80-10z"/><path fill="none" stroke="#e8b21c" stroke-width="7" d="m262 60 30-24-6 34 36-12"/>' : ''}`);
+const door = (broken: boolean) =>
+  svg(`<path fill="#dde1d6" d="M0 0h400v300H0z"/><path fill="#a08a6c" d="M0 262h400v38H0z"/><path fill="#6b7177" d="M118 24h164v238H118z"/><path fill="#8f5f3c" d="M128 34h144v228H128z"${broken ? ' transform="rotate(5 128 262)"' : ''}/><circle cx="${broken ? 262 : 252}" cy="156" r="8" fill="#e3c25a"/>`);
+const appliance = (broken: boolean) =>
+  svg(`<path fill="#e3e0d8" d="M0 0h400v300H0z"/><path fill="#9c8f7c" d="M0 258h400v42H0z"/><rect x="124" y="22" width="152" height="238" rx="10" fill="#f7f8f8"/><path stroke="#a9b1b6" stroke-width="5" d="M124 104h152"/><path stroke="#7a848a" stroke-width="8" d="M144 58v32M144 120v50"/>${broken ? '<ellipse cx="250" cy="272" rx="88" ry="13" fill="#3f8fc4"/>' : ''}`);
+const drawings = { leak, outlet, door, appliance, heater: () => heater };
+const receipt = (item: string, cost: number) =>
+  svg(`<path fill="#7d8791" d="M0 0h400v300H0z"/><path fill="#fff" d="M110 18h180v264l-15-9-15 9-15-9-15 9-15-9-15 9-15-9-15 9-15-9-15 9-15-9-15 9z"/><g font-family="monospace" fill="#2c3338" text-anchor="middle"><text x="200" y="52" font-size="17">SAMPLE STORE</text><text x="200" y="104" font-size="13">${item}</text><text x="200" y="196" font-size="24">$${cost.toFixed(2)}</text><text x="200" y="226" font-size="11">Made up, not real</text></g><path stroke="#b8c2cc" stroke-dasharray="6 5" d="M126 70h148M126 160h148"/>`);
 
 const paper = svg('<path fill="#fff" d="M0 0h400v300H0z"/><path stroke="#b8c2cc" stroke-width="8" d="M40 100h320M40 130h320M40 160h320M40 190h220"/><text x="40" y="62" font-family="sans-serif" font-size="26" fill="#334">Sample policy, not real</text>');
 
@@ -116,6 +127,19 @@ export function sampleData(): Data {
 
   // Older work, so the charts have a few years to show.
   repairs.push(...olderRepairs.map((r, i) => ({ ...past(...r), reportedOn: ago(r[2] + 1 + ((i * 7) % 12)) })));
+
+  // This year's work with photos, receipts and times, so the Review page has something to compare.
+  repairs.push(...recentRepairs.map((r, i): Repair => {
+    const { at: [buildingId, unit], ago: days, took, title, work, cost, hours, worker, picture, back, bought } = r;
+    const id = `q${i}`;
+    const draw = drawings[picture ?? 'leak'];
+    return {
+      ...past(buildingId, unit, days, title, work, cost, worker), hours, finishedOn: ago(days), toldOn: ago(days + took), reportedOn: ago(days + took + 1 + (i % 3) + (back ? 8 : 0)),
+      earlier: back ? [{ on: ago(days + took + 2), worker, workDone: back.work, cost: back.cost, hours: 1, why: back.why }] : [],
+      photos: picture ? [photo(`${id}b`, draw(true), days + took + 1), ...(i % 4 === 3 ? [] : [photo(`${id}a`, draw(false), days, true)])] : [],
+      receipts: bought ? [photo(`${id}r`, receipt(bought, cost), days)] : [],
+    };
+  }));
 
   const policy = (id: string, buildingId: string, kind: string, company: string, policyNumber: string, endsIn: number, premium: number, more: Partial<Policy> = {}): Policy => {
     const endsOn = addDays(now, endsIn);

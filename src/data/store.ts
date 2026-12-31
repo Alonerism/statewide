@@ -14,7 +14,7 @@ import type { Building, Data, Day, ImportColumns, Note, Photo, Policy, Reminder,
 export { LIVE, type Session } from './sync';
 export { newId } from './ids';
 
-const KEY = 'statewide-sample-v8';
+const KEY = 'statewide-sample-v9';
 const nothing: Data = { managers: [], buildings: [], units: [], repairs: [], policies: [], reminders: [] };
 
 function load(): Data {

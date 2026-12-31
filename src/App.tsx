@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CircleUserRound, ClipboardCheck, DoorOpen, FileUp, House, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
+import { CircleUserRound, ClipboardCheck, DoorOpen, FileUp, House, Images, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
 import { LIVE, finishWork, markStuck, resetSample, setViewer, useData, useSession, useViewer, viewAs } from '@/data/store';
 import { MOST_HITS, addressLine, search } from '@/lib/logic';
 import { phone } from '@/data/phone';
@@ -16,6 +16,7 @@ import { LinkedJob } from '@/screens/LinkedJob';
 import { ManagerApp } from '@/screens/ManagerApp';
 import { People } from '@/screens/People';
 import { RepairPage, Repairs } from '@/screens/Repairs';
+import { Review } from '@/screens/Review';
 import { YardiFiles, YardiReview, useWaitingFiles } from '@/screens/Yardi';
 import { UnitPage } from '@/screens/UnitPage';
 import { RepairForm } from '@/ui/forms';
@@ -35,6 +36,7 @@ function Screen({ data, route }: { data: Data; route: string }) {
   if (page === 'people' && LIVE) return <People data={data} />;
   if (page === 'yardi' && LIVE) return id ? <YardiReview key={id} id={route.slice(6)} /> : <YardiFiles />;
   if (page === 'insurance') return <Insurance data={data} view={id} />;
+  if (page === 'review') return <Review data={data} route={route} />;
   if (page === 'apartments') return <Apartments data={data} filter={id} />;
   if (page === 'building') {
     const b = data.buildings.find((x) => x.id === id);
@@ -165,6 +167,7 @@ function Office({ route }: { route: string }) {
             <a {...tab('check', ['check'])}><ClipboardCheck /> <span><span className="wide">Weekly </span>check</span>{waiting > 0 && <em aria-label={`${waiting} to check`}>{waiting}</em>}</a>
             <a {...tab('apartments', ['apartments', 'unit'])}><DoorOpen /> Apartments</a>
             <a {...tab('insurance', ['insurance'])}><ShieldCheck /> Insurance</a>
+            <a {...tab('review', ['review'])}><Images /> Review</a>
           </nav>
         </header>
         <div className="page">
