@@ -1,0 +1,14 @@
+/* Picking a worker and sending the job, on the dispatcher's page and the office's repair page */
+.send .button.primary { flex: 1 1 100%; min-height: 54px; background: var(--blue); border-color: var(--blue); color: #fff; font-size: 17px; }
+.send .button.primary:hover { background: var(--blue-dark); border-color: var(--blue-dark); }
+.send .links { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; font-size: 14.5px; }
+.send .links > * { flex: none; padding: 0; min-height: 44px; align-content: center; color: var(--blue-dark); font-size: inherit; font-weight: 500; }
+.reached { flex: 1 1 100%; display: grid; gap: 12px; padding: 14px 16px; border-radius: 14px; background: var(--orange-soft); }
+.reached > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.send .reached button { flex: 1 1 110px; padding: 0 10px; }
+.job > .quick { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 640px) {
+  /* Side by side, the worker's name was cut off. */
+  .two.picker { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .two.picker .field label span { display: inline; }
+}

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Copy, Mail, MessageSquare, Phone } from 'lucide-react';
+import { Mail, MessageSquare, Phone } from 'lucide-react';
 import { LIVE, assignWorker, createJobLink, deleteWorker, markTold, saveWorker, updateRepair } from '@/data/store';
 import type { Data, Repair, Worker } from '@/data/types';
 import { relative, showDay } from '@/lib/dates';
@@ -7,6 +7,7 @@ import { unitName, workersOf } from '@/lib/logic';
 import { DeleteButton, Dialog, Field, Form } from './bits';
 import { messageFor } from './PassOn';
 import { toast } from './toast';
+import './dispatch.css';
 
 const OTHER = 'other';
 
@@ -15,6 +16,9 @@ function sorted(data: Data): Worker[] {
   const order = workersOf(data);
   return [...(data.workers ?? [])].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
 }
+
+/** Digits only, for a call or a text. A number typed for this one job wins over the list. */
+export const phoneOf = (data: Data, r: Repair) => (r.workerPhone || data.workers?.find((w) => w.name === r.worker)?.phone || '').replace(/[^\d+]/g, '');
 
 const jobsOf = (data: Data, name: string) => data.repairs.filter((r) => r.status === 'scheduled' && r.worker === name);
 
@@ -42,11 +46,14 @@ export function WorkerPicker({ data, repair: r, onPicked }: { data: Data; repair
         }} options={[
           ...(r.worker ? [] : [{ value: '', label: 'Choose a worker' }]),
           ...(r.worker && !listed ? [{ value: 'now', label: r.worker }] : []),
-          ...workers.map((w) => ({ value: w.id, label: `${w.name}${jobsOf(data, w.name).length ? ` (has ${jobsOf(data, w.name).length})` : ''}` })),
+          ...workers.map((w) => ({ value: w.id, label: `${w.name}${w.name !== r.worker && jobsOf(data, w.name).length ? ` (has ${jobsOf(data, w.name).length})` : ''}` })),
           { value: OTHER, label: 'Someone else…' },
         ]} />
         {r.worker && !other && (
-          <Field label="Visit day" type="date" value={r.scheduledOn ?? ''} onChange={(on) => assignWorker(r, r.worker, r.workerPhone ?? '', on || null)} />
+          <Field label="Visit day" type="date" value={r.scheduledOn ?? ''} onChange={(on) => {
+            assignWorker(r, r.worker, r.workerPhone ?? '', on || null);
+            if (on && r.toldOn) toast(`${r.worker} doesn’t know the new day yet. Send it again.`);
+          }} />
         )}
       </div>
       {other && (
@@ -74,8 +81,11 @@ export function SendJob({ data, repair: r }: { data: Data; repair: Repair }) {
     createJobLink(r.id).then(setLink, (e: Error) => setWrong(e.message));
   }, [r.id, r.worker]);
   const worker = data.workers?.find((w) => w.name === r.worker);
-  const phone = (r.workerPhone || worker?.phone || '').replace(/[^\d+]/g, '');
+  const phone = phoneOf(data, r);
+  /** A call can go unanswered, so it only counts once the worker was reached. */
+  const [calling, setCalling] = useState(false);
   const told = () => {
+    setCalling(false);
     if (r.toldOn) return;
     markTold(r.id);
     toast(`Marked as sent to ${r.worker}`, () => updateRepair(r.id, { toldOn: null }));
@@ -84,13 +94,26 @@ export function SendJob({ data, repair: r }: { data: Data; repair: Repair }) {
   if (!link) return <p className="facts">Getting the link…</p>;
   const text = messageFor(data, r, link);
   const body = encodeURIComponent(text);
+  // Only workers who like email have an address on the list, so it goes first for them.
+  const byEmail = Boolean(worker?.email);
+  const look = (first: boolean) => `button ${first && !r.toldOn ? 'primary' : ''}`;
+  const again = r.toldOn ? 'again' : `it to ${r.worker}`;
+  const textIt = phone && <a className={look(!byEmail)} href={`sms:${phone}?&body=${body}`} onClick={told}><MessageSquare /> {byEmail ? 'Text' : `Text ${again}`}</a>;
   return (
     <div className="send" role="group" aria-label={`Send it to ${r.worker}`}>
-      {phone && <a className="button" href={`sms:${phone}?&body=${body}`} onClick={told}><MessageSquare /> Text</a>}
-      {worker?.email && <a className="button" href={`mailto:${worker.email}?subject=${encodeURIComponent(r.title)}&body=${body}`} onClick={told}><Mail /> Email</a>}
-      {phone && <a className="button" href={`tel:${phone}`} onClick={told}><Phone /> Call</a>}
-      <button onClick={() => void navigator.clipboard.writeText(text).then(() => { toast('Copied. Paste it anywhere.'); told(); }, () => toast('This browser does not allow copying'))}><Copy /> Copy</button>
-      <a className="see" href={LIVE ? link : `#job-${r.id}`} target={LIVE ? '_blank' : undefined} rel="noreferrer">See the page {r.worker} gets</a>
+      {byEmail && <a className={look(true)} href={`mailto:${worker!.email}?subject=${encodeURIComponent(r.title)}&body=${body}`} onClick={told}><Mail /> Email {again}</a>}
+      {textIt}
+      {phone && <a className="button" href={`tel:${phone}`} onClick={() => { if (!r.toldOn) setCalling(true); }}><Phone /> Call</a>}
+      {calling && !r.toldOn && (
+        <div className="reached" role="status">
+          <b>Did you reach {r.worker}?</b>
+          <div><button onClick={told}>Yes</button><button onClick={() => setCalling(false)}>No answer</button></div>
+        </div>
+      )}
+      <div className="links">
+        <a href={LIVE ? link : `#job-${r.id}`} target={LIVE ? '_blank' : undefined} rel="noreferrer">See what {r.worker} gets</a>
+        <button className="link" onClick={() => void navigator.clipboard.writeText(text).then(() => { toast('Copied. Paste it anywhere.'); told(); }, () => toast('This browser does not allow copying'))}>Copy the message</button>
+      </div>
     </div>
   );
 }
@@ -138,8 +161,8 @@ function SendAll({ data, worker, jobs }: { data: Data; worker: Worker; jobs: Rep
   const Button = ({ href, children }: { href: string; children: ReactNode }) => <a className="button" href={href} onClick={told}>{children}</a>;
   return (
     <div className="acts">
-      {phone && <Button href={`sms:${phone}?&body=${body}`}><MessageSquare /> Text the {jobs.length} not sent yet</Button>}
-      {worker.email && <Button href={`mailto:${worker.email}?subject=${encodeURIComponent(`${jobs.length} jobs`)}&body=${body}`}><Mail /> {phone ? 'Email them' : `Email the ${jobs.length} not sent yet`}</Button>}
+      {worker.email && <Button href={`mailto:${worker.email}?subject=${encodeURIComponent(`${jobs.length} jobs`)}&body=${body}`}><Mail /> Email the {jobs.length} not sent yet</Button>}
+      {phone && <Button href={`sms:${phone}?&body=${body}`}><MessageSquare /> {worker.email ? 'Text them' : `Text the ${jobs.length} not sent yet`}</Button>}
     </div>
   );
 }
