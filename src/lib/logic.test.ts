@@ -3,7 +3,7 @@ import { sampleData } from '@/data/sample';
 import type { Data, Policy, Reminder, Unit } from '@/data/types';
 import { addDays, addMonths, daysBetween, today, twelveMonths } from './dates';
 import { renewalDraft } from './insurance';
-import { addressLine, evenRows, floorOf, floors, getAlerts, getHistory, groupChecks, groupUninsured, nextDue, parseUnits, search, unitLight } from './logic';
+import { addressLine, evenRows, floorOf, floors, getAlerts, getHistory, groupChecks, groupUninsured, missingFrom, nextDue, parseUnits, search, unitLight } from './logic';
 
 const NOW = '2026-12-30';
 const empty: Data = {
@@ -188,5 +188,14 @@ describe('buildings without insurance', () => {
   it('become one line from three on', () => {
     expect(groupUninsured(uninsured(2))).toHaveLength(2);
     expect(groupUninsured(uninsured(3)).map((a) => [a.title, a.href])).toEqual([['3 buildings have no insurance on file', 'insurance']]);
+  });
+});
+
+describe('a finished job', () => {
+  it('says what the report lacks, and does not count photos from a failed try', () => {
+    const job = sampleData().repairs.find((r) => r.status === 'review' && r.photos.some((p) => p.after))!;
+    expect(missingFrom(job)).toEqual([]);
+    expect(missingFrom({ ...job, cost: 0, hours: null })).toEqual(['hours']);
+    expect(missingFrom({ ...job, cost: null, earlier: [{ on: addDays(today(), 1), worker: '', workDone: '', cost: null, hours: null, why: '' }] })).toEqual(['material cost', 'after photo']);
   });
 });

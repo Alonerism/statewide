@@ -1,0 +1,9 @@
+.loggable { display: flex; align-items: center; gap: 16px; }
+.loggable > a { flex: 1; min-width: 0; }
+.why, .rows small.why { color: var(--orange-text); }
+
+@media (max-width: 640px) {
+  .loggable { flex-wrap: wrap; gap: 0; padding-bottom: 12px; }
+  .loggable > a { flex: 1 1 100%; }
+  .loggable > button { margin-left: 56px; }
+}

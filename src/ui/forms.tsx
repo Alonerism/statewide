@@ -74,7 +74,7 @@ export function RepairForm({ data, buildingId, unitId, history = false, onClose 
     onClose();
     if (past) toast(place);
     // In the middle of the weekly calls, the list has to stay on screen.
-    else if (location.hash === '#check') toast('Saved. It is with the new requests.');
+    else if (location.hash.startsWith('#check')) toast('Saved. It is with the new requests.');
     else go(`repair-${id}`);
   };
 
