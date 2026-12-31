@@ -64,7 +64,7 @@
 .verdict .mine dd { color: var(--blue); }
 .verdict .facts { margin-top: 12px; font-size: 14.5px; }
 .bars { list-style: none; padding: 0; }
-.bars li > a { display: grid; grid-template-columns: 170px minmax(0, 1fr); align-items: center; padding: 0 8px; margin: 0 -8px; border-radius: 10px; text-decoration: none; }
+.bars li > a { display: grid; grid-template-columns: 260px minmax(0, 1fr); align-items: center; padding: 0 8px; margin: 0 -8px; border-radius: 10px; text-decoration: none; }
 .bars li > a:hover, .bars li > a:hover b { background: #f4f8ff; }
 .rail { --value: 84px; position: relative; display: flex; align-items: center; gap: 8px; height: 44px; padding-right: var(--value); }
 .rail i { flex: none; height: 18px; border-radius: 0 5px 5px 0; background: #a9b8d3; }
