@@ -69,11 +69,19 @@ sits after the `#`, which browsers don't send to the server or write in its logs
   account.
 - **A job link** opens one repair for the worker: the place, the problem and its photos, but no tenant, phone or rent. It takes
   photos and a report of the work, materials and hours, which still waits for the office. It stops after 60 days, when the
-  office closes the repair, or when the office turns it off.
+  job goes to another worker, when the office closes the repair, or when the office turns it off.
 
 ## Good to know
 
 - **History:** the `changes` table keeps every change to a record, with who made it and what it said before.
+- **Two people at once:** forms send what they started from (`was`). The server keeps what someone else changed meanwhile, and
+  refuses only when both changed the same field. See `keep.ts`.
+- **Weak signal:** changes wait on the device (`src/data/outbox.ts`) and are sent when it is back, also after the page was
+  closed. Forms pick the ids, so sending something again never adds it twice.
+- **Work done again:** sending a repair back moves the report to `earlier`, with its cost. `costOf()` adds them up.
+- **Moving out:** the last tenant goes to `past_tenants`, and a repair keeps who lived there when it was sent in.
+- **Rent rolls:** a report older than the last saved one gets a warning, and apartments that were changed by hand after the day
+  of the report start unticked.
 - **Deleting:** repairs, policies and apartments are hidden, not erased.
 - **Files:** Postgres holds only a file's name and details. The file is in `FILES_DIR`, and only opens through the app for
   people who may see it. `files.ts` has the few calls that another kind of storage would need to offer.
