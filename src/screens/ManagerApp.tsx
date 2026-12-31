@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Check, DoorOpen, Droplets, Flame, Lightbulb, Phone, Plus, Refrigerator, X, type LucideIcon } from 'lucide-react';
+import { Check, Phone, Plus, X } from 'lucide-react';
 import { LIVE, addNote, addPhotos, addRepair, answerFixed, cancelRequest, newId, useSession } from '@/data/store';
 import { SignOut } from './People';
 import { KeepOnPhone } from '@/ui/KeepOnPhone';
 import type { Data, Manager, Photo, Repair } from '@/data/types';
 import { today } from '@/lib/dates';
+import { PROBLEMS, isListed } from '@/lib/problems';
 import { byLabel, floors } from '@/lib/logic';
 import { go } from '@/lib/route';
 import { Back, Field, Form } from '@/ui/bits';
@@ -15,7 +16,7 @@ import { toast } from '@/ui/toast';
 import { forget, useKept } from '@/ui/useKept';
 import { PhotoInput, Photos } from '@/ui/Photos';
 import { Speech, languages, useLanguage } from '@/ui/words';
-import { ManagerSpeech, managerLanguages, placeName, saveProblem, showProblem, useManagerWords, type ManagerWords } from '@/ui/managerWords';
+import { ManagerSpeech, managerLanguages, placeName, showProblem, useManagerWords, type ManagerWords } from '@/ui/managerWords';
 import './manager.css';
 
 /** Most managers have one building. Naming it on every line would only be noise. */
@@ -133,12 +134,30 @@ function CallNow({ data }: { data: Data }) {
   );
 }
 
-const problems: [string, LucideIcon][] = [
-  ['Leak', Droplets], ['No heat', Flame], ['No power', Lightbulb], ['Clogged drain', Droplets], ['Door or lock', DoorOpen], ['Appliance broken', Refrigerator],
-];
+/** Picking this asks for their own words. */
+const OTHER = 'other';
+
+/** One field with every problem in it. The phone opens its own list, which works with one thumb. */
+function ProblemPicker({ value, onPick }: { value: string; onPick: (v: string) => void }) {
+  const w = useManagerWords();
+  return (
+    <div className="field problem">
+      <label htmlFor="problem">{w.problem}</label>
+      <select id="problem" required value={value} onChange={(e) => onPick(e.target.value)}>
+        <option value="" disabled>{w.choose}</option>
+        {PROBLEMS.map((g) => (
+          <optgroup key={g.type} label={w.group(g)}>
+            {g.list.map(([name]) => <option key={name} value={name}>{showProblem(w, name)}</option>)}
+          </optgroup>
+        ))}
+        <option value={OTHER}>{w.other}</option>
+      </select>
+    </div>
+  );
+}
 
 /** An unsent report stays on the phone, so a locked screen or a closed page loses nothing. */
-interface Draft { /** Picked when it is first sent, and kept, so sending again never makes a second report. */ id?: string; building: string; unit: string | null; title: string; details: string; urgent: boolean }
+interface Draft { /** Picked when it is first sent, and kept, so sending again never makes a second report. */ id?: string; building: string; unit: string | null; title: string; /** Picked Other, so the title is in their own words. */ other?: boolean; details: string; urgent: boolean }
 const blank: Draft = { building: '', unit: null, title: '', details: '', urgent: false };
 const noPhotos: Photo[] = [];
 /** From this many apartments on, typing the number beats scrolling. */
@@ -165,6 +184,8 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const { unit, title, details, urgent } = draft;
+  // A report that broke again can have the office's own title, which is not on the list.
+  const other = draft.other ?? (title !== '' && !isListed(title));
   const change = (part: Partial<Draft>) => setDraft({ ...draft, ...part });
   const b = mine.find((x) => x.id === draft.building) ?? mine[0];
   // A building that is no longer theirs is asked for again, or the report would go to another one.
@@ -235,11 +256,10 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
           <h1>{w.what}</h1>
           <p className="facts">{where}</p>
           <OpenHere data={data} buildingId={b.id} unitId={unit} />
-          <div className="problems" role="group" aria-label={w.common}>
-            {problems.map(([name, Icon]) => <button key={name} type="button" aria-pressed={title === name} onClick={() => change({ title: name })}><Icon />{showProblem(w, name)}</button>)}
-          </div>
           <Form submit={w.next} onSubmit={() => go('report-3')}>
-            <Field label={w.words} required maxLength={80} value={showProblem(w, title)} onChange={(v) => change({ title: saveProblem(w, v) })} />
+            <ProblemPicker value={other ? OTHER : title} onPick={(v) => change(v === OTHER ? { title: '', other: true } : { title: v, other: false })} />
+            {other && <Field label={w.words} required maxLength={80} value={title} onChange={(v) => change({ title: v, other: true })} />}
+            <Field label={w.notes} rows={5} value={details} onChange={(v) => change({ details: v })} hint={w.hint} />
             <label className="check"><input type="checkbox" checked={urgent} onChange={(e) => change({ urgent: e.target.checked })} /> {w.isUrgent}</label>
             {urgent && <CallNow data={data} />}
           </Form>
@@ -253,7 +273,6 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
           <Form submit={bare && !photos.length ? w.sendBare : w.send} onSubmit={send} busy={busy ? w.adding : saving ? w.sending : ''}>
             <PhotoInput label={w.addPhotos} more={w.morePhotos} photos={photos} onChange={setPhotos} onBusy={setBusy} />
             {!photosKept && <p className="bad">{w.noRoom}</p>}
-            <Field label={w.details} rows={4} value={details} onChange={(v) => change({ details: v })} hint={w.hint} />
             {bare && !photos.length && <p role="alert" className="note back-note">{w.bare}</p>}
             {failed && <p role="alert" className="bad">{w.failed}</p>}
           </Form>

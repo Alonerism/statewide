@@ -7,3 +7,4 @@
 .find-unit { margin-top: 18px; }
 .find-unit input { width: 100%; min-height: 54px; font-size: 18px; }
 .pick > p { margin: 0; color: #fff; }
+.problem select { min-height: 60px; font-size: 18px; font-weight: 600; border-radius: 14px; }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Data, Repair, Unit } from '@/data/types';
 import { compareBuildings, compareUnits, inWords } from './compare';
 import { addDays } from './dates';
+import { PROBLEMS } from './problems';
 import { guessType, typeOf } from './repairTypes';
 import { firstDay, layLanes, layTicks } from './timeline';
 
@@ -25,6 +26,7 @@ describe('repair types', () => {
     expect(typeOf({ title: 'Leak under sink', type: '' })).toBe('water');
   });
   it('reads the type from the title', () => {
+    for (const { type, list } of PROBLEMS) expect(list.map(([en]) => [en, guessType(en)])).toEqual(list.map(([en]) => [en, type]));
     expect(['Fuga de agua', 'Sin calefacción', 'Sin luz', 'Refrigerador', 'Puerta trabada', 'Techo manchado', 'Tubería rota'].map(guessType))
       .toEqual(['water', 'heat', 'power', 'appliance', 'door', 'shell', 'water']);
     expect(['Leak under sink', 'No heat', 'Outlet sparks', 'Dishwasher leaking', 'Garage gate motor', 'Roof drain cleared', 'Elevator motor replaced', 'Bathroom fan'].map(guessType))
