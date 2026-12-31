@@ -337,5 +337,7 @@ export function passages(paper: Paper, asked: string, most = 3): { page: number;
   }).filter((x) => x.score > 0 && x.score >= Math.min(2, words.length)).sort((a, b) => b.score - a.score || a.i - b.i)
     .filter((x, n, all) => all.findIndex((y) => Math.abs(y.i - x.i) < 2) === n).slice(0, most).sort((a, b) => a.i - b.i)
     // With the lines around it: the line before may say the opposite, and a sentence often goes on.
-    .map((x) => ({ page: x.page, text: paper.slice(Math.max(0, x.i - 1), x.i + 2).filter((l) => l.page === x.page).map(lineText).join(' ').slice(0, 400) }));
+    .map((x) => ({ page: x.page, text: paper.slice(Math.max(0, x.i - 1), x.i + 2).filter((l) => l.page === x.page).map(lineText).join(' ') }))
+    // Cut short, it says so: half a sentence can sound like a yes.
+    .map((x) => ({ ...x, text: x.text.length > 400 || !/[.!?:]$/.test(x.text) ? `${x.text.slice(0, 400)}…` : x.text }));
 }

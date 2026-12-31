@@ -111,6 +111,8 @@ describe('reading a policy', () => {
   it('finds the lines about what someone asks', async () => {
     const p = await paper('property');
     expect(passages(p, 'Does it cover water damage?')[0]).toMatchObject({ page: 2, text: expect.stringContaining('Water damage: We pay for sudden discharge') });
+    // Half a sentence says that it goes on.
+    expect(passages(p, 'water damage from a leak')[0].text).toMatch(/…$/);
     expect(passages(p, 'vacant building?').map((x) => x.text).join()).toContain('vacant for more than 60 days');
     expect([passages(p, 'What does it cover?'), passages(p, 'volcano')]).toEqual([[], []]);
   });
