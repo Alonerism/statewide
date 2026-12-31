@@ -14,11 +14,9 @@ import { OpenHere } from '@/ui/OpenHere';
 import { toast } from '@/ui/toast';
 import { forget, useKept } from '@/ui/useKept';
 import { PhotoInput, Photos } from '@/ui/Photos';
-import { Speech, languages, type Language } from '@/ui/words';
+import { Speech, languages, useLanguage } from '@/ui/words';
 import { ManagerSpeech, managerLanguages, placeName, saveProblem, showProblem, useManagerWords, type ManagerWords } from '@/ui/managerWords';
 import './manager.css';
-
-const own: Language = navigator.language.toLowerCase().startsWith('es') ? 'es' : 'en';
 
 /** Most managers have one building. Naming it on every line would only be noise. */
 const placeOf = (w: ManagerWords, data: Data, manager: Manager, buildingId: string, unitId: string | null) =>
@@ -46,8 +44,7 @@ export function ManagerApp({ data, manager, route }: { data: Data; manager: Mana
   }, [route]);
   const repairs = data.repairs.filter((r) => manager.buildingIds.includes(r.buildingId));
   const [page, id] = route.split('-');
-  const [picked, setPicked] = useKept<Language | ''>('statewide-language', '');
-  const language = picked || own;
+  const [language, setLanguage] = useLanguage();
   const w = managerLanguages[language];
   // The messages at the bottom of the screen follow this too.
   useEffect(() => {
@@ -57,7 +54,7 @@ export function ManagerApp({ data, manager, route }: { data: Data; manager: Mana
   const repair = page === 'repair' ? repairs.find((r) => r.id === id) : undefined;
   return (
     <Speech.Provider value={languages[language]}><ManagerSpeech.Provider value={w}>
-      <header className="top"><a className="logo" href="#home"><Logo /> StateWide</a><span><span className="words"><button className="quiet" lang={language === 'es' ? 'en' : 'es'} onClick={() => setPicked(language === 'es' ? 'en' : 'es')}>{w.switchTo}</button></span>{LIVE && <SignOut out={w.signOut} busy={w.saving} />}</span></header>
+      <header className="top"><a className="logo" href="#home"><Logo /> StateWide</a><span><span className="words"><button className="quiet" lang={language === 'es' ? 'en' : 'es'} onClick={() => setLanguage(language === 'es' ? 'en' : 'es')}>{w.switchTo}</button></span>{LIVE && <SignOut out={w.signOut} busy={w.saving} />}</span></header>
       {repair ? <Request key={repair.id} data={data} manager={manager} repair={repair} sent={route.endsWith('-sent')} />
         : page === 'report' ? <Report data={data} manager={manager} asked={Number(id) || 1} />
         : <Requests data={data} repairs={repairs} manager={manager} />}
