@@ -4,7 +4,9 @@ import { findRepairs, findRoute, groupRepairs, partsOf, summary, type Find } fro
 import { say, t } from './language';
 import { currentPolicies, levelOf, missingKinds } from './insurance';
 import { getAlerts, leaseEnding, workersOf } from './logic';
+import { markKinds } from './marks';
 import { guessType, type RepairType } from './repairTypes';
+import { allShots, pickShots, readReview, reviewAddress, type PhotoKind, type ReviewPick } from './review';
 
 /** What comes back for something the office typed. Nothing here changes any data. */
 export interface Answer {
@@ -149,6 +151,53 @@ export function ask(data: Data, asked: string, now: Day = today()): Understood {
     return { say: t('I filled in the form. Look it over and press Save.'), draft: { buildingId, unitId: units[0]?.id, title: title && title[0].toUpperCase() + title.slice(1), details: '', urgent }, left: [], found: true };
   }
 
+  const at = buildings.length === 1 && !units.length ? buildings[0] : undefined;
+  const here = at ? `${at.name}: ` : '';
+  const answer = (text: string, go?: string, more: Partial<Answer> = {}): Understood => ({ say: text, go, ...more, left: rest(), found: true });
+
+  // The Review page: photos and receipts, and how workers and buildings do
+  const typeSaid = (): RepairType | undefined => {
+    for (const [re, type] of TYPES) if (take(re)) return type;
+    const w = rest().find((x) => guessType(x) !== 'other');
+    if (w) take(new RegExp(` ${w}(?= )`));
+    return w ? guessType(w) : undefined;
+  };
+  const receipts = take(/\b(receipts?|recibos?)\b/);
+  if (receipts || take(/\b(photos?|pictures?|pics?|images?|fotos?|imagenes)\b/)) {
+    const kinds: [RegExp, PhotoKind][] = [[/\b(before|antes)\b/, 'before'], [/\b(after|despues)\b/, 'after']];
+    const named = receipts ? (['receipt'] as PhotoKind[]) : kinds.flatMap(([re, kind]) => (take(re) ? [kind] : []));
+    if (!receipts) take(/\b(finished|done|work)\b/);
+    const pick: Partial<ReviewPick> = { tab: 'photos', kind: named.length === 1 ? named[0] : '', worker: f.worker ?? '', type: typeSaid() ?? '', from: f.from ?? '', to: f.to ?? '' };
+    const address = (b?: Building, u?: Unit) => reviewAddress({ ...pick, building: b?.id ?? '', unit: u?.id ?? '' });
+    if (units.length > 1) return answer(t('More than one fits. Which one?'), undefined, { choices: units.slice(0, 8).map((u) => {
+      const b = data.buildings.find((x) => x.id === u.buildingId);
+      return { text: `${b?.name}, ${t('Apt {label}', { label: u.label })}`, go: address(b, u) };
+    }) });
+    if (!units.length && buildings.length > 1) return answer(t('More than one building fits. Which one?'), undefined, { choices: buildings.slice(0, 8).map((b) => ({ text: b.name, go: address(b) })) });
+    const go = address(units[0] ? data.buildings.find((b) => b.id === units[0].buildingId) : at, units[0]);
+    const shown = readReview(decodeURIComponent(go));
+    const n = pickShots(allShots(data), shown, now).filter((x) => !shown.kind || x.kind === shown.kind).length;
+    return answer(`${plural(n, receipts ? 'receipt' : 'photo')}.`, go);
+  }
+  const judged = /\b(compared?|comparison|comparar?|better|worse|best|worst|faster|fastest|slower|slowest|performance|performing|doing|mejor|peor)\b/;
+  const aboutWorkers = /\b(workers?|who|trabajador(es)?|quien)\b/;
+  if (judged.test(text) && !units.length && !buildings.length && (f.worker || aboutWorkers.test(text) || /\b(buildings|edificios)\b/.test(text))) {
+    const tab = f.worker || aboutWorkers.test(text) ? 'workers' : 'buildings';
+    while (take(judged));
+    while (take(aboutWorkers));
+    take(/\b(most|than|others?|against)\b/);
+    const go = reviewAddress({ tab, worker: f.worker ?? '', type: tab === 'workers' ? typeSaid() ?? '' : '', from: f.from ?? '', to: f.to ?? '' });
+    return answer(f.worker ? t('Here is how {name} does next to the others.', { name: f.worker }) : tab === 'workers' ? t('Here are the workers side by side.') : t('Here are the buildings side by side.'), go);
+  }
+
+  // Marks on apartments, by the name the office gave them
+  const mark = markKinds(data).find((k) => [k.name, t(k.name)].some((name) => plain(name) && take(new RegExp(` ${plain(name).replace(/[-/]/g, '\\$&')}(?= )`))));
+  if (mark || take(/\b(marked|marks?|marcad[oa]s?|marcas?)\b/)) {
+    const has = data.units.filter((u) => inPlace(u) && u.marks?.some((m) => !mark || m.kindId === mark.id));
+    const what = mark ? `${t(mark.name)}: ` : '';
+    return answer(`${here}${what}${plural(has.length, 'apartment')}.`, at ? `building-${at.id}-apartments` : mark ? `apartments-marked-${mark.id}` : 'apartments-marked');
+  }
+
   // Groups
   const by = take(/\b(?:by|per|each|which|what|por|cual|que) (building|apartment|unit|worker|type|kind|year|edificio|apartamento|trabajador|tipo|ano)s?\b/)?.[1];
   if (by) f.by = /building|edificio/.test(by) ? 'building' : /apart|unit/.test(by) ? 'unit' : /worker|trabaj/.test(by) ? 'worker' : /type|kind|tipo/.test(by) ? 'type' : 'year';
@@ -163,9 +212,6 @@ export function ask(data: Data, asked: string, now: Day = today()): Understood {
   else if (take(/\b(still open|unfinished|pending|not fixed|abiert[oa]s?|pendientes?)\b/) || (!starts && take(/\bopen\b/))) f.state = 'open';
 
   // Pages
-  const at = buildings.length === 1 && !units.length ? buildings[0] : undefined;
-  const here = at ? `${at.name}: ` : '';
-  const answer = (text: string, go?: string, more: Partial<Answer> = {}): Understood => ({ say: text, go, ...more, left: rest(), found: true });
   if (take(/\b(insurance|insured|policy|policies|seguros?|polizas?)\b/)) {
     const current = currentPolicies(data, at?.id);
     take(/\b(soon|pronto)\b/);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { sampleData } from '@/data/sample';
 import { today } from './dates';
 import { ask } from './ask';
+import { readReview } from './review';
 import { findRepairs, findRoute, groupRepairs, hasWord, readFind } from './find';
 
 const data = sampleData();
@@ -36,6 +37,24 @@ describe('asking for something', () => {
     expect(go('insurance for Juniper House')).toBe('building-b3-insurance');
     expect(go('How do I add a policy?')).toBe('insurance');
     expect(ask(data, 'Where does Priya Nair live?', now)).toMatchObject({ left: [], choices: [{ go: 'unit-b1-1C' }, {}, {}] });
+  });
+  it('opens photos, receipts and comparisons on the Review page', () => {
+    const review = (text: string) => Object.fromEntries(Object.entries(readReview(decodeURIComponent(go(text)!))).filter(([k, v]) => v && k !== 'months'));
+    expect(review('all before photos in 2025')).toEqual({ tab: 'photos', kind: 'before', from: '2025-01-01', to: '2025-12-31' });
+    expect(review('before and after pictures of leaks at Alder 2B')).toEqual({ tab: 'photos', building: 'b1', unit: 'b1-2B', type: 'water' });
+    expect(review('receipts from Manny')).toEqual({ tab: 'photos', kind: 'receipt', worker: 'Manny' });
+    expect(review('fotos de antes en Alder')).toEqual({ tab: 'photos', kind: 'before', building: 'b1' });
+    expect(review('compare workers')).toEqual({ tab: 'workers' });
+    expect(review('who is the best worker for plumbing')).toEqual({ tab: 'workers', type: 'water' });
+    expect(review('How is Manny doing?')).toEqual({ tab: 'workers', worker: 'Manny' });
+    expect(review('compare the buildings')).toEqual({ tab: 'buildings' });
+    expect(go('compare Alder Court')).toBe('building-b1-compare');
+  });
+  it('finds marked apartments', () => {
+    expect(go('problematic apartments')).toBe('apartments-marked-problem');
+    expect(go('who is late on rent')).toBe('apartments-marked-late');
+    expect(go('marked units at Alder')).toBe('building-b1-apartments');
+    expect(find('late repairs')).toEqual({ state: 'late' });
   });
   it('fills in a new repair without saving it', () => {
     expect(ask(data, 'New urgent repair at Alder 2B: water under the sink', now).draft).toEqual({ buildingId: 'b1', unitId: 'b1-2B', title: 'Water under the sink', details: '', urgent: true });
