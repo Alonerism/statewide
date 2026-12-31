@@ -92,7 +92,8 @@ describe.skipIf(!base)('server', () => {
     const sorted = <T extends { id: string }>(l: T[]) => [...l].sort((a, b) => a.id.localeCompare(b.id));
     expect(sorted(data.units)).toEqual(sorted(sample.units).map((u) => ({ ...u, past: [], marks: u.marks ?? [] })));
     expect(data.markKinds).toEqual(sample.markKinds);
-    expect(sorted(data.policies)).toEqual(sorted(sample.policies).map((p) => ({ ...p, files: [] })));
+    expect(sorted(data.policies)).toEqual(sorted(sample.policies).map((p) => ({ insured: '', lender: '', covers: [], ...p, files: [] })));
+    expect(data.updates).toBeUndefined();
     expect(sorted(data.reminders)).toEqual(sorted(sample.reminders));
     expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', hours: null, finishedOn: null, managerSays: '', workerPhone: '', toldOn: null, earlier: [], tenant: '', stuck: '', seenBy: '', ...r, photos: [], receipts: undefined })));
     expect(me.role).toBe('office');
@@ -192,7 +193,7 @@ describe.skipIf(!base)('server', () => {
       const tries: [string, string, unknown?][] = [
         ['PATCH', '/repairs/q1', { status: 'done', doneOn: '2026-12-30' }], ['DELETE', '/repairs/q1'],
         ['PUT', '/buildings/b2', {}], ['PUT', '/units/b2-402', {}], ['PUT', '/units/b2-402/marks/x1', {}], ['DELETE', '/units/b2-204/marks/k-b2-204-problem'], ['PUT', '/mark-kinds/late', {}], ['PUT', '/policies/p5', {}], ['DELETE', '/policies/p5'],
-        ['PUT', '/reminders/d3', {}], ['DELETE', '/reminders/d3'], ['PUT', '/users/m1', {}], ['POST', '/users/o1/link'], ['GET', '/files/x'],
+        ['PUT', '/insurance-updates', {}], ['PUT', '/reminders/d3', {}], ['DELETE', '/reminders/d3'], ['PUT', '/users/m1', {}], ['POST', '/users/o1/link'], ['GET', '/files/x'],
         ['POST', '/repairs/q1/link'], ['DELETE', '/repairs/q1/link'], ['POST', '/users/m1/entry'], ['DELETE', '/users/m2/entry'],
       ];
       for (const [method, url, body] of tries) expect([url, await ramon.status(method, url, body)]).toEqual([url, 403]);
@@ -383,6 +384,19 @@ describe.skipIf(!base)('server', () => {
       expect(await office.status('PUT', '/policies/new2', policy({ renews: 'p4' }))).toBe(409);
       expect(await find('new2')).toBeUndefined();
       expect(await office.status('PUT', '/policies/new3', policy({ endsOn: '2020-01-01' }))).toBe(400);
+    });
+    it('keeps what the paper covers, also when an older page saves without it', async () => {
+      const covers = [{ name: 'Building', amount: 4_200_000, covered: true }, { name: 'Flood', amount: null, covered: false }];
+      expect(await office.status('PUT', '/policies/new1', policy({ insured: 'Example LLC', lender: 'Example Bank', covers }))).toBe(200);
+      expect(await office.status('PUT', '/policies/new1', policy({ notes: 'Later' }))).toBe(200);
+      expect(await find('new1')).toMatchObject({ insured: 'Example LLC', lender: 'Example Bank', covers, notes: 'Later' });
+    });
+    it('keeps who gets the updates, for the office only', async () => {
+      const updates = { every: 'week', before: [60, 7], people: [{ id: 'x1', name: 'Olive', email: 'olive@example.com', phone: '', by: 'email' }] };
+      expect(await office.status('PUT', '/insurance-updates', updates)).toBe(200);
+      expect(await office.status('PUT', '/insurance-updates', { ...updates, people: [{ ...updates.people[0], by: 'text' }] })).toBe(400);
+      expect((await office.data()).data.updates).toEqual(updates);
+      expect((await ramon.data()).data.updates).toBeUndefined();
     });
     it('holds papers that only the office can open', async () => {
       expect(await office.status('PUT', '/policies/new1/files/d1?on=2026-12-30&name=Policy%202027.pdf', PDF)).toBe(200);

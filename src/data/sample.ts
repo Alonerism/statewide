@@ -160,8 +160,12 @@ export function sampleData(): Data {
   const policies: Policy[] = [
     policy('p1', 'b1', 'Property', 'Harbor Mutual', 'HM-20418', -541, 7650, { renewedById: 'p2' }),
     policy('p2', 'b1', 'Property', 'Harbor Mutual', 'HM-22907', -176, 8120, { renewedById: 'p3', limit: 3_000_000 }),
-    policy('p3', 'b1', 'Property', 'Harbor Mutual', 'HM-25533', 189, 8940, { files: [{ id: 'pf1', name: 'Sample policy page.svg', url: paper, on: ago(176) }] }),
-    policy('p4', 'b1', 'Liability', 'Keystone Casualty', 'KC-7741', 23, 3150, { renewalStartedOn: ago(5), notes: 'Agent is asking two companies for prices.' }),
+    policy('p3', 'b1', 'Property', 'Harbor Mutual', 'HM-25533', 189, 8940, {
+      insured: 'Example Street Holdings LLC', lender: 'First Example Bank',
+      covers: [{ name: 'Building', amount: 3_750_000, covered: true }, { name: 'Lost rent', amount: 420_000, covered: true }, { name: 'Water and sewer backup', amount: 25_000, covered: true }, { name: 'Equipment breakdown', amount: null, covered: true }, { name: 'Earthquake', amount: null, covered: false }, { name: 'Flood', amount: null, covered: false }],
+      files: [{ id: 'pf1', name: 'Sample policy page.svg', url: paper, on: ago(176) }],
+    }),
+    policy('p4', 'b1', 'Liability', 'Keystone Casualty', 'KC-7741', 23, 3150, { covers: [{ name: 'Each accident', amount: 2_000_000, covered: true }, { name: 'All accidents in a year', amount: 4_000_000, covered: true }, { name: 'Medical costs', amount: 5_000, covered: true }], renewalStartedOn: ago(5), notes: 'Agent is asking two companies for prices.' }),
     policy('p5', 'b2', 'Property', 'Harbor Mutual', 'HM-25871', 142, 15300),
     policy('p6', 'b2', 'Earthquake', 'Tremor Specialty', 'TS-0093', -4, 6800),
     policy('p7', 'b4', 'Property', 'Pacific Crest', 'PC-55120', 301, 13750),

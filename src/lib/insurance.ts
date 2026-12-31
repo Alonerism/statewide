@@ -1,10 +1,10 @@
 import type { Building, Data, Day, Policy } from '@/data/types';
 import { addMonths, daysBetween, money, plural, relative, showDay, today } from './dates';
 import { say, t } from './language';
-import type { Alert } from './logic';
+import { codeName, type Alert } from './logic';
 
 export const POLICY_WARNING_DAYS = 60;
-/** An email goes out at each of these points, and once more when the policy has ended. */
+/** A warning goes out at each of these points, unless the office picked others, and once more when the policy has ended. */
 export const NOTICE_DAYS = [60, 30, 7];
 /** Policies that ended longer ago than this are old paperwork being typed in, not news. */
 const ENDED_NOTICE_DAYS = 30;
@@ -156,15 +156,15 @@ export interface Notice {
  * The renewal emails that are due. Safe to call every day: a policy gives one notice at a time,
  * for the latest point it has passed, so a missed day never sends a pile of old warnings.
  */
-export function policyNotices(data: Data, now: Day = today()): Notice[] {
+export function policyNotices(data: Data, now: Day = today(), days = data.updates?.before ?? NOTICE_DAYS): Notice[] {
   return currentPolicies(data).flatMap((p) => {
     const daysLeft = daysBetween(now, p.endsOn);
-    const point = daysLeft < 0 ? 'ended' : [...NOTICE_DAYS].sort((a, b) => a - b).find((d) => daysLeft <= d);
+    const point = daysLeft < 0 ? 'ended' : [...days].sort((a, b) => a - b).find((d) => daysLeft <= d);
     if (point === undefined || daysLeft < -ENDED_NOTICE_DAYS) return [];
     const building = data.buildings.find((b) => b.id === p.buildingId) as Building;
     const ends = `${daysLeft < 0 ? 'ended' : 'ends'} ${relative(p.endsOn, now)}`;
     const lines = [
-      `The ${p.kind.toLowerCase()} insurance for ${building.name} (${building.address}) ${ends}, on ${showDay(p.endsOn)}.`,
+      `The ${p.kind.toLowerCase()} insurance for ${codeName(building)} (${building.address}) ${ends}, on ${showDay(p.endsOn)}.`,
       '',
       `Insurance company: ${p.company}`,
       p.policyNumber !== '' && `Policy number: ${p.policyNumber}`,
@@ -177,7 +177,7 @@ export function policyNotices(data: Data, now: Day = today()): Notice[] {
       policyId: p.id,
       buildingId: p.buildingId,
       daysLeft,
-      subject: `${building.name}: ${p.kind.toLowerCase()} insurance ${ends}`,
+      subject: `${codeName(building)}: ${p.kind.toLowerCase()} insurance ${ends}`,
       text: lines.filter((l) => l !== false).join('\n'),
     }];
   });

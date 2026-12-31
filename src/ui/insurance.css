@@ -58,7 +58,6 @@ button.doc:hover { background: none; }
 .agent-building { display: grid; align-content: start; gap: 8px; }
 .agent-building > a { text-decoration: none; }
 
-.policy-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 dialog .policy-details { padding: 0; }
 
 @media (max-width: 640px) {
