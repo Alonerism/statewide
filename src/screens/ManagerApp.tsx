@@ -4,8 +4,8 @@ import { LIVE, addNote, addPhotos, addRepair, answerFixed, cancelRequest, newId,
 import { SignOut } from './People';
 import { KeepOnPhone } from '@/ui/KeepOnPhone';
 import type { Data, Manager, Photo, Repair } from '@/data/types';
-import { relative, showDay, today } from '@/lib/dates';
-import { byLabel, floors, unitName } from '@/lib/logic';
+import { today } from '@/lib/dates';
+import { byLabel, floors } from '@/lib/logic';
 import { go } from '@/lib/route';
 import { Back, Field, Form } from '@/ui/bits';
 import { KindIcon } from '@/ui/kind';
@@ -14,24 +14,28 @@ import { OpenHere } from '@/ui/OpenHere';
 import { toast } from '@/ui/toast';
 import { forget, useKept } from '@/ui/useKept';
 import { PhotoInput, Photos } from '@/ui/Photos';
+import { Speech, languages, type Language } from '@/ui/words';
+import { ManagerSpeech, managerLanguages, placeName, saveProblem, showProblem, useManagerWords, type ManagerWords } from '@/ui/managerWords';
 import './manager.css';
 
+const own: Language = navigator.language.toLowerCase().startsWith('es') ? 'es' : 'en';
+
 /** Most managers have one building. Naming it on every line would only be noise. */
-const placeOf = (data: Data, manager: Manager, buildingId: string, unitId: string | null) =>
-  manager.buildingIds.length === 1 ? unitName(data, unitId) : `${data.buildings.find((b) => b.id === buildingId)?.name}, ${unitName(data, unitId)}`;
+const placeOf = (w: ManagerWords, data: Data, manager: Manager, buildingId: string, unitId: string | null) =>
+  manager.buildingIds.length === 1 ? placeName(w, data, unitId) : `${data.buildings.find((b) => b.id === buildingId)?.name}, ${placeName(w, data, unitId)}`;
 
 /** What a manager needs to know, in their words rather than the office's. */
-function progress(r: Repair): [string, string] {
-  if (r.status === 'done') return ['done', 'Done'];
-  if (r.status === 'review') return r.managerSays ? ['open', 'Office is checking'] : ['review', 'Is it fixed?'];
-  if (r.status === 'new' && r.sentBack) return ['urgent', 'Still open'];
-  if (r.scheduledOn) return ['open', `Visit ${showDay(r.scheduledOn, false)}`];
-  if (r.status === 'scheduled') return ['open', 'Passed to a worker'];
-  return ['sent', 'Sent to office'];
+function progress(w: ManagerWords, r: Repair): [string, string] {
+  if (r.status === 'done') return ['done', w.done];
+  if (r.status === 'review') return r.managerSays ? ['open', w.checking] : ['review', w.isFixed];
+  if (r.status === 'new' && r.sentBack) return ['urgent', w.stillOpen];
+  if (r.scheduledOn) return ['open', w.visit(r.scheduledOn)];
+  if (r.status === 'scheduled') return ['open', w.passed];
+  return ['sent', w.sent];
 }
 
 const Progress = ({ repair }: { repair: Repair }) => {
-  const [kind, text] = progress(repair);
+  const [kind, text] = progress(useManagerWords(), repair);
   return <span className={`tag ${kind}`}>{text}</span>;
 };
 
@@ -42,18 +46,27 @@ export function ManagerApp({ data, manager, route }: { data: Data; manager: Mana
   }, [route]);
   const repairs = data.repairs.filter((r) => manager.buildingIds.includes(r.buildingId));
   const [page, id] = route.split('-');
+  const [picked, setPicked] = useKept<Language | ''>('statewide-language', '');
+  const language = picked || own;
+  const w = managerLanguages[language];
+  // The messages at the bottom of the screen follow this too.
+  useEffect(() => {
+    document.documentElement.lang = language;
+    return () => { document.documentElement.lang = 'en'; };
+  }, [language]);
   const repair = page === 'repair' ? repairs.find((r) => r.id === id) : undefined;
   return (
-    <>
-      <header className="top"><a className="logo" href="#home"><Logo /> StateWide</a><span>{manager.name}{LIVE && <SignOut />}</span></header>
+    <Speech.Provider value={languages[language]}><ManagerSpeech.Provider value={w}>
+      <header className="top"><a className="logo" href="#home"><Logo /> StateWide</a><span><span className="words"><button className="quiet" lang={language === 'es' ? 'en' : 'es'} onClick={() => setPicked(language === 'es' ? 'en' : 'es')}>{w.switchTo}</button></span>{LIVE && <SignOut out={w.signOut} busy={w.saving} />}</span></header>
       {repair ? <Request key={repair.id} data={data} manager={manager} repair={repair} sent={route.endsWith('-sent')} />
         : page === 'report' ? <Report data={data} manager={manager} asked={Number(id) || 1} />
         : <Requests data={data} repairs={repairs} manager={manager} />}
-    </>
+    </ManagerSpeech.Provider></Speech.Provider>
   );
 }
 
 function Requests({ data, repairs, manager }: { data: Data; repairs: Repair[]; manager: Manager }) {
+  const w = useManagerWords();
   const [draft, setDraft] = useKept(draftKeys(manager.id)[0], blank);
   const unsent = draft.building !== '';
   const { saving } = useSession();
@@ -69,7 +82,7 @@ function Requests({ data, repairs, manager }: { data: Data; repairs: Repair[]; m
         <li key={r.id}>
           <a href={`#repair-${r.id}`}>
             <KindIcon title={r.title} type={r.type} hot={r.urgent && r.status !== 'done'} />
-            <span className="grow"><b>{r.title}</b><small>{placeOf(data, manager, r.buildingId, r.unitId)}</small></span>
+            <span className="grow"><b>{showProblem(w, r.title)}</b><small>{placeOf(w, data, manager, r.buildingId, r.unitId)}</small></span>
             <Progress repair={r} />
           </a>
         </li>
@@ -79,34 +92,34 @@ function Requests({ data, repairs, manager }: { data: Data; repairs: Repair[]; m
   return (
     <main className="phone">
       <section className="hello">
-        <h1>Hi {manager.name.split(' ')[0]}</h1>
+        <h1>{w.hi} {manager.name.split(' ')[0]}</h1>
         {unsent && saving ? (
-          <p role="status">Sending your report{draft.title && `: ${draft.title}`}. Keep this page open until it is done.</p>
+          <p role="status">{w.sendingReport(showProblem(w, draft.title))}</p>
         ) : unsent ? (
           <>
-            <p>You did not finish your last report{draft.title && `: ${draft.title}`}.</p>
-            <a className="button orange big" href={`#report-${draft.title ? 3 : 2}`}>Finish and send it</a>
-            <button onClick={() => { forget(...draftKeys(manager.id)); setDraft(blank); }}>Delete it</button>
+            <p>{w.unfinished(showProblem(w, draft.title))}</p>
+            <a className="button orange big" href={`#report-${draft.title ? 3 : 2}`}>{w.finish}</a>
+            <button onClick={() => { forget(...draftKeys(manager.id)); setDraft(blank); }}>{w.remove}</button>
           </>
         ) : (
           <>
-            <p>Something broken? Send it with photos and the office takes it from there.</p>
-            <a className="button orange big" href="#report"><Plus /> Report a problem</a>
+            <p>{w.intro}</p>
+            <a className="button orange big" href="#report"><Plus /> {w.report}</a>
           </>
         )}
       </section>
-      {waiting.length > 0 && <h2>Is it fixed?</h2>}
+      {waiting.length > 0 && <h2>{w.isFixed}</h2>}
       {waiting.map((r) => (
         <div key={r.id} className="card next ask">
-          <a href={`#repair-${r.id}`}><b>{r.title}</b><small>{placeOf(data, manager, r.buildingId, r.unitId)}</small></a>
+          <a href={`#repair-${r.id}`}><b>{showProblem(w, r.title)}</b><small>{placeOf(w, data, manager, r.buildingId, r.unitId)}</small></a>
           {r.workDone && <p>{r.workDone}</p>}
           <YesNo repair={r} />
         </div>
       ))}
-      {(open.length > 0 || !waiting.length) && <h2>Your requests</h2>}
-      {open.length ? list(open) : !waiting.length && <p className="empty">Nothing is open right now.</p>}
-      {done.length > 0 && <><h2>Done</h2>{list(older ? done : done.slice(0, 3))}</>}
-      {done.length > 3 && <button className="quiet" onClick={() => setOlder(!older)}>{older ? 'Show fewer' : `Show all ${done.length}`}</button>}
+      {(open.length > 0 || !waiting.length) && <h2>{w.yours}</h2>}
+      {open.length ? list(open) : !waiting.length && <p className="empty">{w.nothing}</p>}
+      {done.length > 0 && <><h2>{w.done}</h2>{list(older ? done : done.slice(0, 3))}</>}
+      {done.length > 3 && <button className="quiet" onClick={() => setOlder(!older)}>{older ? w.fewer : w.all(done.length)}</button>}
       <KeepOnPhone />
     </main>
   );
@@ -114,10 +127,11 @@ function Requests({ data, repairs, manager }: { data: Data; repairs: Repair[]; m
 
 /** A message can wait on a screen that nobody looks at. A call can't. */
 function CallNow({ data }: { data: Data }) {
+  const w = useManagerWords();
   return (
     <div className="note back-note call-now">
-      <p><b>Fire, a gas smell or someone in danger? Get out and call 911 first.</b></p>
-      {data.urgentPhone && <a className="button" href={`tel:${data.urgentPhone}`}><Phone /> Can’t wait? Call {data.urgentPhone}</a>}
+      <p><b>{w.danger}</b></p>
+      {data.urgentPhone && <a className="button" href={`tel:${data.urgentPhone}`}><Phone /> {w.call(data.urgentPhone)}</a>}
     </div>
   );
 }
@@ -136,6 +150,7 @@ const draftKeys = (managerId: string) => [`statewide-draft-${managerId}`, `state
 
 /** Three short steps, so each phone screen asks one thing. Each has its own address, so Back goes one step back. */
 function Report({ data, manager, asked }: { data: Data; manager: Manager; asked: number }) {
+  const w = useManagerWords();
   const mine = data.buildings.filter((b) => manager.buildingIds.includes(b.id));
   const [textKey, photosKey] = draftKeys(manager.id);
   const [draft, setDraft] = useKept(textKey, blank);
@@ -158,11 +173,11 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
   // A building that is no longer theirs is asked for again, or the report would go to another one.
   const placed = mine.some((x) => x.id === draft.building);
   const step = asked === 3 && title.trim() && placed ? 3 : asked >= 2 && placed ? 2 : 1;
-  if (!b) return <main className="phone"><p className="empty">No building is assigned to you yet. Ask the office to add one.</p></main>;
+  if (!b) return <main className="phone"><p className="empty">{w.noBuilding}</p></main>;
 
   const pick = (id: string | null) => { change({ building: b.id, unit: id }); go('report-2'); };
   const units = data.units.filter((u) => u.buildingId === b.id);
-  const where = placeOf(data, manager, b.id, unit);
+  const where = placeOf(w, data, manager, b.id, unit);
   const wanted = find.trim().toLowerCase();
   const found = wanted ? [...units].sort(byLabel).filter((u) => u.label.toLowerCase().includes(wanted)) : [];
   const exact = found.find((u) => u.label.toLowerCase() === wanted) ?? (found.length === 1 ? found[0] : undefined);
@@ -191,28 +206,28 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
 
   return (
     <main className="phone">
-      <Back href={step === 1 ? 'home' : step === 2 ? 'report' : 'report-2'}>{step === 1 ? 'Your requests' : 'Back'}</Back>
-      <p className="progress" role="img" aria-label={`Step ${step} of 3`}>{[1, 2, 3].map((n) => <i key={n} className={n <= step ? 'on' : ''} />)}</p>
+      <Back href={step === 1 ? 'home' : step === 2 ? 'report' : 'report-2'}>{step === 1 ? w.yours : w.back}</Back>
+      <p className="progress" role="img" aria-label={w.step(step)}>{[1, 2, 3].map((n) => <i key={n} className={n <= step ? 'on' : ''} />)}</p>
 
       {step === 1 && (
         <>
-          <h1>Where is it?</h1>
-          {mine.length > 6 && <Field label="Building" value={b.id} onChange={(id) => { setFind(''); change({ building: id, unit: null }); }} options={mine.map((x) => ({ value: x.id, label: x.name }))} />}
+          <h1>{w.where}</h1>
+          {mine.length > 6 && <Field label={w.building} value={b.id} onChange={(id) => { setFind(''); change({ building: id, unit: null }); }} options={mine.map((x) => ({ value: x.id, label: x.name }))} />}
           {mine.length > 1 && mine.length <= 6 && (
-            <div className="chips" role="group" aria-label="Building">
+            <div className="chips" role="group" aria-label={w.building}>
               {mine.map((x) => <button key={x.id} type="button" aria-pressed={b.id === x.id} onClick={() => { setFind(''); change({ building: x.id, unit: null }); }}>{x.name}</button>)}
             </div>
           )}
           {units.length > MANY && (
             <form className="find-unit" onSubmit={(e) => { e.preventDefault(); if (exact) pick(exact.id); }}>
-              <input type="search" enterKeyHint="go" autoComplete="off" placeholder="Type the apartment number" aria-label="Apartment number" value={find} onChange={(e) => setFind(e.target.value)} />
+              <input type="search" enterKeyHint="go" autoComplete="off" placeholder={w.find} aria-label={w.find} value={find} onChange={(e) => setFind(e.target.value)} />
             </form>
           )}
-          <div className={`pick paint-${b.color % 5}`} role="group" aria-label="Apartment">
-            {!wanted && <div><button type="button" className="shared" onClick={() => pick(null)}>Whole building or shared area</button></div>}
-            {wanted && !found.length && <p role="status">No apartment matches “{find.trim()}”.</p>}
+          <div className={`pick paint-${b.color % 5}`} role="group" aria-label={w.apartment}>
+            {!wanted && <div><button type="button" className="shared" onClick={() => pick(null)}>{w.shared}</button></div>}
+            {wanted && !found.length && <p role="status">{w.noMatch(find.trim())}</p>}
             {rows.map((row, i) => (
-              <div key={i} className={rows.length === 1 ? 'flow' : ''}>{row.map((u) => <button key={u.id} type="button" aria-label={`Apartment ${u.label}`} aria-pressed={unit === u.id} onClick={() => pick(u.id)}>{u.label}</button>)}</div>
+              <div key={i} className={rows.length === 1 ? 'flow' : ''}>{row.map((u) => <button key={u.id} type="button" aria-label={`${w.apartment} ${u.label}`} aria-pressed={unit === u.id} onClick={() => pick(u.id)}>{u.label}</button>)}</div>
             ))}
           </div>
         </>
@@ -220,15 +235,15 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
 
       {step === 2 && (
         <>
-          <h1>What is wrong?</h1>
+          <h1>{w.what}</h1>
           <p className="facts">{where}</p>
           <OpenHere data={data} buildingId={b.id} unitId={unit} />
-          <div className="problems" role="group" aria-label="Common problems">
-            {problems.map(([name, Icon]) => <button key={name} type="button" aria-pressed={title === name} onClick={() => change({ title: name })}><Icon />{name}</button>)}
+          <div className="problems" role="group" aria-label={w.common}>
+            {problems.map(([name, Icon]) => <button key={name} type="button" aria-pressed={title === name} onClick={() => change({ title: name })}><Icon />{showProblem(w, name)}</button>)}
           </div>
-          <Form submit="Next" onSubmit={() => go('report-3')}>
-            <Field label="Or say it in a few words" required maxLength={80} value={title} onChange={(v) => change({ title: v })} />
-            <label className="check"><input type="checkbox" checked={urgent} onChange={(e) => change({ urgent: e.target.checked })} /> Urgent, needs someone today</label>
+          <Form submit={w.next} onSubmit={() => go('report-3')}>
+            <Field label={w.words} required maxLength={80} value={showProblem(w, title)} onChange={(v) => change({ title: saveProblem(w, v) })} />
+            <label className="check"><input type="checkbox" checked={urgent} onChange={(e) => change({ urgent: e.target.checked })} /> {w.isUrgent}</label>
             {urgent && <CallNow data={data} />}
           </Form>
         </>
@@ -236,14 +251,14 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
 
       {step === 3 && (
         <>
-          <h1>Add photos</h1>
-          <p className="facts">{urgent && <span className="tag urgent">Urgent</span>} {title}. {where}</p>
-          <Form submit={bare && !photos.length ? 'Send without photos' : 'Send to the office'} onSubmit={send} busy={busy ? 'Adding photos…' : saving ? 'Sending…' : ''}>
-            <PhotoInput photos={photos} onChange={setPhotos} onBusy={setBusy} />
-            {!photosKept && <p className="bad">There is no room to keep these photos. Send the report before you close this page.</p>}
-            <Field label="Your report" rows={4} value={details} onChange={(v) => change({ details: v })} hint="When it started, how bad it is, when someone can come in. If another apartment has it too, write that here." />
-            {bare && !photos.length && <p role="alert" className="note back-note">There is no photo yet. One photo helps the worker bring the right parts.</p>}
-            {failed && <p role="alert" className="bad">Not everything was sent. Your report is still here. Try again, or remove a photo. It will not be sent twice.</p>}
+          <h1>{w.addPhotos}</h1>
+          <p className="facts">{urgent && <span className="tag urgent">{w.urgent}</span>} {showProblem(w, title)}. {where}</p>
+          <Form submit={bare && !photos.length ? w.sendBare : w.send} onSubmit={send} busy={busy ? w.adding : saving ? w.sending : ''}>
+            <PhotoInput label={w.addPhotos} more={w.morePhotos} photos={photos} onChange={setPhotos} onBusy={setBusy} />
+            {!photosKept && <p className="bad">{w.noRoom}</p>}
+            <Field label={w.details} rows={4} value={details} onChange={(v) => change({ details: v })} hint={w.hint} />
+            {bare && !photos.length && <p role="alert" className="note back-note">{w.bare}</p>}
+            {failed && <p role="alert" className="bad">{w.failed}</p>}
           </Form>
         </>
       )}
@@ -253,31 +268,34 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
 
 /** No leads to the page of the repair, which asks what is still wrong. */
 function YesNo({ repair: r }: { repair: Repair }) {
+  const w = useManagerWords();
   return (
-    <div className="acts even" role="group" aria-label={`Is it fixed? ${r.title}`}>
-      <button className="primary big" onClick={() => { answerFixed(r.id, 'yes'); toast('Thank you', () => answerFixed(r.id, '')); }}><Check /> Yes</button>
-      <button className="big" onClick={() => { answerFixed(r.id, 'no'); go(`repair-${r.id}`); }}><X /> No</button>
+    <div className="acts even" role="group" aria-label={`${w.isFixed} ${showProblem(w, r.title)}`}>
+      <button className="primary big" onClick={() => { answerFixed(r.id, 'yes'); toast(w.thanks, () => answerFixed(r.id, '')); }}><Check /> {w.yes}</button>
+      <button className="big" onClick={() => { answerFixed(r.id, 'no'); go(`repair-${r.id}`); }}><X /> {w.no}</button>
     </div>
   );
 }
 
 /** The manager's own answer saves the office a call. */
 function IsItFixed({ repair: r }: { repair: Repair }) {
+  const w = useManagerWords();
   if (r.managerSays) {
     return (
-      <p className="note">{r.managerSays === 'yes' ? 'You said it is fixed. The office will close it.' : 'You said it is not fixed. Tell the office below what is still wrong.'}
-        {' '}<button className="link" onClick={() => answerFixed(r.id, '')}>Change my answer</button></p>
+      <p className="note">{r.managerSays === 'yes' ? w.saidYes : w.saidNo}
+        {' '}<button className="link" onClick={() => answerFixed(r.id, '')}>{w.changeAnswer}</button></p>
     );
   }
   return (
     <div className="card next">
-      <h2>Is it fixed?</h2>
+      <h2>{w.isFixed}</h2>
       <YesNo repair={r} />
     </div>
   );
 }
 
 function Request({ data, manager, repair: r, sent }: { data: Data; manager: Manager; repair: Repair; sent: boolean }) {
+  const w = useManagerWords();
   const [sure, setSure] = useState(false);
   const noteKey = `statewide-note-${r.id}`;
   const [note, setNote] = useKept(noteKey, '');
@@ -288,11 +306,11 @@ function Request({ data, manager, repair: r, sent }: { data: Data; manager: Mana
   const again = () => {
     try {
       if (localStorage.getItem(draftKeys(manager.id)[0])) {
-        toast('Finish or delete your last report first');
+        toast(w.finishFirst);
         return go('home');
       }
       forget(draftKeys(manager.id)[1]);
-      localStorage.setItem(draftKeys(manager.id)[0], JSON.stringify({ ...blank, building: r.buildingId, unit: r.unitId, title: r.title, details: `It broke again. It was fixed ${showDay(r.doneOn!)}.` }));
+      localStorage.setItem(draftKeys(manager.id)[0], JSON.stringify({ ...blank, building: r.buildingId, unit: r.unitId, title: r.title, details: w.brokeAgain(r.doneOn!) }));
     } catch {
       // Without storage they pick the place themselves.
     }
@@ -300,36 +318,36 @@ function Request({ data, manager, repair: r, sent }: { data: Data; manager: Mana
   };
   return (
     <main className="phone">
-      <Back href="home">Your requests</Back>
-      {sent && r.status === 'new' && !r.sentBack && !r.urgent && <p className="note"><b>The office has your request.</b> You can follow it here.</p>}
-      {r.urgent && r.status === 'new' && !r.sentBack && (r.seenBy ? <p className="note"><b>{r.seenBy} is on it.</b></p> : <><p className="note"><b>Sent to the office.</b> Nobody there has answered yet. You will see here who takes it.</p><CallNow data={data} /></>)}
-      <h1>{r.title}</h1>
-      <p className="facts"><Progress repair={r} />{r.urgent && r.status !== 'done' && <> <span className="tag urgent">Urgent</span></>} {placeOf(data, manager, r.buildingId, r.unitId)}. Sent {relative(r.reportedOn)}.</p>
+      <Back href="home">{w.yours}</Back>
+      {sent && r.status === 'new' && !r.sentBack && !r.urgent && <p className="note"><b>{w.has}</b> {w.follow}</p>}
+      {r.urgent && r.status === 'new' && !r.sentBack && (r.seenBy ? <p className="note"><b>{w.onIt(r.seenBy)}</b></p> : <><p className="note"><b>{w.sentDot}</b> {w.nobody}</p><CallNow data={data} /></>)}
+      <h1>{showProblem(w, r.title)}</h1>
+      <p className="facts"><Progress repair={r} />{r.urgent && r.status !== 'done' && <> <span className="tag urgent">{w.urgent}</span></>} {placeOf(w, data, manager, r.buildingId, r.unitId)}. {w.sentAt(w.ago(r.reportedOn))}</p>
       {r.status === 'review' && <IsItFixed repair={r} />}
-      {open && r.sentBack && <p className="note back-note"><b>Still open</b><br />{r.sentBack}</p>}
-      {!open && r.workDone && <div className="card"><b>What was done</b><p>{r.workDone}</p></div>}
+      {open && r.sentBack && <p className="note back-note"><b>{w.stillOpen}</b><br />{r.sentBack}</p>}
+      {!open && r.workDone && <div className="card"><b>{w.workDone}</b><p>{r.workDone}</p></div>}
       {r.details && <p className="report">{r.details}</p>}
       <Photos photos={r.photos} />
-      {r.worker && r.status !== 'done' && <p className="report">Worker: {r.worker}</p>}
+      {r.worker && r.status !== 'done' && <p className="report">{w.worker}: {r.worker}</p>}
 
-      {(open || unfixed || r.notes.length > 0) && <h2>Notes</h2>}
-      {r.notes.length > 0 && <ul className="rows">{r.notes.map((n) => <li key={n.id}><div><time dateTime={n.on}>{showDay(n.on, false)}</time><span className="grow">{n.text}{n.by && <small>{n.by}</small>}</span></div></li>)}</ul>}
+      {(open || unfixed || r.notes.length > 0) && <h2>{w.notes}</h2>}
+      {r.notes.length > 0 && <ul className="rows">{r.notes.map((n) => <li key={n.id}><div><time dateTime={n.on}>{w.day(n.on)}</time><span className="grow">{n.text}{n.by && <small>{n.by}</small>}</span></div></li>)}</ul>}
       {(open || unfixed) && (
         <>
-          <Form submit="Add note" onSubmit={async () => { if (note.trim() && await addNote(r.id, note.trim())) setNote(''); }}>
-            <Field label={unfixed ? 'What is still wrong?' : 'Tell the office something new'} required value={note} onChange={setNote} />
+          <Form submit={w.addNote} onSubmit={async () => { if (note.trim() && await addNote(r.id, note.trim())) setNote(''); }}>
+            <Field label={unfixed ? w.stillWrong : w.somethingNew} required value={note} onChange={setNote} />
           </Form>
-          <PhotoInput photos={[]} onChange={async (p) => { if (await addPhotos(r.id, p)) toast('Photos sent to the office'); }} />
+          <PhotoInput label={w.addPhotos} photos={[]} onChange={async (p) => { if (await addPhotos(r.id, p)) toast(w.photosSent); }} />
         </>
       )}
-      {r.status === 'done' && <p className="end"><button onClick={again}>It broke again</button></p>}
+      {r.status === 'done' && <p className="end"><button onClick={again}>{w.again}</button></p>}
       {mayCancel && (
         <p className="end">{sure ? (
-          <span className="sure">Take this request back?
-            <button className="danger" onClick={() => void cancelRequest(r.id).then((gone) => { if (gone) { go('home'); toast('Cancelled'); } else setSure(false); })}>Cancel it</button>
-            <button className="quiet" onClick={() => setSure(false)}>Keep it</button>
+          <span className="sure">{w.takeBack}
+            <button className="danger" onClick={() => void cancelRequest(r.id).then((gone) => { if (gone) { go('home'); toast(w.cancelled); } else setSure(false); })}>{w.cancel}</button>
+            <button className="quiet" onClick={() => setSure(false)}>{w.keep}</button>
           </span>
-        ) : <button className="quiet" onClick={() => setSure(true)}>Sent by mistake? Cancel it</button>}</p>
+        ) : <button className="quiet" onClick={() => setSure(true)}>{w.mistake}</button>}</p>
       )}
     </main>
   );
