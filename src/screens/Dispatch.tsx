@@ -4,6 +4,7 @@ import { LIVE, finishWork, useSession } from '@/data/store';
 import type { Data, Repair } from '@/data/types';
 import { relative, showDay, today } from '@/lib/dates';
 import { addressLine, isStuck, unitName, callLink } from '@/lib/logic';
+import { BuildingName } from '@/ui/BuildingName';
 import { t } from '@/lib/language';
 import { AddWorker, SendJob, WorkerList, WorkerPicker, phoneOf, toldText } from '@/ui/Assign';
 import { Back, Dialog } from '@/ui/bits';
@@ -69,7 +70,7 @@ function Jobs({ data, name }: { data: Data; name: string }) {
       {finished.length > 0 && (
         <details className="fold done-jobs">
           <summary><b>{t('Finished, the office is checking')}</b><span className="num">{finished.length}</span></summary>
-          <ul className="rows">{finished.map((r) => <li key={r.id}><div><span className="grow"><b>{showProblem(m, r.title)}</b><small>{data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}. {r.worker}</small></span></div></li>)}</ul>
+          <ul className="rows">{finished.map((r) => <li key={r.id}><div><span className="grow"><b>{showProblem(m, r.title)}</b><small><BuildingName building={data.buildings.find((b) => b.id === r.buildingId)} />, {unitName(data, r.unitId)}. {r.worker}</small></span></div></li>)}</ul>
         </details>
       )}
       <KeepOnPhone />
@@ -91,7 +92,7 @@ function JobCard({ data, repair: r, fresh = false, onPicked }: { data: Data; rep
     <article className={`card job ${r.worker && r.toldOn ? '' : 'waiting'}`}>
       <div>
         <h3>{title}</h3>
-        <small>{b.name}, {unitName(data, r.unitId)}{addressLine(b) && `, ${addressLine(b)}`}</small>
+        <small><BuildingName building={b} />, {unitName(data, r.unitId)}{addressLine(b) && `, ${addressLine(b)}`}</small>
         <p className="tags">{r.urgent && <span className="tag urgent">{t('Urgent')}</span>}{r.stuck ? <span className="tag urgent">{t('Can’t finish')}</span> : late && <span className="tag urgent">{t('Late')}</span>}{r.worker && <span className={`tag ${r.toldOn ? 'yes' : 'review'}`}>{toldText(r)}</span>}<small>{r.scheduledOn ? t('Visit {day}', { day: showDay(r.scheduledOn, false) }) : t('Reported {when}', { when: relative(r.reportedOn) })}</small></p>
       </div>
       {r.stuck && <p className="note back-note"><b>{r.worker ? t('{who} can’t finish yet', { who: r.worker }) : t('The worker can’t finish yet')}</b><br />{r.stuck}</p>}

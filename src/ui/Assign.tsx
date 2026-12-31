@@ -6,6 +6,7 @@ import { plural, relative, showDay } from '@/lib/dates';
 import { titleShown } from '@/lib/problems';
 import { t } from '@/lib/language';
 import { unitName, workersOf } from '@/lib/logic';
+import { BuildingName } from '@/ui/BuildingName';
 import { DeleteButton, Dialog, Field, Form } from './bits';
 import { showProblem, useManagerWords } from './managerWords';
 import { messageFor } from './PassOn';
@@ -192,7 +193,7 @@ export function WorkerList({ data }: { data: Data }) {
               {shown && (
                 <section className="has">
                   {unsent.length > 1 && <SendAll data={data} worker={x} jobs={unsent} />}
-                  <ul>{jobs.map((r) => <li key={r.id}><b>{showProblem(m, r.title)}</b><small>{data.buildings.find((b) => b.id === r.buildingId)?.name}, {unitName(data, r.unitId)}. {r.scheduledOn && `${t('Visit {day}', { day: showDay(r.scheduledOn, false) })}. `}{r.toldOn ? t('Sent {when}', { when: relative(r.toldOn) }) : t('Not sent yet')}</small></li>)}</ul>
+                  <ul>{jobs.map((r) => <li key={r.id}><b>{showProblem(m, r.title)}</b><small><BuildingName building={data.buildings.find((b) => b.id === r.buildingId)} />, {unitName(data, r.unitId)}. {r.scheduledOn && `${t('Visit {day}', { day: showDay(r.scheduledOn, false) })}. `}{r.toldOn ? t('Sent {when}', { when: relative(r.toldOn) }) : t('Not sent yet')}</small></li>)}</ul>
                 </section>
               )}
             </li>

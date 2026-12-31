@@ -333,34 +333,34 @@ export function search(data: Data, text: string): Hit[] {
   const hits: Hit[] = [];
   for (const b of data.buildings)
     if (match(b.code, b.name, b.address))
-      hits.push({ id: b.id, title: b.name, detail: b.address, href: `building-${b.id}` });
+      hits.push({ id: b.id, title: codeName(b), detail: b.address, href: `building-${b.id}` });
   for (const u of data.units) {
     const b = building(u.buildingId);
     if (match('apt apto', u.label, u.tenant, u.phone, b.name, b.code) || (digits.length >= 4 && u.phone.replace(/\D/g, '').includes(digits)))
-      hits.push({ id: u.id, title: t('{building}, apt {label}', { building: b.name, label: u.label }), detail: [u.tenant || t('Vacant'), u.phone].filter(Boolean).join(', '), href: `unit-${u.id}` });
+      hits.push({ id: u.id, title: t('{building}, apt {label}', { building: codeName(b), label: u.label }), detail: [u.tenant || t('Vacant'), u.phone].filter(Boolean).join(', '), href: `unit-${u.id}` });
   }
   for (const m of data.managers) {
     if (m.buildingIds.length && (match('manager encargado', m.name) || (digits.length >= 4 && (m.phone ?? '').replace(/\D/g, '').includes(digits))))
-      hits.push({ id: m.id, title: m.name, detail: [t('Manager'), m.phone, ...m.buildingIds.map((id) => building(id)?.name)].filter(Boolean).join(', '), href: `building-${m.buildingIds[0]}` });
+      hits.push({ id: m.id, title: m.name, detail: [t('Manager'), m.phone, ...m.buildingIds.map((id) => codeName(building(id)))].filter(Boolean).join(', '), href: `building-${m.buildingIds[0]}` });
   }
   // Open ones first, then the newest.
   for (const r of [...data.repairs].sort((x, y) => Number(x.status === 'done') - Number(y.status === 'done') || (y.doneOn ?? y.reportedOn).localeCompare(x.doneOn ?? x.reportedOn))) {
     const b = building(r.buildingId);
-    if (match(String(r.number), r.title, titleShown(r.title), r.details, r.workDone, r.worker, unitName(data, r.unitId), b.name))
+    if (match(String(r.number), r.title, titleShown(r.title), r.details, r.workDone, r.worker, unitName(data, r.unitId), b.name, b.code))
       hits.push({
         id: r.id,
         title: r.title,
-        detail: `${b.name}, ${unitName(data, r.unitId)}, ${r.status === 'done' ? t('closed, {day}', { day: showDay(r.doneOn!) }) : t('open')}${r.worker && `, ${r.worker}`}`,
+        detail: `${codeName(b)}, ${unitName(data, r.unitId)}, ${r.status === 'done' ? t('closed, {day}', { day: showDay(r.doneOn!) }) : t('open')}${r.worker && `, ${r.worker}`}`,
         href: `repair-${r.id}`,
       });
   }
   for (const p of data.policies) {
     const b = building(p.buildingId);
-    if (match('insurance seguro', p.kind, t(p.kind), p.company, p.policyNumber, b.name))
+    if (match('insurance seguro', p.kind, t(p.kind), p.company, p.policyNumber, b.name, b.code))
       hits.push({
         id: p.id,
         title: t('{kind} insurance', { kind: t(p.kind) }),
-        detail: `${b.name}, ${t('{company}, until {day}', { company: p.company, day: showDay(p.endsOn) })}`,
+        detail: `${codeName(b)}, ${t('{company}, until {day}', { company: p.company, day: showDay(p.endsOn) })}`,
         href: `building-${b.id}-insurance`,
       });
   }

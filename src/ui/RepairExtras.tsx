@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { updateRepair } from '@/data/store';
 import type { Data, Repair, Unit } from '@/data/types';
 import { money, plural, showDay } from '@/lib/dates';
-import { byLabel } from '@/lib/logic';
+import { codeName, byLabel } from '@/lib/logic';
 import { Dialog, Field, Form } from './bits';
 import { toast } from './toast';
 import { t } from '@/lib/language';
@@ -55,7 +55,7 @@ function CorrectForm({ data, repair, onClose }: { data: Data; repair: Repair; on
         if (updateRepair(repair.id, { buildingId: building, unitId: unit || null, title: title.trim(), details: details.trim() }, was)) { onClose(); toast(t('Saved')); }
       }}>
         <div className="two">
-          <Field label={t('Building')} required value={building} onChange={(v) => { setBuilding(v); setUnit(''); }} options={data.buildings.map((b) => ({ value: b.id, label: b.name }))} />
+          <Field label={t('Building')} required value={building} onChange={(v) => { setBuilding(v); setUnit(''); }} options={data.buildings.map((b) => ({ value: b.id, label: codeName(b) }))} />
           <Field label={t('Where')} value={unit} onChange={setUnit} options={[{ value: '', label: t('Whole building') }, ...units.map((u) => ({ value: u.id, label: t('Apt {label}', { label: u.label }) }))]} />
         </div>
         <Field label={t('What is wrong?')} required maxLength={80} value={title} onChange={setTitle} />
