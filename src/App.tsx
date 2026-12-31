@@ -7,6 +7,7 @@ import { ChoosePassword, EnterWithLink, Loading, SignIn } from '@/screens/Accoun
 import { Apartments } from '@/screens/Apartments';
 import { BuildingPage } from '@/screens/BuildingPage';
 import { Check } from '@/screens/Check';
+import { DispatchApp } from '@/screens/Dispatch';
 import { Home } from '@/screens/Home';
 import { Insurance } from '@/screens/Insurance';
 import { JobPage } from '@/screens/Job';
@@ -19,11 +20,15 @@ import { UnitPage } from '@/screens/UnitPage';
 import { RepairForm } from '@/ui/forms';
 import { Logo } from '@/ui/Logo';
 import { Toasts } from '@/ui/toast';
+import { AddWorker, WorkerList } from '@/ui/Assign';
+import { ViewBar, type View } from '@/ui/ViewBar';
+import { Back } from '@/ui/bits';
 import type { Data } from '@/data/types';
 
 function Screen({ data, route }: { data: Data; route: string }) {
   const [page, id = '', ...rest] = route.split('-');
   if (page === 'repairs') return <Repairs data={data} view={id} />;
+  if (page === 'workers') return <main className="column"><Back href="repairs-workers">Repairs</Back><div className="title"><h1>Workers</h1><AddWorker /></div><WorkerList data={data} /></main>;
   if (page === 'check') return <Check data={data} />;
   if (page === 'people' && LIVE) return <People data={data} />;
   if (page === 'yardi' && LIVE) return id ? <YardiReview key={id} id={route.slice(6)} /> : <YardiFiles />;
@@ -92,36 +97,42 @@ function Office({ route }: { route: string }) {
   const count = (status: string) => data.repairs.filter((r) => r.status === status).length;
   const fresh = count('new');
   const waiting = count('review');
-  const job = !LIVE && page === 'job' ? data.repairs.find((r) => r.id === shown) : undefined;
+  /** What a worker's link opens, shown from here. A real link has its own page. */
+  const job = page === 'worker' || page === 'job' ? data.repairs.find((r) => r.id === shown) : undefined;
   useEffect(() => {
     scrollTo(0, 0);
   }, [route]);
+  // Whoever does the weekly check starts there. Home stays one click away.
+  const startsAtCheck = me?.opensOn === 'check';
+  useEffect(() => {
+    if (startsAtCheck && !location.hash) location.replace('#check');
+  }, [startsAtCheck]);
   const tab = (id: string, on: string[]) => ({ href: `#${id}`, 'aria-current': on.includes(page) ? ('page' as const) : undefined });
-  const sample = !LIVE && (
-    <div className="sample">
-      <span>Sample data. See it as</span>
-      <select aria-label="See it as" value={job ? 'worker' : manager?.id ?? (page === 'check' ? 'check' : 'office')} onChange={(e) => {
-        const to = e.target.value;
-        const next = data.repairs.find((r) => r.status === 'scheduled') ?? data.repairs.find((r) => r.status !== 'done');
-        setViewer(data.managers.some((m) => m.id === to) ? to : 'office');
-        location.hash = to === 'check' ? 'check' : to === 'worker' && next ? `job-${next.id}` : 'home';
-      }}>
-        {data.managers.map((m) => <option key={m.id} value={m.id}>{m.name}, building manager</option>)}
-        <option value="office">The office</option>
-        <option value="worker">A worker, one job</option>
-        <option value="check">The office, weekly check</option>
-      </select>
-      {sure ? <><button onClick={() => { resetSample(); setSure(false); }}>Erase my changes</button><button className="quiet" onClick={() => setSure(false)}>Keep them</button></> : <button className="quiet" onClick={() => setSure(true)}>Start over</button>}
-    </div>
+  const views: View[] = [
+    { id: 'office', does: 'Office', name: 'Office' },
+    ...data.managers.map((m) => ({ id: m.id, does: 'Manager', name: m.name })),
+    { id: 'dispatch', does: 'Sends workers', name: 'Sends workers' },
+    { id: 'worker', does: 'Worker', name: 'Worker' },
+    { id: 'check', does: 'Weekly check', name: 'Weekly check' },
+  ];
+  const bar = (!LIVE || me?.owner) && (
+    <ViewBar views={views} at={job ? 'worker' : viewer === 'office' && page === 'check' ? 'check' : viewer} onPick={(to) => {
+      const next = data.repairs.find((r) => r.status === 'scheduled' && r.worker) ?? data.repairs.find((r) => r.status !== 'done');
+      setViewer(to === 'worker' || to === 'check' ? 'office' : to);
+      location.hash = to === 'check' ? 'check' : to === 'worker' && next ? `worker-${next.id}` : 'home';
+    }}>
+      {LIVE ? <small>Saved under your name</small> : sure ? <span><button onClick={() => { resetSample(); setSure(false); }}>Erase my changes</button><button className="quiet" onClick={() => setSure(false)}>Keep them</button></span> : <button className="quiet" onClick={() => setSure(true)}>Made-up data. Start over</button>}
+    </ViewBar>
   );
   if (job) {
     const b = data.buildings.find((x) => x.id === job.buildingId)!;
-    return <>{sample}<Toasts /><JobPage key={job.id} job={{ ...job, building: b.name, address: addressLine(b), unit: unitName(data, job.unitId) }} onSend={(work, photos) => finishWork(job.id, work, photos)} /></>;
+    return <>{bar}<Toasts /><JobPage key={job.id} job={{ ...job, building: b.name, address: addressLine(b), unit: unitName(data, job.unitId) }} onSend={(work, photos) => finishWork(job.id, work, photos)} /></>;
   }
-  if (manager) return <>{sample}<Toasts /><ManagerApp key={manager.id} data={data} manager={manager} route={route} /></>;
+  if (viewer === 'dispatch') return <>{bar}<Toasts /><DispatchApp data={data} route={route} /></>;
+  if (manager) return <>{bar}<Toasts /><ManagerApp key={manager.id} data={data} manager={manager} route={route} /></>;
   return (
     <>
-      {sample}
+      {bar}
       <Toasts />
       <div className="shell">
         <header className="side">
@@ -129,7 +140,7 @@ function Office({ route }: { route: string }) {
           <button className="orange" onClick={() => setAdding(true)}><Plus /> New repair</button>
           <nav aria-label="Main">
             <a {...tab('home', ['home', 'building'])}><House /> Home</a>
-            <a {...tab('repairs', ['repairs', 'repair'])}><Wrench /> Repairs{fresh > 0 && <em aria-label={`${fresh} to pass on`}>{fresh}</em>}</a>
+            <a {...tab('repairs', ['repairs', 'repair', 'workers'])}><Wrench /> Repairs{fresh > 0 && <em aria-label={`${fresh} to pass on`}>{fresh}</em>}</a>
             <a {...tab('check', ['check'])}><ClipboardCheck /> Weekly check{waiting > 0 && <em aria-label={`${waiting} to check`}>{waiting}</em>}</a>
             <a {...tab('apartments', ['apartments', 'unit'])}><DoorOpen /> Apartments</a>
             <a {...tab('insurance', ['insurance'])}><ShieldCheck /> Insurance</a>

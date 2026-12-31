@@ -35,6 +35,14 @@ export function sampleData(): Data {
     { id: 'm1', name: 'Ramon Vega', phone: '555-0171', buildingIds: ['b2', 'b3'] },
     { id: 'm2', name: 'Celia Brandt', phone: '555-0172', buildingIds: ['b1', 'b4'] },
   ];
+  const dispatchers = [{ id: 's1', name: 'Theo Marsh', phone: '555-0180' }];
+  const workers = [
+    { id: 'w1', name: 'Manny', phone: '555-0191', email: '' },
+    { id: 'w2', name: 'Luis', phone: '555-0192', email: 'luis@example.com' },
+    { id: 'w3', name: 'Volt Electric', phone: '555-0193', email: 'jobs@example.com' },
+    { id: 'w4', name: 'Rapid Rooter', phone: '555-0194', email: '' },
+    { id: 'w5', name: 'Valley Mechanical', phone: '555-0195', email: 'service@example.com' },
+  ];
   const managerOf = (buildingId: string) => managers.find((m) => m.buildingIds.includes(buildingId))!.name;
   const photo = (id: string, url: string, days: number, after = false): Photo => ({ id, url, on: ago(days), after });
 
@@ -87,12 +95,12 @@ export function sampleData(): Data {
     past('b2', null, 16, 'Lobby lights out', 'Swapped six fixtures to LED.', 540, 'Volt Electric'),
     open('b2', '402', 1, 'No heat', 'Heater does not turn on. A baby lives in the apartment.', { urgent: true, photos: [photo('f1', heater, 1)] }),
     open('b1', '2B', 3, 'Leak under kitchen sink', 'Water on the cabinet floor again.', {
-      status: 'scheduled', worker: 'Manny', scheduledOn: addDays(now, 1),
+      status: 'scheduled', worker: 'Manny', workerPhone: '555-0191', toldOn: ago(1), scheduledOn: addDays(now, 1),
       photos: [photo('f2', leak(true), 3)],
       notes: [{ id: 'n1', on: ago(2), text: 'Tenant is home after 3 pm.', by: 'Celia Brandt' }],
     }),
     open('b4', '501', 11, 'Balcony door sticks', 'The tenant has to lift the door to close it.'),
-    open('b4', null, 6, 'Stairwell lights flicker', 'Floors 2 and 3.', { status: 'scheduled', worker: 'Volt Electric', scheduledOn: ago(1) }),
+    open('b4', null, 6, 'Stairwell lights flicker', 'Floors 2 and 3.', { status: 'scheduled', worker: 'Volt Electric', workerPhone: '555-0193', toldOn: ago(3), scheduledOn: ago(1) }),
     open('b2', '101', 2, 'Replace blinds', 'Two broken slats in the living room.'),
     open('b3', '2B', 8, 'Bathroom sink drips', 'Slow drip from the pipe under the sink.', {
       status: 'review', worker: 'Manny', scheduledOn: ago(1), workDone: 'Replaced the trap. Ran the water for ten minutes, no drip.', cost: 38, hours: 1.5, finishedOn: ago(1), managerSays: 'yes',
@@ -102,7 +110,8 @@ export function sampleData(): Data {
     open('b1', '3B', 7, 'Kitchen outlet dead', 'Next to the stove.', { status: 'review', worker: 'Volt Electric', workDone: 'Replaced the outlet and tested the line.', cost: 14, hours: 0.5, finishedOn: ago(3), managerSays: 'yes' }),
     open('b4', '202', 6, 'Shower drain slow', 'Water stands for ten minutes.', { status: 'review', worker: 'Manny', workDone: 'Snaked the drain.', cost: 0, hours: 1, finishedOn: ago(2), managerSays: 'no' }),
     open('b4', '303', 2, 'Kitchen faucet loose', 'It moves when you turn it on.', { status: 'scheduled' }),
-    open('b3', '1B', 4, 'Stove burner will not light', 'Front left burner.', { status: 'scheduled', worker: 'Manny', scheduledOn: addDays(now, 3) }),
+    open('b1', '3A', 1, 'Bathroom fan stopped', 'No sound at all when switched on.', { status: 'scheduled' }),
+    open('b3', '1B', 4, 'Stove burner will not light', 'Front left burner.', { status: 'scheduled', worker: 'Manny', workerPhone: '555-0191', toldOn: ago(2), scheduledOn: addDays(now, 3) }),
   ];
 
   // Older work, so the charts have a few years to show.
@@ -134,5 +143,5 @@ export function sampleData(): Data {
     reminder('d4', 'b3', 'Gutter cleaning', 28, 6, [ago(154)]),
   ];
 
-  return { managers, buildings, units, repairs, policies, reminders };
+  return { managers, dispatchers, workers, buildings, units, repairs, policies, reminders };
 }

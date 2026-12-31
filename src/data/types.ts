@@ -29,7 +29,22 @@ export interface Manager {
   buildingIds: string[];
 }
 
-export type Role = 'office' | 'manager';
+/** Someone who does the repairs. They never sign in: each job reaches them as a link. */
+export interface Worker {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+}
+
+/** Picks the worker for each job that the office passes on. */
+export interface Dispatcher {
+  id: string;
+  name: string;
+  phone: string;
+}
+
+export type Role = 'office' | 'manager' | 'dispatcher';
 
 /** Someone who can sign in. */
 export interface User {
@@ -41,6 +56,10 @@ export interface User {
   role: Role;
   /** The buildings a manager looks after. The office sees all of them. */
   buildingIds: string[];
+  /** The first page of someone in the office. */
+  opensOn?: 'home' | 'check';
+  /** May switch between everybody's views. */
+  owner?: boolean;
   /** False once the person may no longer sign in. */
   active: boolean;
 }
@@ -82,6 +101,9 @@ export interface Repair {
   type?: RepairType | '';
   status: RepairStatus;
   worker: string;
+  workerPhone?: string;
+  /** When the worker was sent the job. */
+  toldOn?: Day | null;
   scheduledOn: Day | null;
   reportedOn: Day;
   doneOn: Day | null;
@@ -146,6 +168,8 @@ export interface Reminder {
 
 export interface Data {
   managers: Manager[];
+  dispatchers?: Dispatcher[];
+  workers?: Worker[];
   buildings: Building[];
   units: Unit[];
   repairs: Repair[];

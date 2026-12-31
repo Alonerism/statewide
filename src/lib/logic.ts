@@ -311,7 +311,7 @@ export function search(data: Data, text: string): Hit[] {
 
 /** Everyone who has done a repair, the ones used most first. */
 export function workersOf(data: Data): string[] {
-  const uses = new Map<string, number>();
+  const uses = new Map<string, number>((data.workers ?? []).map((w) => [w.name, 0]));
   for (const r of data.repairs) if (r.worker) uses.set(r.worker, (uses.get(r.worker) ?? 0) + 1);
   return [...uses].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
 }

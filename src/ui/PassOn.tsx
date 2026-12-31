@@ -7,7 +7,7 @@ import { addressLine, unitName } from '@/lib/logic';
 import { toast } from './toast';
 
 /** Everything a worker needs in one text. */
-function messageFor(data: Data, r: Repair, link: string): string {
+export function messageFor(data: Data, r: Repair, link: string): string {
   const building = data.buildings.find((b) => b.id === r.buildingId)!;
   const unit = data.units.find((u) => u.id === r.unitId);
   return [
@@ -21,6 +21,12 @@ function messageFor(data: Data, r: Repair, link: string): string {
   ].filter(Boolean).join('\n');
 }
 
+/** For the dispatcher, whose own page already has everything. The plain address opens it, so no secret travels in the text. */
+function headsUp(data: Data, repairs: Repair[]): string {
+  const lines = repairs.map((r) => `- ${r.urgent ? 'URGENT: ' : ''}${r.title}, ${data.buildings.find((b) => b.id === r.buildingId)?.name}, ${unitName(data, r.unitId)}`);
+  return [`${plural(repairs.length, 'new job')} for you in StateWide:`, ...lines, `Pick the worker here: ${LIVE ? location.origin : 'https://statewide.example'}`].join('\n');
+}
+
 /** Copies the message for whoever sends out the workers, and marks the jobs as passed on. */
 export function PassOn({ data, repairs, again = false }: { data: Data; repairs: Repair[]; again?: boolean }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -28,13 +34,15 @@ export function PassOn({ data, repairs, again = false }: { data: Data; repairs: 
   const [page, setPage] = useState('');
   const [wrong, setWrong] = useState('');
   const many = repairs.length > 1;
+  /** The jobs show up on the dispatcher's page. Without one, the message goes to a worker, with links. */
+  const to = data.dispatchers?.[0];
   const mark = () => {
     repairs.filter((r) => r.status === 'new').forEach((r) => updateRepair(r.id, { status: 'scheduled' }));
     toast(many ? `${repairs.length} jobs marked as passed on` : 'Marked as passed on');
   };
   const copy = async () => {
     setWrong('');
-    const message = Promise.all(repairs.map((r) => createJobLink(r.id))).then((links) => {
+    const message = to ? Promise.resolve(headsUp(data, repairs)) : Promise.all(repairs.map((r) => createJobLink(r.id))).then((links) => {
       setPage(LIVE ? links[0] : `#job-${repairs[0].id}`);
       return repairs.map((r, i) => messageFor(data, r, links[i])).join('\n\n');
     });
@@ -52,7 +60,7 @@ export function PassOn({ data, repairs, again = false }: { data: Data; repairs: 
   }
   return (
     <div className="pass open">
-      <p role="status"><b>{state === 'copied' ? 'Copied. Paste it in a text.' : 'Copy this and paste it in a text.'}</b></p>
+      <p role="status"><b>{state === 'copied' ? `Copied. Paste it in a text${to ? ` to ${to.name}` : ''}.` : `Copy this and paste it in a text${to ? ` to ${to.name}` : ''}.`}</b></p>
       <textarea readOnly rows={many ? 9 : 6} value={text} aria-label="Message to pass on" onFocus={(e) => e.target.select()} />
       <div className="acts">
         {again ? <button type="button" onClick={() => setState('idle')}>Close</button> : (
@@ -61,7 +69,7 @@ export function PassOn({ data, repairs, again = false }: { data: Data; repairs: 
             <button type="button" className="quiet" onClick={() => setState('idle')}>Not yet</button>
           </>
         )}
-        {!many && <a className="button" href={page} target={LIVE ? '_blank' : undefined} rel="noreferrer">See the worker’s page</a>}
+        {!many && !to && <a className="button" href={page} target={LIVE ? '_blank' : undefined} rel="noreferrer">See the worker’s page</a>}
         {!many && LIVE && again && <button type="button" className="quiet" onClick={() => void removeJobLinks(repairs[0].id).then(() => { setState('idle'); toast('All links to this job are off'); }, (e: Error) => setWrong(e.message))}>Turn off the links</button>}
       </div>
       {wrong && <p role="alert" className="bad">{wrong}</p>}

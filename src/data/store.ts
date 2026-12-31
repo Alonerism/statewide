@@ -3,7 +3,7 @@ import { nextDue } from '@/lib/logic';
 import { today } from '@/lib/dates';
 import { sampleData } from './sample';
 import { LIVE, startSync, toBlob, type Saved, type Session } from './sync';
-import type { Building, Data, Day, ImportColumns, Note, Photo, Policy, Reminder, Repair, Unit, User } from './types';
+import type { Building, Data, Day, ImportColumns, Note, Photo, Policy, Reminder, Repair, Unit, User, Worker } from './types';
 
 /**
  * Everything the screens read and change. Changes show at once. In the production build they are also
@@ -11,7 +11,7 @@ import type { Building, Data, Day, ImportColumns, Note, Photo, Policy, Reminder,
  */
 export { LIVE, type Session } from './sync';
 
-const KEY = 'statewide-sample-v7';
+const KEY = 'statewide-sample-v8';
 const nothing: Data = { managers: [], buildings: [], units: [], repairs: [], policies: [], reminders: [] };
 
 function load(): Data {
@@ -70,6 +70,7 @@ function merge(saved: Saved[]) {
       buildings: upsertAll(data.buildings, s.buildings),
       units: upsertAll(data.units.filter((u) => !whole.has(u.buildingId)), s.units),
       repairs: upsertAll(data.repairs, s.repairs),
+      workers: s.workers ? upsertAll(data.workers ?? [], s.workers) : data.workers,
       policies: upsertAll(data.policies, s.policies),
       reminders: upsertAll(data.reminders, s.reminders),
     };
@@ -159,7 +160,7 @@ export async function addRepair(draft: Omit<Repair, 'id' | 'number' | 'notes' | 
   return (await saved) ? id : null;
 }
 
-export type RepairChange = Partial<Pick<Repair, 'title' | 'details' | 'urgent' | 'type' | 'status' | 'worker' | 'scheduledOn' | 'doneOn' | 'workDone' | 'cost' | 'sentBack' | 'hours' | 'finishedOn' | 'managerSays'>>;
+export type RepairChange = Partial<Pick<Repair, 'title' | 'details' | 'urgent' | 'type' | 'status' | 'worker' | 'scheduledOn' | 'doneOn' | 'workDone' | 'cost' | 'sentBack' | 'hours' | 'finishedOn' | 'managerSays' | 'workerPhone' | 'toldOn'>>;
 
 /** False when the sample had no room for it. */
 export function updateRepair(id: string, c: RepairChange): boolean {
@@ -210,8 +211,33 @@ export const closeRepair = (r: Repair) => updateRepair(r.id, { status: 'done', d
 /** The check showed that it is not fixed. It has to be passed on again. */
 export function sendBack(id: string, reason: string) {
   const note: Note = { id: newId(), on: today(), text: `Still open: ${reason}`, by: byMe() };
-  change(id, (r) => ({ status: 'new', scheduledOn: null, sentBack: reason, managerSays: '', notes: [...r.notes, note] }));
+  change(id, (r) => ({ status: 'new', scheduledOn: null, sentBack: reason, managerSays: '', worker: '', workerPhone: '', toldOn: null, notes: [...r.notes, note] }));
   send({ method: 'PUT', path: `/repairs/${id}/notes/${note.id}`, body: { on: note.on, text: note.text } }, { method: 'POST', path: `/repairs/${id}/send-back`, body: { reason } });
+}
+
+// Workers
+
+/** Another worker has to be sent the job again, so toldOn empties. A new day alone does not change that. */
+export function assignWorker(r: Repair, worker: string, workerPhone: string, scheduledOn: Day | null) {
+  const same = r.worker === worker && r.workerPhone === workerPhone;
+  updateRepair(r.id, { status: 'scheduled', worker, workerPhone, scheduledOn, toldOn: same ? (r.toldOn ?? null) : null });
+}
+
+/** The worker was sent this job, by text, email or phone. */
+export const markTold = (id: string) => updateRepair(id, { toldOn: today() });
+
+export function saveWorker(draft: Draft<Worker>): string {
+  const worker = { ...draft, id: draft.id ?? newId() };
+  const { id, ...body } = worker;
+  set({ ...data, workers: upsert(data.workers ?? [], worker) });
+  send({ method: 'PUT', path: `/workers/${id}`, body });
+  return id;
+}
+
+/** Only takes them off the list. Their repairs keep their name. */
+export function deleteWorker(id: string) {
+  set({ ...data, workers: data.workers?.filter((w) => w.id !== id) });
+  send({ method: 'DELETE', path: `/workers/${id}` });
 }
 
 export function deleteRepair(id: string) {
@@ -321,8 +347,8 @@ export const addSendKey = async (name: string) => live().imports.addKey(name);
 export const setSendKeyAutomatic = async (id: string, automatic: boolean) => live().imports.setAutomatic(id, automatic);
 export const revokeSendKey = async (id: string) => live().imports.revokeKey(id);
 
-/** 'office' or a manager's id. In the sample a menu picks it. Otherwise the sign-in decides. */
-export type Viewer = 'office' | string;
+/** 'office', 'dispatch' or a manager's id. The bar at the top picks it, in the sample. Otherwise the sign-in decides. */
+export type Viewer = 'office' | 'dispatch' | string;
 const VIEWER_KEY = 'statewide-sample-viewer';
 let viewer: Viewer = 'office';
 if (!LIVE) {
@@ -335,17 +361,20 @@ if (!LIVE) {
 
 export function setViewer(next: Viewer) {
   viewer = next;
-  try {
-    localStorage.setItem(VIEWER_KEY, next);
-  } catch {
-    // Only lasts until the page closes.
+  if (!LIVE) {
+    try {
+      localStorage.setItem(VIEWER_KEY, next);
+    } catch {
+      // Only lasts until the page closes.
+    }
   }
   tell();
 }
 
 const currentViewer = (): Viewer => {
   const me = sync?.session().me;
-  if (LIVE) return me?.role === 'manager' ? me.id : 'office';
-  return viewer;
+  if (LIVE && me?.role === 'manager') return me.id;
+  if (LIVE && me?.role === 'dispatcher') return 'dispatch';
+  return LIVE ? 'office' : viewer;
 };
 export const useViewer = (): Viewer => useSyncExternalStore(subscribe, currentViewer);

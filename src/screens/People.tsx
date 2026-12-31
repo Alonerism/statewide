@@ -12,6 +12,7 @@ function PersonForm({ data, person, isMe, onClose, onAdded }: { data: Data; pers
   const [role, setRole] = useState<Role>(person?.role ?? 'manager');
   const [buildingIds, setBuildingIds] = useState(person?.buildingIds ?? []);
   const [active, setActive] = useState(person?.active ?? true);
+  const [opensOn, setOpensOn] = useState(person?.opensOn ?? 'home');
   const [wrong, setWrong] = useState('');
   const flip = (id: string) => setBuildingIds(buildingIds.includes(id) ? buildingIds.filter((x) => x !== id) : [...buildingIds, id]);
   return (
@@ -19,7 +20,7 @@ function PersonForm({ data, person, isMe, onClose, onAdded }: { data: Data; pers
       <Form submit={person ? 'Save changes' : 'Add person'} onSubmit={async () => {
         setWrong('');
         try {
-          const id = await saveUser({ id: person?.id, name: name.trim(), email: email.trim(), phone: phone.trim(), role, buildingIds: role === 'manager' ? buildingIds : [], active });
+          const id = await saveUser({ id: person?.id, name: name.trim(), email: email.trim(), phone: phone.trim(), role, buildingIds: role === 'manager' ? buildingIds : [], active, opensOn: role === 'office' ? opensOn : 'home' });
           onClose();
           if (person) toast('Saved');
           else onAdded(id, role);
@@ -31,12 +32,13 @@ function PersonForm({ data, person, isMe, onClose, onAdded }: { data: Data; pers
         {!isMe && (
           <div className="chips" role="group" aria-label="What they do">
             <button type="button" aria-pressed={role === 'manager'} onClick={() => setRole('manager')}>Building manager</button>
+            <button type="button" aria-pressed={role === 'dispatcher'} onClick={() => setRole('dispatcher')}>Sends the workers</button>
             <button type="button" aria-pressed={role === 'office'} onClick={() => setRole('office')}>Office</button>
           </div>
         )}
         <div className="two">
           <Field label="Phone" type="tel" value={phone} onChange={setPhone} />
-          <Field label="Email" type="email" required={role === 'office'} value={email} onChange={setEmail} hint={role === 'manager' ? 'Not needed. They open StateWide with a link.' : undefined} />
+          <Field label="Email" type="email" required={role === 'office'} value={email} onChange={setEmail} hint={role !== 'office' ? 'Not needed. They open StateWide with a link.' : undefined} />
         </div>
         {role === 'manager' ? (
           <fieldset>
@@ -44,7 +46,9 @@ function PersonForm({ data, person, isMe, onClose, onAdded }: { data: Data; pers
             {data.buildings.map((b) => <label key={b.id} className="check"><input type="checkbox" checked={buildingIds.includes(b.id)} onChange={() => flip(b.id)} /> {b.name}</label>)}
             {!data.buildings.length && <p>Add a building first.</p>}
           </fieldset>
-        ) : <p>The office sees and changes everything.</p>}
+        ) : role === 'office' ? (
+          <Field label="Opens on" value={opensOn} onChange={(v) => setOpensOn(v as 'home' | 'check')} hint="The office sees and changes everything." options={[{ value: 'home', label: 'Home' }, { value: 'check', label: 'Weekly check' }]} />
+        ) : <p>They see the jobs the office passed on, and pick the worker for each.</p>}
         {person && !isMe && <label className="check"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Can sign in</label>}
         {wrong && <p role="alert" className="bad">{wrong}</p>}
       </Form>
@@ -108,7 +112,8 @@ export function People({ data }: { data: Data }) {
   const person = users.find((u) => u.id === open?.id);
   const does = (u: User) => {
     if (!u.active) return 'Can not sign in';
-    if (u.role === 'office') return 'Office';
+    if (u.role === 'office') return u.opensOn === 'check' ? 'Office, weekly check' : 'Office';
+    if (u.role === 'dispatcher') return 'Sends the workers';
     return data.buildings.filter((b) => u.buildingIds.includes(b.id)).map((b) => b.name).join(', ') || 'No building yet';
   };
   const sorted = [...users].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
@@ -120,7 +125,7 @@ export function People({ data }: { data: Data }) {
           <li key={u.id}>
             <div>
               <span className="grow"><b>{u.name}{u.id === me?.id && ' (you)'}</b><small>{[does(u), u.phone, u.email].filter(Boolean).join('. ')}</small></span>
-              {u.active && (u.role === 'manager'
+              {u.active && (u.role !== 'office'
                 ? <button className="quiet" onClick={() => setOpen({ what: 'entry', id: u.id })}>Personal link</button>
                 : <button className="quiet" onClick={() => setOpen({ what: 'link', id: u.id })}>Password link</button>)}
               <button className="quiet" onClick={() => setOpen({ what: 'edit', id: u.id })}>Edit</button>
@@ -129,7 +134,7 @@ export function People({ data }: { data: Data }) {
         ))}
       </ul>
       <SignOut />
-      {open?.what === 'edit' && <PersonForm data={data} person={person} isMe={person !== undefined && person.id === me?.id} onClose={close} onAdded={(id, role) => setOpen({ what: role === 'manager' ? 'entry' : 'link', id })} />}
+      {open?.what === 'edit' && <PersonForm data={data} person={person} isMe={person !== undefined && person.id === me?.id} onClose={close} onAdded={(id, role) => setOpen({ what: role !== 'office' ? 'entry' : 'link', id })} />}
       {open?.what === 'entry' && person && <EntryLink person={person} onClose={close} />}
       {open?.what === 'link' && person && <PasswordLink person={person} onClose={close} />}
     </main>
