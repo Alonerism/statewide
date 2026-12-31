@@ -90,10 +90,10 @@ export function getAlerts(data: Data, now: Day = today()): Alert[] {
         : r.scheduledOn
           ? t('urgent, visit {when}', { when: relative(r.scheduledOn, now) })
           : r.status === 'scheduled'
-            ? [urgent, r.worker ? t('{name} has it, not finished', { name: r.worker }) : t('passed on, no worker yet'), age > 0 && t('sent {when}', { when: relative(r.reportedOn, now) })].filter(Boolean).join(', ')
+            ? [urgent, r.worker ? t('{name} has it, not finished', { name: r.worker }) : t('no worker yet'), age > 0 && t('sent {when}', { when: relative(r.reportedOn, now) })].filter(Boolean).join(', ')
             : sentBack
-              ? t('still open, pass it on again')
-              : [urgent, age > 0 ? t('not passed on for {days}', { days: plural(age, 'day') }) : t('not passed on')].filter(Boolean).join(', ');
+              ? t('still open, send it out again')
+              : [urgent, age > 0 ? t('not sent out for {days}', { days: plural(age, 'day') }) : t('not sent out')].filter(Boolean).join(', ');
     alerts.push({
       id: `repair-${r.id}`,
       level: (r.urgent && !planned) || missed || sentBack || stuck ? 'late' : 'soon',

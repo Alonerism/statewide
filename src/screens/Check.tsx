@@ -1,16 +1,24 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Check as Tick, ChevronDown, Phone, PhoneMissed } from 'lucide-react';
 import { LIVE, closeRepair, markMissed, sendBack, updateRepair } from '@/data/store';
-import type { Data, Manager, Repair } from '@/data/types';
+import type { Data, Manager, Photo, Repair } from '@/data/types';
 import { addDays, money, plural, relative, showDay, today } from '@/lib/dates';
 import { titleShown } from '@/lib/problems';
 import { unitName, callLink } from '@/lib/logic';
 import { Field, Form } from '@/ui/bits';
 import { Photos } from '@/ui/Photos';
+import { BuildingName } from '@/ui/BuildingName';
 import { toast } from '@/ui/toast';
 import { useKept } from '@/ui/useKept';
 import './check.css';
 import { locale, t } from '@/lib/language';
+
+/** Said next to every name, because a call to a manager and a call to a worker are about different things. */
+const Role = ({ worker = false }: { worker?: boolean }) => <span className={`role ${worker ? 'is-worker' : ''}`}>{worker ? t('Worker') : t('Manager')}</span>;
+
+/** Small pictures for a line. The job itself opens them large. */
+const Peek = ({ photos }: { photos: Photo[] }) => photos.length ? <span className="job-photos" aria-label={plural(photos.length, 'photo')} role="img">{photos.slice(0, 3).map((p) => <img key={p.id} src={p.url} alt="" />)}{photos.length > 3 && <small>+{photos.length - 3}</small>}</span> : null;
+const picturesOf = (r: Repair) => [...r.photos, ...(r.receipts ?? [])];
 
 /** Back to the check, with the report and the manager's answer as they were. */
 const reopenCheck = (r: Repair) => updateRepair(r.id, { status: 'review', doneOn: null, managerSays: r.managerSays ?? '' });
@@ -28,7 +36,7 @@ function CameBack({ repair: r }: { repair: Repair }) {
 export function Verdict({ repair: r, onDone }: { repair: Repair; onDone?: () => void }) {
   const key = `statewide-why-${r.id}`;
   const [reason, setReason] = useKept<string | null>(key, null);
-  const facts = [r.worker, r.finishedOn && t('finished {when}', { when: relative(r.finishedOn) }), r.cost === null ? t('no material cost given') : t('{cost} in material', { cost: money(r.cost) }), r.hours != null && plural(r.hours, 'hour')].filter(Boolean).join(', ');
+  const facts = [r.finishedOn && t('finished {when}', { when: relative(r.finishedOn) }), r.cost === null ? t('no material cost given') : t('{cost} in material', { cost: money(r.cost) }), r.hours != null && plural(r.hours, 'hour')].filter(Boolean).join(', ');
   const close = () => {
     if (!closeRepair(r)) return;
     onDone?.();
@@ -38,7 +46,7 @@ export function Verdict({ repair: r, onDone }: { repair: Repair; onDone?: () => 
     <>
       <CameBack repair={r} />
       {r.workDone && <p className="reported"><small>{t('What was done')}</small>{r.workDone}</p>}
-      <p className="facts">{facts}</p>
+      <p className="facts">{r.worker && <><b>{r.worker}</b> <Role worker /> </>}{facts}</p>
       {r.managerSays && <p><span className={`tag ${r.managerSays === 'yes' ? 'yes' : 'urgent'}`}>{r.managerSays === 'yes' ? t('The manager says it is fixed') : t('The manager says it is not fixed')}</span></p>}
       {reason === null ? (
         <div className="acts even">
@@ -93,7 +101,7 @@ export function Check({ data, repairId }: { data: Data; /** The job to start at,
   const open = picked ?? toCall.find((g) => !missedOn(g.id))?.id ?? '';
   const closed = data.repairs.filter((r) => r.status === 'done' && r.finishedOn && r.finishedOn > addDays(today(), -CLOSED_SHOWN) && !handled.includes(r.id))
     .sort((a, b) => b.finishedOn!.localeCompare(a.finishedOn!));
-  const place = (r: Repair) => `${data.buildings.find((b) => b.id === r.buildingId)?.name}, ${unitName(data, r.unitId)}`;
+  const place = (r: Repair) => <><BuildingName building={data.buildings.find((b) => b.id === r.buildingId)} />, {unitName(data, r.unitId)}</>;
   const done = (group: string, ids: string[]) => { setPicked(group); setHandled((all) => [...new Set([...all, ...ids])]); };
   const noAnswer = (id: string) => {
     markMissed(id);
@@ -137,8 +145,9 @@ export function Check({ data, repairId }: { data: Data; /** The job to start at,
             <header>
               <button className="who" aria-expanded={shown} onClick={() => setPicked(shown ? '' : id)}>
                 <ChevronDown aria-hidden />
-                <span><b>{m?.name ?? t('No manager set')}</b><small>{left.length ? t('{jobs} to check', { jobs: plural(left.length, 'job') }) : t('All checked')}</small></span>
+                <span><b>{m ? <>{m.name} <Role /></> : t('No manager set')}</b><small>{left.length ? t('{jobs} to check', { jobs: plural(left.length, 'job') }) : t('All checked')}</small></span>
               </button>
+              {!shown && <Peek photos={left.flatMap(picturesOf)} />}
               {!left.length ? <span className="tag yes">{t('Done')}</span> : missedOn(id) && <span className="tag review">{t('No answer, {when}', { when: missedOn(id) })}</span>}
               {m && phoneOf(m)}
               {shown && m && left.length > 0 && <button onClick={() => noAnswer(id)}><PhoneMissed /> {t('No answer')}</button>}
@@ -164,7 +173,7 @@ export function Check({ data, repairId }: { data: Data; /** The job to start at,
                       <div><h3><a href={`#repair-${r.id}`}>{titleShown(r.title)}</a></h3><small>{place(r)}</small></div>
                       {others.length > 0 && <p className="facts">{t('Also manages this building: {names}', { names: others.map((o) => [o.name, o.phone].filter(Boolean).join(', ')).join('. ') })}</p>}
                       <p className="reported"><small>{t('Reported {when}#repair', { when: relative(r.reportedOn) })}</small>{r.details}</p>
-                      <Photos photos={r.photos} />
+                      {picturesOf(r).length ? <Photos photos={picturesOf(r)} /> : <p className="facts">{t('No photos were sent.')}</p>}
                       <Verdict repair={r} onDone={() => done(id, [r.id])} />
                     </article>
                   );
@@ -173,7 +182,7 @@ export function Check({ data, repairId }: { data: Data; /** The job to start at,
                 {waiting.length > 0 && (
                   <details className="fold">
                     <summary><b>{t('Not finished yet')}</b><span className="num">{waiting.length}</span></summary>
-                    <ul className="rows">{waiting.map((r) => <li key={r.id}><a href={`#repair-${r.id}`}><span className="grow"><b>{titleShown(r.title)}</b><small>{place(r)}. {r.status === 'new' ? t('Not passed on yet') : r.worker || t('No worker yet')}. {t('Sent {when}#repair', { when: relative(r.reportedOn) })}</small></span></a></li>)}</ul>
+                    <ul className="rows">{waiting.map((r) => <li key={r.id}><a href={`#repair-${r.id}`}><span className="grow"><b>{titleShown(r.title)}</b><small>{place(r)}. {r.status === 'new' ? t('Not sent out yet') : r.worker ? <>{r.worker} <Role worker /></> : t('No worker yet')}. {t('Reported {when}#repair', { when: relative(r.reportedOn) })}</small></span><Peek photos={picturesOf(r)} /></a></li>)}</ul>
                   </details>
                 )}
               </>
@@ -184,14 +193,14 @@ export function Check({ data, repairId }: { data: Data; /** The job to start at,
       {quiet.length > 0 && data.repairs.length > 0 && (
         <details className="fold done-jobs">
           <summary><b>{t('Managers with nothing to check')}</b><span className="num">{quiet.length}</span></summary>
-          <ul className="rows">{quiet.map(({ m, detail }) => <li key={m.id}><div><span className="grow"><b>{m.name}</b><small>{detail}</small></span>{phoneOf(m)}</div></li>)}</ul>
+          <ul className="rows">{quiet.map(({ m, detail }) => <li key={m.id}><div><span className="grow"><b>{m.name} <Role /></b><small>{detail}</small></span>{phoneOf(m)}</div></li>)}</ul>
         </details>
       )}
       {closed.length > 0 && (
         <details className="fold done-jobs">
           <summary><b>{t('Closed, finished in the last 2 weeks')}</b><span className="num">{closed.length}</span></summary>
           <ul className="rows">{closed.map((r) => (
-            <li key={r.id}><div><span className="grow"><b><a href={`#repair-${r.id}`}>{titleShown(r.title)}</a></b><small>{place(r)}. {r.worker && `${r.worker}. `}{showDay(r.finishedOn!, false)}</small></span>
+            <li key={r.id}><div><span className="grow"><b><a href={`#repair-${r.id}`}>{titleShown(r.title)}</a></b><small>{place(r)}. {r.worker && <>{r.worker} <Role worker />. </>}{showDay(r.finishedOn!, false)}</small></span><Peek photos={picturesOf(r)} />
               <button className="quiet" onClick={() => { reopenCheck(r); toast(t('Back in the check')); }}>{t('Undo')}</button></div></li>
           ))}</ul>
         </details>

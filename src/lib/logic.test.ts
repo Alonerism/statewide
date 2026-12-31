@@ -81,7 +81,7 @@ describe('repairs on the list', () => {
   });
   it('brings back rejected work, even when it is new and not urgent', () => {
     expect(list({})).toEqual([]);
-    expect(list({ sentBack: 'Still drips' })[0].detail).toContain('pass it on again');
+    expect(list({ sentBack: 'Still drips' })[0].detail).toContain('send it out again');
   });
   it('does not forget a job that was passed on', () => {
     const old = { status: 'scheduled', worker: '', reportedOn: addDays(today(), -9) };
