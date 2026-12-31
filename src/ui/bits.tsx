@@ -8,14 +8,14 @@ import { say, t } from '@/lib/language';
 import { useWords } from './words';
 import { say, t } from '@/lib/language';
 
-/** Closes at once, unless something was typed: then it asks first. */
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** Closes at once, unless something was typed: then it asks first. Pass typing when the dialog stays open after saving. */
+export function Dialog({ title, onClose, children, typing }: { title: string; onClose: () => void; children: ReactNode; typing?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const typed = useRef(false);
   const [asking, setAsking] = useState(false);
   const id = useId();
   const w = useWords();
-  const leave = () => (typed.current ? setAsking(true) : onClose());
+  const leave = () => (typing ?? typed.current ? setAsking(true) : onClose());
   const latest = useRef(leave);
   latest.current = leave;
   useEffect(() => {

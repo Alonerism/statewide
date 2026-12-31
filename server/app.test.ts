@@ -90,7 +90,8 @@ describe.skipIf(!base)('server', () => {
     const { data, me, users } = await office.data();
     const sample = sampleData();
     const sorted = <T extends { id: string }>(l: T[]) => [...l].sort((a, b) => a.id.localeCompare(b.id));
-    expect(sorted(data.units)).toEqual(sorted(sample.units).map((u) => ({ ...u, past: [] })));
+    expect(sorted(data.units)).toEqual(sorted(sample.units).map((u) => ({ ...u, past: [], marks: u.marks ?? [] })));
+    expect(data.markKinds).toEqual(sample.markKinds);
     expect(sorted(data.policies)).toEqual(sorted(sample.policies).map((p) => ({ ...p, files: [] })));
     expect(sorted(data.reminders)).toEqual(sorted(sample.reminders));
     expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', hours: null, finishedOn: null, managerSays: '', workerPhone: '', toldOn: null, earlier: [], tenant: '', stuck: '', seenBy: '', ...r, photos: [] })));
@@ -155,6 +156,7 @@ describe.skipIf(!base)('server', () => {
       expect([...data.units, ...data.repairs].every((x) => ['b2', 'b3'].includes(x.buildingId))).toBe(true);
       expect(data.units.every((u) => !u.tenant && !u.phone && !u.notes && u.rent === null && u.leaseEndsOn === null)).toBe(true);
       expect(data.repairs.every((r) => r.cost === null && r.hours === null)).toBe(true);
+      expect([data.markKinds, ...data.units.map((u) => u.marks)].every((x) => x === undefined)).toBe(true);
       expect(data.buildings.every((b) => !b.notes)).toBe(true);
       expect([data.policies, data.reminders]).toEqual([[], []]);
     });
@@ -182,11 +184,39 @@ describe.skipIf(!base)('server', () => {
     it('can not do what only the office does', async () => {
       const tries: [string, string, unknown?][] = [
         ['PATCH', '/repairs/q1', { status: 'done', doneOn: '2026-12-30' }], ['DELETE', '/repairs/q1'],
-        ['PUT', '/buildings/b2', {}], ['PUT', '/units/b2-402', {}], ['PUT', '/policies/p5', {}], ['DELETE', '/policies/p5'],
+        ['PUT', '/buildings/b2', {}], ['PUT', '/units/b2-402', {}], ['PUT', '/units/b2-402/marks/x1', {}], ['DELETE', '/units/b2-204/marks/k-b2-204-problem'], ['PUT', '/mark-kinds/late', {}], ['PUT', '/policies/p5', {}], ['DELETE', '/policies/p5'],
         ['PUT', '/reminders/d3', {}], ['DELETE', '/reminders/d3'], ['PUT', '/users/m1', {}], ['POST', '/users/o1/link'], ['GET', '/files/x'],
         ['POST', '/repairs/q1/link'], ['DELETE', '/repairs/q1/link'], ['POST', '/users/m1/entry'], ['DELETE', '/users/m2/entry'],
       ];
       for (const [method, url, body] of tries) expect([url, await ramon.status(method, url, body)]).toEqual([url, 403]);
+    });
+  });
+
+  describe('marks on apartments', () => {
+    const unit = async (id = 'b2-402') => (await office.data()).data.units.find((u) => u.id === id)!;
+    it('keeps the reason, who wrote it, when, and who lived there', async () => {
+      const { tenant } = await unit();
+      expect(await office.status('PUT', '/units/b2-402/marks/x1', { kindId: 'problem', reason: 'Loud at night', on: '2026-12-31' })).toBe(200);
+      expect((await unit()).marks).toEqual([{ id: 'x1', kindId: 'problem', reason: 'Loud at night', by: 'Olive Office', on: '2026-12-31', tenant }]);
+      expect(await office.status('PUT', '/units/b2-402/marks/x2', { kindId: 'problem', reason: ' ', on: '2026-12-31' })).toBe(400);
+      expect(await office.status('PUT', '/units/b2-401/marks/x1', { kindId: 'late', reason: 'Other apartment', on: '2026-12-31' })).toBe(409);
+    });
+    it('comes back as it was after it was taken off by mistake', async () => {
+      const before = (await unit()).marks;
+      expect(await office.status('DELETE', '/units/b2-402/marks/x1')).toBe(200);
+      expect((await unit()).marks).toEqual([]);
+      expect(await office.status('PUT', '/units/b2-402/marks/x1', { kindId: 'late', reason: 'From an old screen', on: '2026-12-31' })).toBe(409);
+      expect(await office.status('POST', '/units/b2-402/marks/x1/restore')).toBe(200);
+      expect((await unit()).marks).toEqual(before);
+    });
+    it('lets the office add its own kind, and keeps one that is in use', async () => {
+      expect(await office.status('PUT', '/mark-kinds/dog', { name: 'Big dog', color: 5 })).toBe(200);
+      expect((await office.data()).data.markKinds).toContainEqual({ id: 'dog', name: 'Big dog', color: 5 });
+      expect(await office.status('DELETE', '/mark-kinds/problem')).toBe(409);
+      expect(await office.status('DELETE', '/mark-kinds/dog')).toBe(200);
+      expect((await office.data()).data.markKinds!.some((k) => k.id === 'dog')).toBe(false);
+      expect(await office.status('PUT', '/units/b2-402/marks/x3', { kindId: 'dog', reason: 'Too late', on: '2026-12-31' })).toBe(409);
+      expect(await office.status('DELETE', '/units/b2-402/marks/x1')).toBe(200);
     });
   });
 
@@ -504,6 +534,7 @@ describe.skipIf(!base)('server', () => {
       expect(data.repairs.length).toBeGreaterThan(0);
       expect(data.repairs.every((r) => ['scheduled', 'review'].includes(r.status))).toBe(true);
       const places = new Set(data.repairs.map((r) => r.unitId));
+      expect([data.markKinds, ...data.units.map((u) => u.marks)].every((x) => x === undefined)).toBe(true);
       expect(data.units.every((u) => places.has(u.id) && u.rent === null && !u.notes && u.leaseEndsOn === null)).toBe(true);
       expect(data.units.find((u) => u.id === 'b2-402')?.phone).toBeTruthy();
       expect(data.buildings.every((b) => !b.notes)).toBe(true);
@@ -537,7 +568,7 @@ describe.skipIf(!base)('server', () => {
       expect(await office.repair('w1')).toMatchObject(report);
       const tries: [string, string, unknown?][] = [
         ['POST', '/repairs', request('w2')], ['PUT', '/repairs/w1/manager-says', { says: 'yes' }], ['POST', '/repairs/w1/send-back', { reason: 'x' }], ['DELETE', '/repairs/w1'],
-        ['PUT', '/units/b2-402', {}], ['PUT', '/users/d1', {}], ['POST', '/users/m1/entry'], ['GET', '/files/x'], ['GET', '/imports'],
+        ['PUT', '/units/b2-402', {}], ['PUT', '/units/b2-402/marks/x1', {}], ['PUT', '/mark-kinds/late', {}], ['PUT', '/users/d1', {}], ['POST', '/users/m1/entry'], ['GET', '/files/x'], ['GET', '/imports'],
       ];
       for (const [method, url, b] of tries) expect([url, await sam.status(method, url, b)]).toEqual([url, 403]);
       for (const [method, url] of [['PUT', '/workers/k2'], ['DELETE', '/workers/k1'], ['POST', '/repairs/w1/link'], ['DELETE', '/repairs/w1/link']]) expect([url, await ramon.status(method, url, { name: 'x', phone: '', email: '' })]).toEqual([url, 403]);

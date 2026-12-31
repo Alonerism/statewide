@@ -9,7 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { Data, User } from '../src/data/types';
 import { choosePassword, fingerprint, createPasswordLink, Limiter, listUsers, PASSWORD_MIN, sessionFor, signIn, signOut } from './auth';
-import { forDispatcher, isPassedOn, readAll, readBuildings, readManagers, readPolicies, readReminders, readRepairFor, readRepairs, readUnits, readWorkers } from './data';
+import { forDispatcher, isPassedOn, readAll, readBuildings, readManagers, readMarkKinds, readPolicies, readReminders, readRepairFor, readRepairs, readUnits, readWorkers } from './data';
 import { createEntryLink, createHomeLink, createJobLink, enterWithLink, jobFor, readJob, removeEntry, removeJobLinks } from './links';
 import { transaction, type Db, type Tx } from './db';
 import { fileType, type FileStore } from './files';
@@ -614,10 +614,11 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
          on conflict (id) do update set code = $2, name = $3, address = $4, notes = $5, color = $6`,
         [buildingId, b.code, b.name, b.address, b.notes, b.color]);
       const labels = b.units.map((u) => u.label);
-      // An apartment with repairs on record stays, whatever the list says.
+      // An apartment with repairs or marks on record stays, whatever the list says.
       await tx.query(
         `update units u set removed_at = now() where building_id = $1 and removed_at is null and label <> all($2)
            and not exists (select from repairs r where r.unit_id = u.id and r.deleted_at is null)
+           and not exists (select from unit_marks m where m.unit_id = u.id and m.removed_at is null)
            -- One that someone else added in the meantime was never taken off by this person.
            and ($3::text[] is null or label = any($3))`, [buildingId, labels, Array.isArray(seen?.units) ? seen.units.map(String) : null]);
       await tx.query('update units set removed_at = null where building_id = $1 and removed_at is not null and label = any($2)', [buildingId, labels]);
@@ -642,6 +643,58 @@ export function createApp({ db, files, publicUrl, addressOf = () => '' }: Settin
       if (!saved.rowCount) throw stop(404, 'That apartment is no longer there.');
     });
     return send(c, { units: await readUnits(db, { ids: [unitId] }) });
+  });
+
+  // Marks on apartments. Managers, dispatchers and workers never get them, see data.ts.
+
+  api.put('/mark-kinds/:id', async (c) => {
+    const k = await body(c, z.object({ name: needed.max(40), color: z.number().int().min(0).max(99) }));
+    await change(c, (tx) => tx.query('insert into mark_kinds (id, name, color) values ($1, $2, $3) on conflict (id) do update set name = $2, color = $3, removed_at = null', [key(c), k.name, k.color]));
+    return send(c, { markKinds: await readMarkKinds(db) });
+  });
+
+  api.delete('/mark-kinds/:id', async (c) => {
+    const kindId = key(c);
+    await change(c, async (tx) => {
+      await tx.query('select 1 from mark_kinds where id = $1 for update', [kindId]);
+      const { rows } = await tx.query('select 1 from unit_marks m join units u on u.id = m.unit_id where m.kind_id = $1 and m.removed_at is null and u.removed_at is null limit 1', [kindId]);
+      if (rows[0]) throw stop(409, 'An apartment still has this mark.');
+      await tx.query('update mark_kinds set removed_at = now() where id = $1 and removed_at is null', [kindId]);
+    });
+    return send(c, { markKinds: await readMarkKinds(db) });
+  });
+
+  const sendUnit = async (c: Context<Env>) => send(c, { units: await readUnits(db, { ids: [key(c)] }) });
+
+  api.put('/units/:id/marks/:mark', async (c) => {
+    const m = await body(c, z.object({ kindId: id, reason: text.min(1), on: day }));
+    await change(c, async (tx) => {
+      const { rows } = await tx.query('select tenant from units where id = $1 and removed_at is null for update', [key(c)]);
+      if (!rows[0]) throw stop(404, 'That apartment is no longer there.');
+      const kind = await tx.query('select 1 from mark_kinds where id = $1 and removed_at is null for share', [m.kindId]);
+      if (!kind.rows[0]) throw stop(409, 'Someone took this mark off the list. Pick another one.');
+      const saved = await tx.query(
+        `insert into unit_marks (id, unit_id, kind_id, reason, marked_by, marked_on, tenant) values ($1, $2, $3, $4, $5, $6, $7)
+         on conflict (id) do update set kind_id = $3, reason = $4, marked_by = $5, marked_on = $6, tenant = $7 where unit_marks.unit_id = $2 and unit_marks.removed_at is null`,
+        [key(c, 'mark'), key(c), m.kindId, m.reason, c.get('me').name, m.on, rows[0].tenant]);
+      if (!saved.rowCount) throw stop(409, 'Someone just took this mark off. Look at the apartment again.');
+    });
+    return sendUnit(c);
+  });
+
+  api.delete('/units/:id/marks/:mark', async (c) => {
+    await change(c, (tx) => tx.query('update unit_marks set removed_at = now(), removed_by = $3 where unit_id = $1 and id = $2 and removed_at is null', [key(c), key(c, 'mark'), c.get('me').name]));
+    return sendUnit(c);
+  });
+
+  /** Taken off by mistake. It comes back with its own date and name. */
+  api.post('/units/:id/marks/:mark/restore', async (c) => {
+    await change(c, async (tx) => {
+      const { rows } = await tx.query("update unit_marks set removed_at = null, removed_by = '' where unit_id = $1 and id = $2 returning kind_id", [key(c), key(c, 'mark')]);
+      if (!rows[0]) throw stop(404, 'That mark is no longer there.');
+      await tx.query('update mark_kinds set removed_at = null where id = $1', [rows[0].kind_id]);
+    });
+    return send(c, { units: await readUnits(db, { ids: [key(c)] }), markKinds: await readMarkKinds(db) });
   });
 
   api.put('/policies/:id', async (c) => {

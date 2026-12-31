@@ -17,6 +17,9 @@ export async function loadSample(db: Db, d: Data) {
     for (const u of d.units)
       await tx.query('insert into units (id, building_id, label, tenant, phone, notes, rent, lease_ends_on) values ($1, $2, $3, $4, $5, $6, $7, $8)',
         [u.id, u.buildingId, u.label, u.tenant, u.phone, u.notes, u.rent, u.leaseEndsOn]);
+    for (const u of d.units)
+      for (const m of u.marks ?? [])
+        await tx.query('insert into unit_marks (id, unit_id, kind_id, reason, marked_by, marked_on, tenant) values ($1, $2, $3, $4, $5, $6, $7)', [m.id, u.id, m.kindId, m.reason, m.by, m.on, m.tenant]);
     for (const r of d.repairs) {
       await tx.query(
         `insert into repairs (id, number, building_id, unit_id, title, details, urgent, status, worker, scheduled_on, reported_on, done_on, work_done, cost, reported_by, approved_by, sent_back, hours, finished_on, manager_says, worker_phone, told_on)

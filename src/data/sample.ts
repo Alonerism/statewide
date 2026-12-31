@@ -1,4 +1,5 @@
 import { addDays, addMonths, today } from '@/lib/dates';
+import { READY_MARKS } from '@/lib/marks';
 import { olderRepairs } from './sampleHistory';
 import type { Building, Data, Manager, Photo, Policy, Reminder, Repair, Unit } from './types';
 
@@ -65,6 +66,16 @@ export function sampleData(): Data {
         : { id, buildingId, label, tenant: names[i % names.length], phone: `555-01${String(i + 10).padStart(2, '0')}`, notes: '', rent: 1700 + (i % 7) * 95, leaseEndsOn: addDays(now, i % 13 === 5 ? 38 : 90 + ((i * 47) % 270)) };
     }),
   );
+
+  const mark = (unitId: string, kindId: string, days: number, reason: string) => {
+    const unit = units.find((u) => u.id === unitId)!;
+    unit.marks = [...(unit.marks ?? []), { id: `k-${unitId}-${kindId}`, kindId, reason, by: 'Office', on: ago(days), tenant: unit.tenant }];
+  };
+  mark('b2-204', 'problem', 21, 'Neighbors in 203 and 304 called about loud music three weekends in a row.');
+  mark('b2-101', 'late', 9, 'December rent came on the 20th. November was late too.');
+  mark('b2-303', 'renovate', 30, 'Floors and kitchen cabinets before anyone moves in.');
+  mark('b1-2B', 'watch', 14, 'Third leak under the same sink. Check the pipe in the wall next time.');
+  mark('b4-502', 'moving', 6, 'Gave notice for the end of next month.');
 
   let number = 1000;
   const past = (buildingId: string, unit: string | null, days: number, title: string, workDone: string, cost: number, worker: string): Repair => ({
@@ -144,5 +155,5 @@ export function sampleData(): Data {
     reminder('d4', 'b3', 'Gutter cleaning', 28, 6, [ago(154)]),
   ];
 
-  return { managers, dispatchers, workers, buildings, units, repairs, policies, reminders };
+  return { managers, dispatchers, workers, buildings, units, repairs, policies, reminders, markKinds: READY_MARKS };
 }

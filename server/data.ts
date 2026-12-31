@@ -1,4 +1,4 @@
-import type { Building, Data, Manager, Note, Photo, Policy, PolicyFile, Reminder, Repair, Unit, User, Worker } from '../src/data/types';
+import type { Building, Data, Manager, MarkKind, Note, Photo, Policy, PolicyFile, Reminder, Repair, Unit, User, Worker } from '../src/data/types';
 import type { Db } from './db';
 
 type Queryable = Pick<Db, 'query'>;
@@ -21,8 +21,14 @@ export const readBuildings = (db: Queryable, only: Only = {}) =>
 
 export const readUnits = (db: Queryable, only: Only = {}) =>
   rows<Unit>(db, `select id, building_id as "buildingId", label, tenant, phone, notes, rent, lease_ends_on as "leaseEndsOn",
-    coalesce((select json_agg(json_build_object('name', t.name, 'until', t.until) order by t.until desc, t.id desc) from past_tenants t where t.unit_id = units.id), '[]') as past
+    coalesce((select json_agg(json_build_object('name', t.name, 'until', t.until) order by t.until desc, t.id desc) from past_tenants t where t.unit_id = units.id), '[]') as past,
+    coalesce((select json_agg(json_build_object('id', m.id, 'kindId', m.kind_id, 'reason', m.reason, 'by', m.marked_by, 'on', m.marked_on, 'tenant', m.tenant) order by m.created_at, m.id)
+      from unit_marks m where m.unit_id = units.id and m.removed_at is null), '[]') as marks
     from units where removed_at is null and ${limit('building_id', 'id')} order by building_id, label`, only);
+
+/** Office only. */
+export const readMarkKinds = async (db: Queryable): Promise<MarkKind[]> =>
+  (await db.query('select id, name, color from mark_kinds where removed_at is null order by created_at, id')).rows;
 
 export async function readPolicies(db: Queryable, only: Only = {}): Promise<Policy[]> {
   const policies = await rows<Policy>(db, `select id, building_id as "buildingId", kind, company, policy_number as "policyNumber", contact, premium,
@@ -60,17 +66,24 @@ export async function readRepairs(db: Queryable, only: Only = {}): Promise<Repai
   return repairs;
 }
 
+/** Marks can be about a tenant, so nobody outside the office learns that there are any. */
+function withoutMarks(unit: Unit): Unit {
+  const u = { ...unit };
+  delete u.marks;
+  return u;
+}
+
 /** What a manager may know about records in their own buildings. Tenants, money and office notes stay in the office. */
 const forManager = {
   building: (b: Building): Building => ({ ...b, notes: '' }),
-  unit: (u: Unit): Unit => ({ ...u, tenant: '', phone: '', notes: '', rent: null, leaseEndsOn: null, past: [] }),
+  unit: (u: Unit): Unit => ({ ...withoutMarks(u), tenant: '', phone: '', notes: '', rent: null, leaseEndsOn: null, past: [] }),
   repair: (r: Repair): Repair => ({ ...r, receipts: undefined, cost: null, hours: null, workerPhone: '', toldOn: null, tenant: '', earlier: r.earlier?.map((v) => ({ ...v, cost: null, hours: null })) }),
 };
 
 /** What the person who picks the workers may know: passed-on jobs, and how to reach the tenant for those. */
 export const forDispatcher = {
   building: (b: Building): Building => ({ ...b, notes: '' }),
-  unit: (u: Unit): Unit => ({ ...u, notes: '', rent: null, leaseEndsOn: null, past: [] }),
+  unit: (u: Unit): Unit => ({ ...withoutMarks(u), notes: '', rent: null, leaseEndsOn: null, past: [] }),
   repair: (r: Repair): Repair => ({ ...r, receipts: undefined, tenant: '' }),
 };
 export const isPassedOn = (status: string) => status === 'scheduled' || status === 'review';
@@ -99,7 +112,7 @@ export async function readAll(db: Queryable, me: User, users: User[]): Promise<D
   if (me.role === 'office') {
     return {
       managers: await readManagers(db, users), buildings: await readBuildings(db), units: await readUnits(db), repairs: await readRepairs(db),
-      policies: await readPolicies(db), reminders: await readReminders(db), workers: await readWorkers(db), urgentPhone: await readUrgentPhone(db),
+      policies: await readPolicies(db), reminders: await readReminders(db), workers: await readWorkers(db), urgentPhone: await readUrgentPhone(db), markKinds: await readMarkKinds(db),
       dispatchers: users.filter((u) => u.role === 'dispatcher' && u.active).map(({ id, name, phone }) => ({ id, name, phone })),
     };
   }

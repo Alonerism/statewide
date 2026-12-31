@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from 'react';
 import { nextDue } from '@/lib/logic';
 import { today } from '@/lib/dates';
+import { markKinds } from '@/lib/marks';
 import { showIn, type Language } from '@/lib/language';
 import { newId } from './ids';
 import { listenToPage, phone, tellPage } from './phone';
 import { sampleData } from './sample';
 import { LIVE, startSync, toBlob, type Saved, type Session } from './sync';
-import type { Building, Data, Day, ImportColumns, Note, Photo, Policy, Reminder, Repair, Unit, User, Worker } from './types';
+import type { Building, Data, Day, ImportColumns, MarkKind, Note, Photo, Policy, Reminder, Repair, Unit, UnitMark, User, Worker } from './types';
 
 /**
  * Everything the screens read and change. Changes show at once. In the production build they are also
@@ -82,6 +83,7 @@ function merge(saved: Saved[]) {
       reminders: upsertAll(data.reminders, s.reminders),
       managers: upsertAll(data.managers, s.managers),
       urgentPhone: s.urgentPhone ?? data.urgentPhone,
+      markKinds: s.markKinds ?? data.markKinds,
     };
   }
   tell();
@@ -131,11 +133,48 @@ export function saveBuilding(draft: Draft<Building>, labels: string[], was?: Bui
   return id;
 }
 
-export const hasHistory = (unitId: string) => data.repairs.some((r) => r.unitId === unitId);
+export const hasHistory = (unitId: string) => data.repairs.some((r) => r.unitId === unitId) || data.units.some((u) => u.id === unitId && !!u.marks?.length);
 
 export function saveUnit(unit: Unit, was?: Unit) {
   set({ ...data, units: upsert(data.units, unit) });
   send({ method: 'PUT', path: `/units/${unit.id}`, body: { ...unit, was } });
+}
+
+// Marks on apartments, for the office only
+
+const setMarks = (unitId: string, next: (marks: UnitMark[]) => UnitMark[]) =>
+  set({ ...data, units: data.units.map((u) => (u.id === unitId ? { ...u, marks: next(u.marks ?? []) } : u)) });
+
+/** Adds a mark, or corrects the one with this id. A new reason also carries who wrote it and when. */
+export function saveMark(unit: Unit, draft: { id?: string; kindId: string; reason: string }) {
+  const id = draft.id ?? newId();
+  const { kindId, reason } = draft;
+  setMarks(unit.id, (marks) => upsert(marks, { id, kindId, reason, by: byMe(), on: today(), tenant: unit.tenant }));
+  send({ method: 'PUT', path: `/units/${unit.id}/marks/${id}`, body: { kindId, reason, on: today() } });
+}
+
+export function removeMark(unitId: string, markId: string) {
+  setMarks(unitId, (marks) => marks.filter((m) => m.id !== markId));
+  send({ method: 'DELETE', path: `/units/${unitId}/marks/${markId}` });
+}
+
+/** Puts back a mark that was taken off a moment ago, as it was. */
+export function restoreMark(unitId: string, mark: UnitMark) {
+  setMarks(unitId, (marks) => upsert(marks, mark));
+  send({ method: 'POST', path: `/units/${unitId}/marks/${mark.id}/restore` });
+}
+
+export function saveMarkKind(draft: Draft<MarkKind>): string {
+  const kind = { ...draft, id: draft.id ?? newId() };
+  set({ ...data, markKinds: upsert(markKinds(data), kind) });
+  send({ method: 'PUT', path: `/mark-kinds/${kind.id}`, body: { name: kind.name, color: kind.color } });
+  return kind.id;
+}
+
+/** Only for a kind that no apartment has. The server refuses the others. */
+export function deleteMarkKind(id: string) {
+  set({ ...data, markKinds: markKinds(data).filter((k) => k.id !== id) });
+  send({ method: 'DELETE', path: `/mark-kinds/${id}` });
 }
 
 // Repairs
