@@ -7,9 +7,9 @@
 .get { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-left: auto; }
 .month { margin-top: 28px; }
 .month h2 { margin-bottom: 12px; }
-.wall { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 20px 16px; }
-.wall button { display: grid; gap: 0; justify-items: start; align-content: start; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 400; text-align: left; line-height: 1.35; }
-.wall button:hover b { color: var(--blue); }
+.photo-wall { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 20px 16px; }
+.photo-wall button { display: grid; gap: 0; justify-items: start; align-content: start; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 400; text-align: left; line-height: 1.35; }
+.photo-wall button:hover b { color: var(--blue); }
 .shot { position: relative; display: block; width: 100%; margin-bottom: 8px; }
 .shot img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 14px; background: var(--blue-soft); }
 .shot .tag { position: absolute; left: 8px; bottom: 8px; background: #fff; color: var(--ink); }
@@ -71,7 +71,7 @@
   .kinds .ranges { width: 100%; }
   .kinds .ranges button { flex: 1 1 auto; padding: 0 4px; font-size: 14px; }
   .get { margin-left: 0; }
-  .wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  .photo-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
   .people, .people tbody, .people tr, .people th, .people td { display: block; }
   .people thead { display: none; }
   .people tr { padding: 14px 0; border-bottom: 1px solid var(--line); }

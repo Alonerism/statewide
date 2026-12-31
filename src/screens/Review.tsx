@@ -115,7 +115,7 @@ function PhotoWall({ data, pick, set }: Props) {
       {months.map((month) => (
         <section className="month" key={month}>
           <h2>{new Date(`${month}-15T12:00`).toLocaleDateString(currentLanguage() === 'es' ? 'es-US' : 'en-US', { month: 'long', year: 'numeric' })}</h2>
-          <ul className="wall">
+          <ul className="photo-wall">
             {shown.map((s, i) => s.photo.on.startsWith(month) && (
               <li key={s.photo.id}>
                 <button onClick={() => setOpen(i)}>
