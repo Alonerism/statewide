@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CircleUserRound, ClipboardCheck, DoorOpen, FileUp, House, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
 import { LIVE, finishWork, markStuck, resetSample, setViewer, useData, useSession, useViewer, viewAs } from '@/data/store';
 import { MOST_HITS, addressLine, search } from '@/lib/logic';
+import { phone } from '@/data/phone';
 import { useRoute } from '@/lib/route';
 import { ChoosePassword, EnterWithLink, Loading, SignIn } from '@/screens/Account';
 import { Apartments } from '@/screens/Apartments';
@@ -133,7 +134,7 @@ function Office({ route }: { route: string }) {
     await viewAs(to === 'worker' ? null : to);
     location.hash = to === 'worker' ? 'worker' : users.find((u) => u.id === to)?.opensOn === 'check' ? 'check' : 'home';
   };
-  const bar = canSwitch && (
+  const bar = canSwitch && !phone && (
     <ViewBar views={views} at={job ? 'worker' : LIVE ? me?.id ?? '' : viewer === 'office' && page === 'check' ? 'check' : viewer} onPick={(to) => {
       if (LIVE) return void pickLive(to);
       const next = data.repairs.find((r) => r.status === 'scheduled' && r.worker) ?? data.repairs.find((r) => r.status !== 'done');

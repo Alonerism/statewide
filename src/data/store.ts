@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { nextDue } from '@/lib/logic';
 import { today } from '@/lib/dates';
 import { newId } from './ids';
+import { listenToPage, phone, tellPage } from './phone';
 import { sampleData } from './sample';
 import { LIVE, startSync, toBlob, type Saved, type Session } from './sync';
 import type { Building, Data, Day, ImportColumns, Note, Photo, Policy, Reminder, Repair, Unit, User, Worker } from './types';
@@ -18,6 +19,7 @@ const nothing: Data = { managers: [], buildings: [], units: [], repairs: [], pol
 
 function load(): Data {
   if (LIVE) return nothing;
+  if (phone) return sampleData();
   try {
     const saved = localStorage.getItem(KEY);
     if (saved) return JSON.parse(saved) as Data;
@@ -36,7 +38,7 @@ const subscribe = (l: () => void) => {
 };
 
 /** False only in browsers that block storage. The sample's changes then last until the page closes. */
-const canStore = !LIVE && (() => {
+const canStore = !LIVE && !phone && (() => {
   try {
     localStorage.setItem(`${KEY}-test`, '1');
     localStorage.removeItem(`${KEY}-test`);
@@ -53,6 +55,7 @@ function set(next: Data): boolean {
   try {
     if (canStore) localStorage.setItem(KEY, JSON.stringify(next));
     data = next;
+    if (phone) tellPage({ kind: 'data', data });
     saveProblem = '';
   } catch {
     saveProblem = 'Not saved. The sample ran out of space in this browser. Press Start over at the top to clear it.';
@@ -398,8 +401,8 @@ export const revokeSendKey = async (id: string) => live().imports.revokeKey(id);
 /** 'office', 'dispatch' or a manager's id. The bar at the top picks it, in the sample. Otherwise the sign-in decides. */
 export type Viewer = 'office' | 'dispatch' | string;
 const VIEWER_KEY = 'statewide-sample-viewer';
-let viewer: Viewer = 'office';
-if (!LIVE) {
+let viewer: Viewer = phone || 'office';
+if (!LIVE && !phone) {
   try {
     viewer = localStorage.getItem(VIEWER_KEY) ?? 'office';
   } catch {
@@ -426,3 +429,19 @@ const currentViewer = (): Viewer => {
   return LIVE ? 'office' : viewer;
 };
 export const useViewer = (): Viewer => useSyncExternalStore(subscribe, currentViewer);
+
+if (phone) {
+  listenToPage((m) => {
+    if (m.kind === 'data') {
+      data = m.data as Data;
+      tell();
+    }
+    if (m.kind === 'open') location.hash = m.route as string;
+    // The office works on a computer. On this page its steps are buttons.
+    const r = data.repairs.find((x) => x.id === m.id);
+    if (r && m.kind === 'pass') updateRepair(r.id, { status: 'scheduled' });
+    if (r && m.kind === 'close') closeRepair(r);
+    if (r && m.kind === 'back') sendBack(r.id, m.reason as string);
+  });
+  tellPage({ kind: 'ready', data });
+}
