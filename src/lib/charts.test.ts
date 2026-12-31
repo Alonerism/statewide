@@ -25,6 +25,8 @@ describe('repair types', () => {
     expect(typeOf({ title: 'Leak under sink', type: '' })).toBe('water');
   });
   it('reads the type from the title', () => {
+    expect(['Fuga de agua', 'Sin calefacción', 'Sin luz', 'Refrigerador', 'Puerta trabada', 'Techo manchado', 'Tubería rota'].map(guessType))
+      .toEqual(['water', 'heat', 'power', 'appliance', 'door', 'shell', 'water']);
     expect(['Leak under sink', 'No heat', 'Outlet sparks', 'Dishwasher leaking', 'Garage gate motor', 'Roof drain cleared', 'Elevator motor replaced', 'Bathroom fan'].map(guessType))
       .toEqual(['water', 'heat', 'power', 'appliance', 'door', 'shell', 'other', 'power']);
   });
