@@ -470,3 +470,5 @@ button.link { min-height: 0; padding: 0; border: 0; background: none; text-decor
   .inside:not(.slim) .large { --h: 42px; --gap: 8px; }
 }
 @media (max-width: 640px) { .tabs:has(a:nth-child(4)) { justify-content: space-between; } .tabs:not(:has(a:nth-child(4))) { gap: 26px; } }
+.top .logo { gap: 10px; }
+@media (max-width: 640px) { .two .field label span { display: block; } }
