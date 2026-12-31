@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Copy, LogOut, Plus } from 'lucide-react';
 import { createEntryLink, createPasswordLink, removeEntryLinks, saveUser, signOut, useSession } from '@/data/store';
 import type { Data, Role, User } from '@/data/types';
+import { byName } from '@/lib/logic';
 import { Dialog, Field, Form } from '@/ui/bits';
 import { toast } from '@/ui/toast';
 
@@ -41,9 +42,9 @@ function PersonForm({ data, person, isMe, onClose, onAdded }: { data: Data; pers
           <Field label="Email" type="email" required={role === 'office'} value={email} onChange={setEmail} hint={role !== 'office' ? 'Not needed. They open StateWide with a link.' : undefined} />
         </div>
         {role === 'manager' ? (
-          <fieldset>
+          <fieldset className="ticks">
             <legend>Their buildings</legend>
-            {data.buildings.map((b) => <label key={b.id} className="check"><input type="checkbox" checked={buildingIds.includes(b.id)} onChange={() => flip(b.id)} /> {b.name}</label>)}
+            {[...data.buildings].sort(byName).map((b) => <label key={b.id} className="check"><input type="checkbox" checked={buildingIds.includes(b.id)} onChange={() => flip(b.id)} /> {b.name}</label>)}
             {!data.buildings.length && <p>Add a building first.</p>}
           </fieldset>
         ) : role === 'office' ? (
@@ -120,15 +121,15 @@ export function People({ data }: { data: Data }) {
   return (
     <main className="column">
       <div className="title"><h1>People</h1><button onClick={() => setOpen({ what: 'edit' })}><Plus /> Add person</button></div>
-      <ul className="rows">
+      <ul className="rows people">
         {sorted.map((u) => (
           <li key={u.id}>
             <div>
               <span className="grow"><b>{u.name}{u.id === me?.id && ' (you)'}</b><small>{[does(u), u.phone, u.email].filter(Boolean).join('. ')}</small></span>
-              {u.active && (u.role !== 'office'
+              <span className="acts">{u.active && (u.role !== 'office'
                 ? <button className="quiet" onClick={() => setOpen({ what: 'entry', id: u.id })}>Personal link</button>
                 : <button className="quiet" onClick={() => setOpen({ what: 'link', id: u.id })}>Password link</button>)}
-              <button className="quiet" onClick={() => setOpen({ what: 'edit', id: u.id })}>Edit</button>
+              <button className="quiet" onClick={() => setOpen({ what: 'edit', id: u.id })}>Edit</button></span>
             </div>
           </li>
         ))}
