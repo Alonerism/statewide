@@ -95,7 +95,7 @@ The button at the bottom right of the office's pages. StateWide answers simple r
 - Set `ANTHROPIC_API_KEY` in `.env` on the server, never in the code or the browser. Without it the button still opens things, but only for simple requests. `CLAUDE_MODEL` picks another model.
 - Make the key in the [Claude Console](https://platform.claude.com) and set a monthly spending limit there. A Claude chat login can't be used here.
 - Only people with an office login can ask. Each person can ask 60 times in 15 minutes, and the whole office 500 times a day.
-- Claude gets what was typed, the names of buildings, managers and workers, and the repairs, apartments and policies it looks up for the answer. Tenants' full names and any phone numbers are hidden first. A first name alone, or another private detail in a repair's text or in the question, is not.
+- Claude gets what was typed, the names of buildings, managers and workers, and the repairs, apartments and policies it looks up for the answer. Tenants' full names, any phone numbers and the reasons for marks on apartments are hidden first. Photos are never sent. A first name alone, or another private detail in a repair's text or in the question, is not.
 - Claude can open a page or fill in a new repair. It can't save anything: a person looks it over and presses Save.
 
 ## Files from Yardi
