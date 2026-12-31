@@ -101,6 +101,11 @@ export function guess(table: Table): { headingRow: number; columns: ImportColumn
     }
     if (Object.keys(columns).length > Object.keys(best.columns).length) best = { headingRow, columns };
   });
+  // Some reports have the tenant's code under Tenant or Resident, and the name in a column of its own.
+  const { tenant } = best.columns;
+  const name = (table[best.headingRow] ?? []).findIndex((c) => /^name$/i.test(c));
+  const below = tenant === undefined ? [] : table.slice(best.headingRow + 1).map((r) => r[tenant] ?? '').filter((c) => c && !/vacan/i.test(c));
+  if (name >= 0 && !Object.values(best.columns).includes(name) && below.length && below.filter((c) => /^[a-z]{0,3}\d{3,}$/i.test(c)).length > below.length / 2) best.columns.tenant = name;
   return best;
 }
 
@@ -164,15 +169,23 @@ export function readUnits(table: Table, headingRow: number, columns: ImportColum
   const found = new Map<string, FileUnit>();
   const headings = JSON.stringify(table[headingRow]);
   let last = '';
+  let future = false;
+  let later = 0;
   table.slice(headingRow + 1).forEach((row, i) => {
     // Long reports print the headings again on each page.
     if (JSON.stringify(row) === headings) return;
     const get = (f: ImportField) => (columns[f] === undefined ? '' : (row[columns[f]!] ?? '').slice(0, 200));
     const code = get('property');
     // Reports often name the property once, and leave it out on the rows below.
-    if (code && !/total/i.test(code)) last = code;
+    if (code && !/total/i.test(code)) {
+      if (same(code) !== same(last)) future = false;
+      last = code;
+    }
     const unit = get('unit');
     if (!unit || /total/i.test(`${code} ${unit}`)) return;
+    // Section titles. Someone who has not moved in yet does not fill the apartment.
+    if (/\b(residents|tenants|applicants)\b/i.test(unit)) return void (future = /future|applicants/i.test(unit));
+    if (future) return void later++;
     const where = columns.property === undefined ? property : last;
     if (!where) return void warnings.push(`Row with apartment ${unit}: no property code.`);
     if (unit.length > 30 || where.length > 30) return void warnings.push(`Row ${headingRow + i + 2}: “${unit}” does not look like an apartment.`);
@@ -189,7 +202,8 @@ export function readUnits(table: Table, headingRow: number, columns: ImportColum
     if (get('rent')) {
       const n = money(get('rent'));
       if (n === null) warnings.push(`${where}, apartment ${unit}: could not read the rent “${get('rent')}”.`);
-      else line.rent = n;
+      // Nobody pays rent for an empty apartment. That says nothing about what it rents for.
+      else if (n > 0 || line.tenant) line.rent = n;
     }
     if (get('leaseEndsOn')) {
       const d = day(get('leaseEndsOn'));
@@ -211,6 +225,7 @@ export function readUnits(table: Table, headingRow: number, columns: ImportColum
       for (const [k, v] of Object.entries(line)) if (before[k as keyof FileUnit] === undefined || before[k as keyof FileUnit] === '') Object.assign(before, { [k]: v });
     }
   });
+  if (later) warnings.unshift(`${later} future ${later === 1 ? 'tenant was' : 'tenants were'} left out, because they have not moved in yet.`);
   return { buildings: [...buildings.values()], warnings: short(warnings) };
 }
 
@@ -228,6 +243,15 @@ export interface Comparison {
   same: number;
   /** Records that are in both, to remember by their Yardi codes from now on. */
   links: { table: 'buildings' | 'units'; id: string; code: string }[];
+}
+
+/** So a wrong column shows before a whole building is saved. */
+function sums(units: FileUnit[]): string {
+  const parts = [];
+  if (units.some((u) => u.tenant !== undefined)) parts.push(`${units.filter((u) => !u.tenant).length} vacant`);
+  const rent = units.reduce((s, u) => s + (u.tenant ? u.rent ?? 0 : 0), 0);
+  if (rent) parts.push(`$${Math.round(rent).toLocaleString('en-US')} in rent a month`);
+  return parts.length ? `. ${parts.join(', ')}.` : '';
 }
 
 const words = (v: string | number | null | undefined) => (v === null || v === undefined ? '' : String(v));
@@ -252,7 +276,7 @@ export function compare(file: FileBuilding[], known: KnownBuilding[]): Compariso
       const name = fb.name || fb.address || `Property ${fb.code}`;
       add({
         kind: 'building', buildingName: name, label: '',
-        fields: [...(fb.address ? [{ field: 'address' as const, from: '', to: fb.address }] : []), ...(fb.units.length ? [{ field: 'apartments' as const, from: '', to: fb.units.map((u) => u.code).join(', ') }] : [])],
+        fields: [...(fb.address ? [{ field: 'address' as const, from: '', to: fb.address }] : []), ...(fb.units.length ? [{ field: 'apartments' as const, from: '', to: fb.units.map((u) => u.code).join(', ') + sums(fb.units) }] : [])],
       }, { do: 'building', building: { ...fb, name } });
       continue;
     }

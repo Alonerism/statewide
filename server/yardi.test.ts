@@ -94,6 +94,13 @@ describe('comparing', () => {
     expect(result.changes.map((c) => c.shown)).toMatchObject([{ kind: 'building', buildingName: '205 Example St', fields: [{ field: 'address', to: '205 Example St' }] }]);
     expect(result.links).toMatchObject([{ table: 'buildings', code: '0610' }]);
   });
+  it('takes the name and not the code when a report has both, and passes over section titles', async () => {
+    const roll = ['Rent Roll', 'Property,Unit,Resident,Name,Market Rent,Actual Rent,Lease Expiration', ',Current Residents', '205,1,t0001234,"Cho, Mina",2000,1500,06/30/2027', '205,2,VACANT,VACANT,2100,0,', '205,3,t0001240,Lee Park,1900,"1,250.50",', ',Future Residents/Applicants', '205,2,t0001300,Al New,2100,2100,', 'Total 205,,,,6000,2750.50'];
+    const { buildings, warnings } = await read(roll.join('\n'));
+    expect(buildings[0].units).toEqual([{ code: '1', tenant: 'Cho, Mina', rent: 1500, leaseEndsOn: '2027-06-30' }, { code: '2', tenant: '' }, { code: '3', tenant: 'Lee Park', rent: 1250.5 }]);
+    expect(warnings).toEqual(['1 future tenant was left out, because they have not moved in yet.']);
+    expect(compare(buildings, [])).toMatchObject({ changes: [{ shown: { fields: [{ field: 'apartments', to: '1, 2, 3. 1 vacant, $2,751 in rent a month.' }] } }] });
+  });
   it('lists what the file has not got, with nothing to approve', () => {
     const r = compare(file({ code: '1' }), known([unit('1'), unit('2')]));
     expect(r.changes.map((c) => [c.shown.kind, c.shown.label, c.step])).toEqual([['missing', '2', null]]);
