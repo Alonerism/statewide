@@ -13,3 +13,10 @@
   .call .card.answered > div { flex: 1 1 0; min-width: 0; }
   .call .card.answered > button { padding: 0 6px; }
 }
+
+/* Who is who, and small pictures on a line */
+.role { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 9px; background: var(--blue-soft); color: var(--blue-dark); font-size: 13px; font-weight: 700; line-height: 1.5; vertical-align: 1px; white-space: nowrap; }
+.role.is-worker { background: #eef1f6; color: var(--ink); }
+.job-photos { display: inline-flex; flex: none; align-items: center; gap: 4px; }
+.call > header .who .role { display: inline-block; }
+.job-photos img { width: 46px; height: 46px; object-fit: cover; border-radius: 9px; background: var(--blue-soft); }

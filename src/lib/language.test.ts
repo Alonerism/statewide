@@ -6,6 +6,7 @@ import { claude } from '@/words/es/claude';
 import { dispatch } from '@/words/es/dispatch';
 import { office } from '@/words/es/office';
 import { places } from '@/words/es/places';
+import { repairs } from '@/words/es/repairs';
 import { review } from '@/words/es/review';
 import { server } from '@/words/es/server';
 import { shared } from '@/words/es/shared';
@@ -41,7 +42,7 @@ describe('Spanish', () => {
   });
   it('says one thing in one way', () => {
     // Two parts that translate the same English text differently would change each other's page.
-    const all = [claude, dispatch, office, places, review, server, shared];
+    const all = [claude, dispatch, office, places, repairs, review, server, shared];
     expect(all.flatMap((part, i) => Object.keys(part).filter((k) => all.some((other, j) => j > i && Object.hasOwn(other, k) && other[k] !== part[k])))).toEqual([]);
   });
   it('fills in the same values as the English', () => {

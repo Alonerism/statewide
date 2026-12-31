@@ -28,11 +28,11 @@ function stepsOf(data: Data, r: Repair): Step[] {
     ...(r.toldOn ? [{ on: r.toldOn, icon: Send, title: t('Sent to {name}', { name: r.worker || t('the worker') }) }] : []),
     ...r.notes.map((n): Step => ({ on: n.on, icon: MessageSquareText, title: noteShown(n.text), body: n.by && <small>{t(n.by)}</small> })),
   ].sort((a, b) => (a.on ?? '').localeCompare(b.on ?? ''));
-  if (r.status === 'new') steps.push({ on: null, icon: Send, title: t('Waiting for the office to pass it on'), now: true });
+  if (r.status === 'new') steps.push({ on: null, icon: Send, title: t('Waiting for the office to send it out'), now: true });
   if (r.status === 'scheduled') {
     const late = r.scheduledOn !== null && r.scheduledOn < today();
     steps.push({ on: r.scheduledOn, icon: CalendarDays, now: true, body: r.stuck && <p>{r.stuck}</p>,
-      title: r.stuck ? t('{name} can’t finish yet', { name: r.worker || t('The worker') }) : r.scheduledOn ? t(late ? 'The visit was planned, and is not finished' : 'Visit planned') : r.worker ? t('{name} has it, not finished', { name: r.worker }) : t('Passed on, no worker yet') });
+      title: r.stuck ? t('{name} can’t finish yet', { name: r.worker || t('The worker') }) : r.scheduledOn ? t(late ? 'The visit was planned, and is not finished' : 'Visit planned') : r.worker ? t('{name} has it, not finished', { name: r.worker }) : t('Sent out, no worker yet') });
   }
   if (finished) steps.push({ on: finished, icon: Check, title: t('Finished#repair'), photos: [...after, ...(r.receipts ?? [])], now: r.status === 'review', body: <>{r.workDone && <p>{r.workDone}</p>}{facts && <small>{facts}</small>}</> });
   else if (r.status === 'review') steps.push({ on: null, icon: Check, title: t('Finished#repair'), now: true, photos: [...after, ...(r.receipts ?? [])], body: <>{r.workDone && <p>{r.workDone}</p>}{facts && <small>{facts}</small>}</> });
