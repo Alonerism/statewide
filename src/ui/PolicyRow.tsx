@@ -5,7 +5,9 @@ import type { Data, Policy } from '@/data/types';
 import { daysBetween, money, relative, showDay, today, yearOf } from '@/lib/dates';
 import { earlierPolicies, levelOf, previousPolicy, readAgent } from '@/lib/insurance';
 import { callLink } from '@/lib/logic';
+import { COVER_MEANING } from '@/lib/coverWords';
 import { AskPolicy } from './AskPolicy';
+import { Caveats } from './Caveats';
 import { KindIcon } from './kind';
 import { DocumentLink } from './Documents';
 import { PolicyForm, type PolicyTask } from './PolicyForm';
@@ -44,7 +46,7 @@ function CopyNumber({ text }: { text: string }) {
 }
 
 /** Everything about one policy, the most asked things first and largest. */
-export function PolicyDetails({ data, policy: p, onTask }: { data: Data; policy: Policy; onTask: (t: PolicyTask) => void }) {
+export function PolicyDetails({ data, policy: p, onTask, onTyping = () => undefined }: { data: Data; policy: Policy; onTask: (t: PolicyTask) => void; onTyping?: (typing: boolean) => void }) {
   const [closing, setClosing] = useState(false);
   const earlier = earlierPolicies(data, p);
   const papers = earlier.some((e) => e.files.length > 0);
@@ -71,12 +73,13 @@ export function PolicyDetails({ data, policy: p, onTask }: { data: Data; policy:
           <h3>{t('What it covers')}</h3>
           <ul className="policy-covers">
             {[...p.covers].sort((a, b) => Number(b.covered) - Number(a.covered)).map((c) => (
-              <li key={c.name} className={c.covered ? '' : 'not'}>{c.covered ? <Check aria-hidden /> : <X aria-hidden />}<span>{t(c.name)}</span><b>{!c.covered ? t('Not covered') : c.amount === null ? t('Included') : money(c.amount)}</b></li>
+              <li key={c.name} className={c.covered ? '' : 'not'}>{c.covered ? <Check aria-hidden /> : <X aria-hidden />}<span>{t(c.name)}{COVER_MEANING[c.name] && <small>{t(COVER_MEANING[c.name])}</small>}{c.more && <small className="cover-own">{c.more}</small>}</span><b>{!c.covered ? t('Not covered') : c.amount === null ? t('Included') : money(c.amount)}</b></li>
             ))}
           </ul>
         </section>
       )}
       <div className="policy-people">
+        <div className="policy-side">
         <section>
           <h3>{t('Who to call')}</h3>
           <p><b>{name || t('Not filled in')}</b>{reach && !phone && <><br />{reach}</>}</p>
@@ -91,6 +94,8 @@ export function PolicyDetails({ data, policy: p, onTask }: { data: Data; policy:
             {p.lender && <div><dt>{t('Lender')}</dt><dd>{p.lender}</dd></div>}
           </dl>
         </section>
+        </div>
+        <Caveats list={p.caveats ?? []} onSave={(caveats) => savePolicy({ ...p, caveats })} onTyping={onTyping} />
       </div>
       {p.files.length > 0 && <section><h3>{t('Documents')}</h3><div className="docs">{p.files.map((f) => <DocumentLink key={f.id} file={f} />)}</div></section>}
       {p.notes && <section><h3>{t('Notes')}</h3><p>{p.notes}</p></section>}

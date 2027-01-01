@@ -92,7 +92,7 @@ describe.skipIf(!base)('server', () => {
     const sorted = <T extends { id: string }>(l: T[]) => [...l].sort((a, b) => a.id.localeCompare(b.id));
     expect(sorted(data.units)).toEqual(sorted(sample.units).map((u) => ({ ...u, past: [], marks: u.marks ?? [] })));
     expect(data.markKinds).toEqual(sample.markKinds);
-    expect(sorted(data.policies)).toEqual(sorted(sample.policies).map((p) => ({ insured: '', lender: '', covers: [], ...p, files: [] })));
+    expect(sorted(data.policies)).toEqual(sorted(sample.policies).map((p) => ({ insured: '', lender: '', covers: [], caveats: [], ...p, files: [] })));
     expect(data.updates).toBeUndefined();
     expect(sorted(data.reminders)).toEqual(sorted(sample.reminders));
     expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', hours: null, finishedOn: null, managerSays: '', workerPhone: '', toldOn: null, earlier: [], tenant: '', stuck: '', seenBy: '', ...r, photos: [], receipts: undefined })));
@@ -386,13 +386,14 @@ describe.skipIf(!base)('server', () => {
       expect(await office.status('PUT', '/policies/new3', policy({ endsOn: '2020-01-01' }))).toBe(400);
     });
     it('keeps what the paper covers, also when an older page saves without it', async () => {
-      const covers = [{ name: 'Building', amount: 4_200_000, covered: true }, { name: 'Flood', amount: null, covered: false }];
-      expect(await office.status('PUT', '/policies/new1', policy({ insured: 'Example LLC', lender: 'Example Bank', covers }))).toBe(200);
+      const covers = [{ name: 'Building', amount: 4_200_000, covered: true, more: 'Deductible $10,000' }, { name: 'Flood', amount: null, covered: false }];
+      const caveats = ['No cover for theft after 60 days empty.'];
+      expect(await office.status('PUT', '/policies/new1', policy({ insured: 'Example LLC', lender: 'Example Bank', covers, caveats }))).toBe(200);
       expect(await office.status('PUT', '/policies/new1', policy({ notes: 'Later' }))).toBe(200);
-      expect(await find('new1')).toMatchObject({ insured: 'Example LLC', lender: 'Example Bank', covers, notes: 'Later' });
+      expect(await find('new1')).toMatchObject({ insured: 'Example LLC', lender: 'Example Bank', covers, caveats, notes: 'Later' });
     });
     it('keeps who gets the updates, for the office only', async () => {
-      const updates = { every: 'week', before: [60, 7], people: [{ id: 'x1', name: 'Olive', email: 'olive@example.com', phone: '', by: 'email' }] };
+      const updates = { before: [60, 7], people: [{ id: 'x1', name: 'Olive', email: 'olive@example.com', phone: '', by: 'email' }] };
       expect(await office.status('PUT', '/insurance-updates', updates)).toBe(200);
       expect(await office.status('PUT', '/insurance-updates', { ...updates, people: [{ ...updates.people[0], by: 'text' }] })).toBe(400);
       expect((await office.data()).data.updates).toEqual(updates);

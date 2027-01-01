@@ -33,7 +33,7 @@ export const readMarkKinds = async (db: Queryable): Promise<MarkKind[]> =>
 export async function readPolicies(db: Queryable, only: Only = {}): Promise<Policy[]> {
   const policies = await rows<Policy>(db, `select id, building_id as "buildingId", kind, company, policy_number as "policyNumber", contact, premium,
     coverage_limit as "limit", deductible, starts_on as "startsOn", ends_on as "endsOn", renewed_by_id as "renewedById",
-    renewal_started_on as "renewalStartedOn", closed_on as "closedOn", insured, lender, covers, notes
+    renewal_started_on as "renewalStartedOn", closed_on as "closedOn", insured, lender, covers, caveats, notes
     from policies where deleted_at is null and ${limit('building_id', 'id')} order by starts_on, id`, only);
   const files = await rows<PolicyFile & { policyId: string }>(db, `select f.id, f.policy_id as "policyId", f.name, f.added_on as "on", '/api/files/' || f.id as url
     from policy_files f join policies p on p.id = f.policy_id
@@ -89,7 +89,7 @@ export const forDispatcher = {
 export const isPassedOn = (status: string) => status === 'scheduled' || status === 'review';
 
 export async function readUpdates(db: Queryable): Promise<InsuranceUpdates | undefined> {
-  return (await db.query('select every, before, people from insurance_updates')).rows[0];
+  return (await db.query('select before, people from insurance_updates')).rows[0];
 }
 
 export const readWorkers = (db: Queryable, only: Only = {}) =>
