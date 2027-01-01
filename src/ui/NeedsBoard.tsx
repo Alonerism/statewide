@@ -41,14 +41,14 @@ export function NeedsBoard({ data, alerts }: { data: Data; alerts: Alert[] }) {
                 const check = isCheck(a) ? data.repairs.find((r) => a.id === `repair-${r.id}`) : undefined;
                 return (
                   <li key={a.id}>
-                    <a href={`#${a.href}`} className={a.level === 'late' ? 'is-late' : ''}>
+                    <a href={`#${a.href}`}>
                       {isRepair(a) && <KindIcon title={check?.title ?? a.title} type={check?.type ?? a.type} />}
                       <span>
+                        {a.level === 'late' && <span className="tag urgent">{t('Now')}</span>}
                         <b>{titleShown(check?.title ?? a.title)}</b>
                         <small>{check ? [unitName(data, check.unitId), check.worker].filter(Boolean).join(', ') : a.detail}</small>
                       </span>
                       {building && <small className="needs-where"><BuildingName building={building} /></small>}
-                      {a.level === 'late' && <span className="tag urgent">{t('Now')}</span>}
                     </a>
                   </li>
                 );

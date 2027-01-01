@@ -86,7 +86,7 @@ export function History({ data, buildingId, unitId }: { data: Data; buildingId: 
                       <small>{unitId === undefined && i.kind !== 'insurance' && `${i.where}. `}{i.detail}</small>
                     </span>
                     {i.repair && <span className="past-by">{i.repair.worker && <><HardHat aria-label={t('Worker')} /> {i.repair.worker}</>}</span>}
-                    {i.open && i.repair ? <Status repair={i.repair} /> : i.cost !== null && <span className="num">{money(i.cost)}</span>}
+                    <span className="past-end">{i.open && i.repair ? <Status repair={i.repair} /> : i.cost !== null && <span className="num">{money(i.cost)}</span>}</span>
                     {i.repair && <ChevronRight className="go" aria-hidden />}
                   </>
                 );

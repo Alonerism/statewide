@@ -47,15 +47,14 @@
 .needs-board h3 em { margin-left: auto; min-width: 28px; padding: 1px 8px; border-radius: 14px; background: #fff; color: var(--blue-dark); font-style: normal; font-size: 15px; text-align: center; }
 .needs-board p { padding: 4px 4px 8px; color: var(--soft); font-size: 15px; }
 .needs-board ul { display: grid; gap: 10px; padding: 0; list-style: none; }
-.needs-board li a { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 13px 14px; border-radius: 14px; background: #fff; box-shadow: 0 1px 3px #0c21481f; color: var(--ink); text-decoration: none; transition: transform .15s ease-out, box-shadow .15s ease-out; }
+.needs-board li a { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 13px 14px; border-radius: 14px; background: #fff; box-shadow: 0 1px 3px #0c21481f; color: var(--ink); text-decoration: none; transition: transform .15s ease-out, box-shadow .15s ease-out; }
 .needs-board li a:has(.kind) { grid-template-columns: 34px minmax(0, 1fr); }
 .needs-board li a:hover { transform: translateY(-2px); box-shadow: 0 6px 18px #0c214826; }
 .needs-board .kind { width: 34px; height: 34px; border-radius: 11px; }
 .needs-board .kind svg { width: 18px; height: 18px; }
-.needs-board li b { display: block; line-height: 1.3; }
+.needs-board li b { line-height: 1.3; }
 .needs-board li span > small { display: block; margin-top: 2px; }
-.needs-board .is-late b { padding-right: 46px; }
-.needs-board .is-late > .tag { position: absolute; top: 11px; right: 11px; padding: 1px 9px; }
+.needs-board li .tag { float: right; margin: -2px -3px 2px 8px; padding: 1px 9px; }
 .needs-where { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 1100px) { .needs-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .needs-board { grid-template-columns: minmax(0, 1fr); } }
