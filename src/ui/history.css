@@ -1,0 +1,16 @@
+/* The record of a building or an apartment. Only the icon has the color of its kind. */
+.past-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 20px; }
+.past-bar .print { margin: 0 -12px 0 0; }
+.past-rows > li > :is(.row-button, div) { gap: 0; width: calc(100% + 16px); min-height: 70px; margin: 0 -8px; padding: 10px 8px; }
+.past-rows > li > :is(.row-button, div) > time { flex: 0 0 74px; margin: 0 26px 0 18px; font-size: 15.5px; font-weight: 600; color: var(--soft); text-align: right; white-space: nowrap; }
+.past-rows .past-by { display: flex; align-items: center; gap: 7px; flex: 0 0 158px; margin-left: 18px; font-size: 15px; color: var(--soft); }
+.past-by svg { flex: none; width: 17px; height: 17px; }
+.past-rows :is(.num, .tag) { flex: none; margin-left: 14px; }
+.past-rows .num { min-width: 66px; text-align: right; }
+.past-rows div > .num:last-child { margin-right: 34px; }
+.past-rows .go { margin-left: 10px; flex: none; }
+@media (max-width: 760px) {
+  .past-rows > li > :is(.row-button, div) { flex-wrap: wrap; }
+  .past-rows > li > :is(.row-button, div) > time { margin: 0 10px; flex-basis: auto; text-align: left; }
+  .past-rows .grow { flex-basis: calc(100% - 140px); }
+}

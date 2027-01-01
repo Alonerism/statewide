@@ -1,15 +1,16 @@
 import { useState } from 'react';
-import { ChevronRight, Printer } from 'lucide-react';
+import { ChevronRight, HardHat, Printer } from 'lucide-react';
 import { getHistory, type HistoryItem } from '@/lib/logic';
 import { titleShown } from '@/lib/problems';
-import { money, showDay, yearOf } from '@/lib/dates';
-import { typeClass, typeOf, type RepairType } from '@/lib/repairTypes';
+import { money, monthName, showDay, yearOf } from '@/lib/dates';
+import { typeOf, type RepairType } from '@/lib/repairTypes';
 import type { Data } from '@/data/types';
 import { KindIcon } from './kind';
 import { StoryDialog } from './Story';
 import { Totals } from './Totals';
 import { Status } from './bits';
 import { Timeline } from './Timeline';
+import './history.css';
 import { say, t } from '@/lib/language';
 
 /** Fewer repairs than this read faster as the list alone. */
@@ -29,9 +30,10 @@ const passes = (i: HistoryItem, f: Filter) =>
   (f === 'units' && i.unitId !== null) ||
   (f === 'building' && i.kind !== 'insurance' && i.unitId === null);
 
-/** Year by year record of a building, or of one apartment when unitId is given. */
+/** Record by year, or by month, of a building, or of one apartment when unitId is given. */
 export function History({ data, buildingId, unitId }: { data: Data; buildingId: string; unitId?: string }) {
   const [filter, setFilter] = useState<Filter>('all');
+  const [monthly, setMonthly] = useState(false);
   const [story, setStory] = useState<string | null>(null);
   const [picked, setType] = useState<RepairType | null>(null);
   const all = getHistory(data, buildingId, unitId);
@@ -43,7 +45,8 @@ export function History({ data, buildingId, unitId }: { data: Data; buildingId: 
   const told = data.repairs.find((r) => r.id === story);
   const inTotal = items.flatMap((i) => i.repair ?? []);
   const policies = items.filter((i) => i.kind === 'insurance');
-  const years = [...new Set(items.map((i) => yearOf(i.on)))];
+  const when = (i: HistoryItem) => (monthly ? i.on.slice(0, 7) : yearOf(i.on));
+  const groups = [...new Set(items.map(when))];
   return (
     <>
       {unitId === undefined && all.length > 0 && (
@@ -54,30 +57,40 @@ export function History({ data, buildingId, unitId }: { data: Data; buildingId: 
         </div>
       )}
       {repairs.length >= WORTH_A_CHART && <Timeline data={data} repairs={repairs} showUnit={unitId === undefined} type={type} onType={setType} />}
-      {items.length > 0 && <button className="quiet print" onClick={() => print()}><Printer /> {t('Print this history')}</button>}
+      {items.length > 0 && (
+        <div className="past-bar">
+          <div className="ranges" role="group" aria-label={t('Order')}>
+            <button aria-pressed={!monthly} onClick={() => setMonthly(false)}>{t('By year')}</button>
+            <button aria-pressed={monthly} onClick={() => setMonthly(true)}>{t('By month')}</button>
+          </div>
+          <button className="quiet print" onClick={() => print()}><Printer /> {t('Print this history')}</button>
+        </div>
+      )}
       {!items.length && <p className="empty">{t('Nothing recorded yet. Past repairs can be added too, with the date they were done.')}</p>}
-      {years.map((y) => {
-        const list = items.filter((i) => yearOf(i.on) === y);
+      {groups.map((g) => {
+        const list = items.filter((i) => when(i) === g);
         // Insurance is far bigger than any repair, so the two never go into one number.
         const paid = filter === 'insurance' ? 'insurance' : 'repair';
         const total = list.reduce((sum, i) => sum + (i.kind === paid ? i.cost ?? 0 : 0), 0);
         return (
-          <section className="year" key={y}>
-            <h3>{y}{total > 0 && <small>{t(paid === 'repair' ? '{cost} on repairs' : '{cost} on insurance', { cost: money(total) })}</small>}</h3>
-            <ul className="rows kind-rows">
+          <section className="year" key={g}>
+            <h3>{monthly ? monthName(g) : g}{total > 0 && <small>{t(paid === 'repair' ? '{cost} on repairs' : '{cost} on insurance', { cost: money(total) })}</small>}</h3>
+            <ul className="rows past-rows">
               {list.map((i) => {
                 const body = (
                   <>
                     <KindIcon title={i.title} type={i.repair?.type} kind={i.kind === 'repair' ? undefined : i.kind} hot={i.open && i.repair?.urgent} />
+                    <time dateTime={i.on}>{showDay(i.on, false)}</time>
                     <span className="grow">
                       <b>{titleShown(i.title)}</b>
-                      <small><time dateTime={i.on}>{showDay(i.on, false)}</time>. {unitId === undefined && i.kind !== 'insurance' && `${i.where}. `}{i.detail}</small>
+                      <small>{unitId === undefined && i.kind !== 'insurance' && `${i.where}. `}{i.detail}</small>
                     </span>
+                    {i.repair && <span className="past-by">{i.repair.worker && <><HardHat aria-label={t('Worker')} /> {i.repair.worker}</>}</span>}
                     {i.open && i.repair ? <Status repair={i.repair} /> : i.cost !== null && <span className="num">{money(i.cost)}</span>}
                     {i.repair && <ChevronRight className="go" aria-hidden />}
                   </>
                 );
-                return <li key={i.id} className={i.repair ? `kind-card ${typeClass(i.repair)}` : 'kind-card not-repair'}>{i.repair ? <button type="button" className="row-button" onClick={() => setStory(i.repair!.id)}>{body}</button> : <div>{body}</div>}</li>;
+                return <li key={i.id}>{i.repair ? <button type="button" className="row-button" onClick={() => setStory(i.repair!.id)}>{body}</button> : <div>{body}</div>}</li>;
               })}
             </ul>
           </section>

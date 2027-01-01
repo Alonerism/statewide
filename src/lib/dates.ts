@@ -42,6 +42,10 @@ export function showDay(day: Day, withYear = true, language: Language = currentL
   });
 }
 
+/** "March 2026", for a month written as 2026-03. */
+export const monthName = (month: string) =>
+  new Date(`${month}-15T12:00`).toLocaleDateString(currentLanguage() === 'es' ? 'es-US' : 'en-US', { month: 'long', year: 'numeric' });
+
 /** Both the word and its plural with an s need their Spanish. */
 export const plural = (n: number, word: string) => `${n} ${t(n === 1 ? word : `${word}s`)}`;
 

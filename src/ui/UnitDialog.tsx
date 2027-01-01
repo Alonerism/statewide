@@ -13,6 +13,7 @@ import { StoryDialog } from './Story';
 import './unit.css';
 
 const LATEST = 4;
+const PEEK = 3;
 
 /** What is broken there now: the request, how far it is, and its photos. */
 export function OpenRepairs({ data, repairs, onStory }: { data: Data; repairs: Repair[]; onStory: (r: Repair) => void }) {
@@ -57,39 +58,39 @@ export const spentOn = (repairs: Repair[]) => {
   return repairs.length ? `${plural(repairs.length, 'repair')}${total ? `, ${money(total)}` : ''}` : t('None');
 };
 
-/** Opens from a window on the building. What is broken now comes first. Marking is rare, so it comes last. */
+/** Opens from a window on the building: who lives there, the marks, and the last few repairs with the open ones first. */
 export function UnitDialog({ data, unit, onClose }: { data: Data; unit: Unit; onClose: () => void }) {
   const [typing, setTyping] = useState(false);
   const [story, setStory] = useState<string | null>(null);
   const all = repairsIn(data, unit);
   const open = all.filter((r) => r.status !== 'done').sort((a, b) => Number(b.urgent) - Number(a.urgent));
-  const past = all.filter((r) => r.status === 'done');
+  const latest = [...open, ...all.filter((r) => r.status === 'done')].slice(0, Math.max(LATEST, open.length));
   const told = all.find((r) => r.id === story);
   return (
     <Dialog wide title={t('Apartment {unit}', { unit: unit.label })} onClose={onClose} typing={typing}>
-      <div className="unit-box">
-        <div className="unit-main">
-          <OpenRepairs data={data} repairs={open} onStory={(r) => setStory(r.id)} />
-          <section>
-            <h3>{open.length ? t('Before this') : t('Latest repairs')}</h3>
-            {past.length ? (
-              <ul className="rows">
-                {past.slice(0, LATEST).map((r) => (
-                  <li key={r.id}><button type="button" className="row-button" onClick={() => setStory(r.id)}>
-                    <KindIcon title={r.title} type={r.type} />
-                    <span className="grow"><b>{titleShown(r.title)}</b><small>{showDay(r.doneOn!)}{r.workDone && `. ${r.workDone}`}</small></span>
-                    {costOf(r) !== null && <span className="num">{money(costOf(r)!)}</span>}<ChevronRight className="go" aria-hidden />
-                  </button></li>
-                ))}
-              </ul>
-            ) : <p className="empty">{open.length ? t('Nothing else was repaired here so far.') : t('No repairs here so far.')}</p>}
-          </section>
-        </div>
+      <div className="unit-peek">
         <div className="unit-side">
           <UnitFacts unit={unit} spent={spentOn(all)} />
           {unit.notes && <p className="unit-note">{unit.notes}</p>}
-          <a className="button" href={`#unit-${unit.id}`}>{t('Open apartment')} <ArrowRight /></a>
+        </div>
+        <div className="unit-main">
           <Marks data={data} unit={unit} onTyping={setTyping} />
+          <section>
+            <h3>{t('Latest repairs')}</h3>
+            {latest.length ? (
+              <ul className="rows">
+                {latest.map((r) => (
+                  <li key={r.id}><button type="button" className="row-button" onClick={() => setStory(r.id)}>
+                    <KindIcon title={r.title} type={r.type} hot={r.urgent && r.status !== 'done'} />
+                    <span className="grow"><b>{titleShown(r.title)}</b><small>{r.doneOn ? showDay(r.doneOn) : t('Sent {when}#repair', { when: relative(r.reportedOn) })}{r.worker && `, ${r.worker}`}</small></span>
+                    {r.photos.length > 0 && <span className="peek-photos" aria-hidden>{r.photos.slice(0, PEEK).map((p) => <img key={p.id} src={p.url} alt="" />)}</span>}
+                    {r.status !== 'done' ? <Status repair={r} /> : costOf(r) !== null && <span className="num">{money(costOf(r)!)}</span>}<ChevronRight className="go" aria-hidden />
+                  </button></li>
+                ))}
+              </ul>
+            ) : <p className="empty">{t('No repairs here so far.')}</p>}
+          </section>
+          <a className="button primary" href={`#unit-${unit.id}`}>{t('Open this apartment')} <ArrowRight /></a>
         </div>
       </div>
       {told && <StoryDialog data={data} repair={told} onClose={() => setStory(null)} />}

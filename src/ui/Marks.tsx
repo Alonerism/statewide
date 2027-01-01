@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pencil, Plus, Tag, Trash2 } from 'lucide-react';
+import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { deleteMarkKind, removeMark, restoreMark, saveMark, saveMarkKind } from '@/data/store';
 import type { Data, MarkKind, Unit, UnitMark } from '@/data/types';
 import { showDay } from '@/lib/dates';
@@ -7,8 +7,6 @@ import { t } from '@/lib/language';
 import { colorOf, freeColor, MARK_COLORS, markKinds, marksOf } from '@/lib/marks';
 import { Field, Form } from './bits';
 import './marks.css';
-
-const Dot = ({ color }: { color: number }) => <i className="dot" style={{ background: colorOf({ color }).fill }} aria-hidden />;
 
 export const MarkTag = ({ kind }: { kind: MarkKind }) => {
   const { fill, ink } = colorOf(kind);
@@ -52,11 +50,8 @@ export function Marks({ data, unit, onTyping }: { data: Data; unit: Unit; onTypi
   const [kind, setKind] = useState<MarkKind | 'new' | null>(null);
   const [tidy, setTidy] = useState(false);
   const [gone, setGone] = useState<UnitMark | null>(null);
-  /** Marking is rare, so the list of marks stays folded away until someone asks for it. */
-  const [open, setOpen] = useState(false);
   const mine = marksOf(data, unit);
   const kinds = markKinds(data);
-  const left = kinds.filter((k) => k.id === draft?.kindId || !mine.some((m) => m.kindId === k.id));
   const takeOff = ({ id, kindId, reason, by, on, tenant }: UnitMark) => {
     removeMark(unit.id, id);
     setGone({ id, kindId, reason, by, on, tenant });
@@ -64,8 +59,47 @@ export function Marks({ data, unit, onTyping }: { data: Data; unit: Unit; onTypi
   const typing = !!draft && draft.reason.trim() !== (mine.find((m) => m.id === draft.id)?.reason ?? '');
   useEffect(() => onTyping?.(typing), [onTyping, typing]);
 
+  /** A box that is on opens its reason again. One that is off asks for it. */
+  const press = (k: MarkKind) => {
+    if (tidy) return setKind(k);
+    const on = mine.find((m) => m.kindId === k.id);
+    setKind(null);
+    setDraft(draft?.kindId === k.id ? null : on ? { id: on.id, kindId: k.id, reason: on.reason } : { kindId: k.id, reason: draft && !draft.id ? draft.reason : '' });
+  };
+  const picked = kinds.find((k) => k.id === draft?.kindId);
+
   return (
     <section className="marks" aria-label={t('Marks')}>
+      <h3>{t(tidy ? 'Which one do you want to change?' : 'Marks')}<button type="button" className="quiet" onClick={() => { setTidy(!tidy); setKind(null); setDraft(null); }}>{t(tidy ? 'Done' : 'Edit the list')}</button></h3>
+      <div className="mark-boxes" role="group" aria-label={t('Marks to pick from')}>
+        {kinds.map((k) => {
+          const on = mine.some((m) => m.kindId === k.id);
+          const { fill, ink } = colorOf(k);
+          return (
+            <button key={k.id} type="button" aria-pressed={tidy ? undefined : on} className={!tidy && draft?.kindId === k.id ? 'is-picked' : ''} style={{ '--box': fill, '--box-ink': ink } as React.CSSProperties} onClick={() => press(k)}>
+              <span>{t(k.name)}</span><i aria-hidden>{tidy ? <Pencil /> : on && <Check />}</i>
+            </button>
+          );
+        })}
+        <button type="button" className="one-more" onClick={() => { setDraft(null); setKind('new'); }}><span>{t('New mark')}</span><i aria-hidden><Plus /></i></button>
+      </div>
+      {kind ? (
+        <div className="card"><KindForm key={kind === 'new' ? 'new' : kind.id} data={data} kind={kind === 'new' ? undefined : kind} onDone={(id) => {
+          if (id && kind === 'new') setDraft({ reason: '', kindId: id });
+          setKind(null);
+          setTidy(false);
+        }} /></div>
+      ) : draft && picked && (
+        <div className="card">
+          <Form key={draft.id ?? draft.kindId} submit={t(draft.id ? 'Save changes' : 'Save the mark')} aside={<button type="button" className="quiet" onClick={() => setDraft(null)}>{t('Cancel')}</button>} onSubmit={() => {
+            setGone(null);
+            saveMark(unit, { ...draft, reason: draft.reason.trim() });
+            setDraft(null);
+          }}>
+            <Field label={`${t(picked.name)}: ${t('Why?')}`} rows={2} required autoFocus value={draft.reason} onChange={(reason) => setDraft({ ...draft, reason })} hint={t('What happened, and when. Only the office sees this.')} />
+          </Form>
+        </div>
+      )}
       {mine.filter((m) => m.id !== draft?.id).map((m) => (
         <div className="marking" key={m.id} style={{ borderColor: colorOf(m.kind).fill }}>
           <div className="grow">
@@ -74,43 +108,12 @@ export function Marks({ data, unit, onTyping }: { data: Data; unit: Unit; onTypi
             <small>{t(m.by)}, {showDay(m.on)}{m.tenant && m.tenant !== unit.tenant ? `, ${t('when {name} lived here', { name: m.tenant })}` : ''}</small>
           </div>
           <span className="acts">
-            <button className="quiet" aria-label={t('Change {mark}', { mark: t(m.kind.name) })} onClick={() => { setKind(null); setDraft({ id: m.id, kindId: m.kindId, reason: m.reason }); }}><Pencil /></button>
+            <button className="quiet" aria-label={t('Change {mark}', { mark: t(m.kind.name) })} onClick={() => { setKind(null); setTidy(false); setDraft({ id: m.id, kindId: m.kindId, reason: m.reason }); }}><Pencil /></button>
             <button className="quiet" aria-label={t('Take off {mark}', { mark: t(m.kind.name) })} onClick={() => takeOff(m)}><Trash2 /></button>
           </span>
         </div>
       ))}
       {gone && <div className="marking gone" role="status">{t('Mark taken off')}<button onClick={() => { restoreMark(unit.id, gone); setGone(null); }}>{t('Undo')}</button></div>}
-      {!open && !draft ? <button className="quiet mark-it" onClick={() => setOpen(true)}><Tag /> {t(mine.length ? 'Add another mark' : 'Mark this apartment')}</button> : kind ? (
-        <div className="card"><KindForm key={kind === 'new' ? 'new' : kind.id} data={data} kind={kind === 'new' ? undefined : kind} onDone={(id) => {
-          if (id && kind === 'new') setDraft((d) => ({ reason: '', ...d, kindId: id }));
-          setKind(null);
-          setTidy(false);
-        }} /></div>
-      ) : (
-        <>
-          {(left.length > 0 || tidy) && <h3>{t(tidy ? 'Which one do you want to change?' : draft?.id ? 'Change the mark' : mine.length ? 'Add another mark' : 'Mark this apartment')}</h3>}
-          <div className="chips" role="group" aria-label={t('Marks to pick from')}>
-            {(tidy ? kinds : left).map((k) => (
-              <button key={k.id} type="button" aria-pressed={!tidy && draft?.kindId === k.id} onClick={() => (tidy ? setKind(k) : setDraft((d) => (d?.kindId === k.id && !d.id ? null : { reason: '', ...d, kindId: k.id })))}><Dot color={k.color} />{t(k.name)}</button>
-            ))}
-          </div>
-          {!tidy && draft && (
-            <Form key={draft.id ?? 'new'} submit={t(draft.id ? 'Save changes' : 'Save the mark')} aside={<button type="button" className="quiet" onClick={() => { setDraft(null); setOpen(false); }}>{t('Cancel')}</button>} onSubmit={() => {
-              setGone(null);
-              saveMark(unit, { ...draft, reason: draft.reason.trim() });
-              setDraft(null);
-              setOpen(false);
-            }}>
-              <Field label={t('Why?')} rows={3} required autoFocus value={draft.reason} onChange={(reason) => setDraft({ ...draft, reason })} hint={t('What happened, and when. Only the office sees this.')} />
-            </Form>
-          )}
-          {!draft && <div className="acts more-marks">
-            {!tidy && <button className="quiet" onClick={() => setKind('new')}><Plus /> {t('New mark')}</button>}
-            <button className="quiet" onClick={() => setTidy(!tidy)}>{t(tidy ? 'Done' : 'Edit the list')}</button>
-            {!tidy && <button className="quiet" onClick={() => setOpen(false)}>{t('Cancel')}</button>}
-          </div>}
-        </>
-      )}
     </section>
   );
 }
