@@ -50,7 +50,8 @@ export const readReminders = (db: Queryable, only: Only = {}) =>
 export async function readRepairs(db: Queryable, only: Only = {}): Promise<Repair[]> {
   const repairs = await rows<Repair>(db, `select id, number, building_id as "buildingId", unit_id as "unitId", title, details, urgent, type, status, worker,
     scheduled_on as "scheduledOn", reported_on as "reportedOn", done_on as "doneOn", work_done as "workDone", cost, hours, finished_on as "finishedOn", manager_says as "managerSays", worker_phone as "workerPhone", told_on as "toldOn", put_away_on as "putAwayOn", sent_back as "sentBack",
-    reported_by as "reportedBy", approved_by as "approvedBy", earlier, tenant, stuck, seen_by as "seenBy"
+    reported_by as "reportedBy", approved_by as "approvedBy", earlier, tenant, stuck, seen_by as "seenBy",
+    case when status = 'scheduled' then (select json_build_object('by', m.channel, 'state', m.state, 'why', m.why) from messages m where m.repair_id = repairs.id and m.about = 'job' and m.name = repairs.worker order by m.created_at desc limit 1) end as sent
     from repairs where deleted_at is null and ${limit('building_id', 'id')} order by number`, only);
   const child = `join repairs r on r.id = x.repair_id where r.deleted_at is null and ${limit('r.building_id', 'r.id')} order by x.created_at, x.id`;
   const notes = await rows<Note & { repairId: string }>(db, `select x.id, x.repair_id as "repairId", x.written_on as "on", x.text, x.written_by as "by" from notes x ${child}`, only);
@@ -77,7 +78,7 @@ function withoutMarks(unit: Unit): Unit {
 const forManager = {
   building: (b: Building): Building => ({ ...b, notes: '' }),
   unit: (u: Unit): Unit => ({ ...withoutMarks(u), tenant: '', phone: '', notes: '', rent: null, leaseEndsOn: null, past: [] }),
-  repair: (r: Repair): Repair => ({ ...r, receipts: undefined, cost: null, hours: null, workerPhone: '', toldOn: null, putAwayOn: null, tenant: '', earlier: r.earlier?.map((v) => ({ ...v, cost: null, hours: null })) }),
+  repair: (r: Repair): Repair => ({ ...r, receipts: undefined, cost: null, hours: null, workerPhone: '', toldOn: null, putAwayOn: null, sent: undefined, tenant: '', earlier: r.earlier?.map((v) => ({ ...v, cost: null, hours: null })) }),
 };
 
 /** What the person who picks the workers may know: passed-on jobs, and how to reach the tenant for those. */

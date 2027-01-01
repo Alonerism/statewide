@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import { newId, saveUpdates, useSession } from '@/data/store';
+import { newId, saveUpdates, useData, useSession } from '@/data/store';
 import type { InsuranceUpdates, UpdatePerson } from '@/data/types';
 import { NOTICE_DAYS } from '@/lib/insurance';
 import { Dialog, Field, Form } from './bits';
@@ -15,9 +15,12 @@ export const updatesLine = (u: InsuranceUpdates | undefined) =>
 
 const blank = (more: Partial<UpdatePerson> = {}): UpdatePerson => ({ id: newId(), name: '', email: '', phone: '', by: 'email', ...more });
 
-/** When the office is warned that a policy ends, and who gets the warning. Nothing is sent yet, and it says so. */
+/** When the office is warned that a policy ends, and who gets the warning. It says when nothing can be sent yet. */
 export function UpdatesForm({ updates, onClose }: { updates: InsuranceUpdates | undefined; onClose: () => void }) {
   const { users } = useSession();
+  const on = useData().sending;
+  /** The ways somebody picked that StateWide can't send yet. */
+  const off = (['email', 'text'] as const).filter((by) => !on?.[by]);
   const [before, setBefore] = useState(updates?.before ?? NOTICE_DAYS);
   const [people, setPeople] = useState<UpdatePerson[]>(updates?.people.length ? updates.people : [blank()]);
   const change = (id: string, next: Partial<UpdatePerson>) => setPeople(people.map((p) => (p.id === id ? { ...p, ...next } : p)));
@@ -25,12 +28,12 @@ export function UpdatesForm({ updates, onClose }: { updates: InsuranceUpdates | 
 
   const save = () => {
     saveUpdates({ before: [...before].sort((a, b) => b - a), people: people.map((p) => ({ ...p, name: p.name.trim(), email: p.by === 'text' ? '' : p.email.trim(), phone: p.by === 'email' ? '' : p.phone.trim() })) });
-    toast(t('Saved. Nothing is sent until StateWide is online.'));
+    toast(t('Saved'));
     onClose();
   };
   return (
     <Dialog title={t('Insurance updates')} onClose={onClose}>
-      <p className="note updates-note">{t('Nothing is sent yet. StateWide keeps what you choose here, and starts sending once it is online.')}</p>
+      {off.length > 0 && <p className="note updates-note">{off.length === 2 ? t('Nothing is sent yet, because no number or email address is connected.') : off[0] === 'text' ? t('Emails go out. Texts don’t yet, because no number is connected.') : t('Texts go out. Emails don’t yet, because no email address is connected.')} <a href="#sending" onClick={onClose}>{t('Texts and emails')}</a></p>}
       <Form submit={t('Save')} onSubmit={save}>
         <fieldset>
           <legend>{t('Warn before a policy ends')}</legend>

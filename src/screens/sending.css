@@ -1,0 +1,13 @@
+.senders { align-items: stretch; margin-bottom: 28px; }
+.sender { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+.sender h2 { display: flex; align-items: center; gap: 10px; margin: 0; }
+.sender h2 svg { color: var(--blue); }
+.sender p { margin: 0; overflow-wrap: anywhere; }
+.sender .acts { margin-top: auto; padding-top: 6px; }
+.sent .by { flex: none; width: 20px; color: var(--blue); }
+.sent small { overflow-wrap: anywhere; }
+.sent small.bad { color: var(--orange-text); }
+.howto { margin: 16px 0; padding-left: 22px; display: grid; gap: 8px; }
+.facts + .senders { margin-top: 18px; }
+/* The search box needs the room. On a phone the way here is on the People page. */
+@media (max-width: 759px) { .to-sending:not(.wrong) { display: none; } }

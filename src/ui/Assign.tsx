@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Check, Mail, MessageSquare, Phone, UserPlus } from 'lucide-react';
-import { assignWorker, createJobLink, deleteWorker, markTold, saveWorker, updateRepair } from '@/data/store';
+import { assignWorker, createJobLink, deleteWorker, markTold, saveWorker, sendJob, updateRepair } from '@/data/store';
 import type { Data, Repair, Worker } from '@/data/types';
 import { plural, relative, showDay } from '@/lib/dates';
 import { titleShown } from '@/lib/problems';
-import { t } from '@/lib/language';
+import { heard, t } from '@/lib/language';
 import { unitName, workersOf } from '@/lib/logic';
 import { BuildingName } from '@/ui/BuildingName';
 import { DeleteButton, Dialog, Field, Form } from './bits';
@@ -81,9 +81,14 @@ export function WorkerPicker({ data, repair: r, onPicked }: { data: Data; repair
 export function SendJob({ data, repair: r }: { data: Data; repair: Repair }) {
   const [link, setLink] = useState('');
   const [wrong, setWrong] = useState('');
+  const [sending, setSending] = useState(false);
+  /** Once a number or address is connected, StateWide sends the job itself and makes the link for it. */
+  const direct = data.sending ?? { text: false, email: false };
+  const onlyDirect = direct.text && direct.email;
   useEffect(() => {
+    if (onlyDirect) return;
     createJobLink(r.id).then(setLink, (e: Error) => setWrong(e.message));
-  }, [r.id, r.worker]);
+  }, [r.id, r.worker, onlyDirect]);
   const worker = data.workers?.find((w) => w.name === r.worker);
   const phone = phoneOf(data, r);
   /** A call can go unanswered, so it only counts once the worker was reached. */
@@ -94,19 +99,33 @@ export function SendJob({ data, repair: r }: { data: Data; repair: Repair }) {
     markTold(r.id);
     toast(t('Marked as sent to {who}', { who: r.worker }), () => updateRepair(r.id, { toldOn: null }));
   };
-  if (wrong) return <p role="alert" className="bad">{wrong}</p>;
-  if (!link) return <p className="facts">{t('Getting the link…')}</p>;
+  const byEmail = Boolean(worker?.email);
+  const needsLink = (byEmail && !direct.email) || (phone && !direct.text);
+  if (needsLink && !link) return wrong ? <p role="alert" className="bad">{wrong}</p> : <p className="facts">{t('Getting the link…')}</p>;
   const text = messageFor(data, r, link);
   const body = encodeURIComponent(text);
   // Only workers who like email have an address on the list, so it goes first for them.
-  const byEmail = Boolean(worker?.email);
-  const email = byEmail && { href: `mailto:${worker!.email}?subject=${encodeURIComponent(titleShown(r.title))}&body=${body}`, icon: <Mail /> };
-  const sms = phone && { href: `sms:${phone}?&body=${body}`, icon: <MessageSquare /> };
+  const email = byEmail && { by: 'email' as const, href: `mailto:${worker!.email}?subject=${encodeURIComponent(titleShown(r.title))}&body=${body}`, icon: <Mail /> };
+  const sms = phone && { by: 'text' as const, href: `sms:${phone}?&body=${body}`, icon: <MessageSquare /> };
   const main = email || sms;
+  const go = async (by: 'text' | 'email') => {
+    setWrong('');
+    setCalling(false);
+    setSending(true);
+    try {
+      await sendJob(r.id, by);
+    } catch (e) {
+      setWrong((e as Error).message);
+    }
+    setSending(false);
+  };
+  const way = (w: Exclude<typeof main, '' | false>, label: string, first = false) => (direct[w.by]
+    ? <button type="button" className={first ? 'primary' : undefined} disabled={sending} onClick={() => void go(w.by)}>{w.icon} {first && sending ? t('Sending…') : label}</button>
+    : <a className={`button ${first ? 'primary' : ''}`} href={w.href} onClick={told}>{w.icon} {label}</a>);
   return (
     <div className="send" role="group" aria-label={t('Send it to {who}', { who: r.worker })}>
-      {main && <a className={`button ${r.toldOn ? '' : 'primary'}`} href={main.href} onClick={told}>{main.icon} {r.toldOn ? t('Send again') : t('Send to {who}', { who: r.worker })}</a>}
-      {email && sms && <a className="button" href={sms.href} onClick={told}>{sms.icon} {t('Text')}</a>}
+      {main && way(main, r.toldOn ? t('Send again') : t('Send to {who}', { who: r.worker }), !r.toldOn)}
+      {email && sms && way(sms, t('Text'))}
       {phone && <a className="button" href={`tel:${phone}`} onClick={() => { if (!r.toldOn) setCalling(true); }}><Phone /> {t('Call')}</a>}
       {calling && !r.toldOn ? (
         <div className="reached" role="status">
@@ -114,6 +133,7 @@ export function SendJob({ data, repair: r }: { data: Data; repair: Repair }) {
           <div><button onClick={told}>{t('Yes')}</button><button onClick={() => setCalling(false)}>{t('No answer')}</button></div>
         </div>
       ) : main ? <SentLine repair={r} /> : <small className="sent-line">{t('There is no phone number for {who}.', { who: r.worker })}</small>}
+      {wrong && <small role="alert" className="sent-line bad">{wrong}</small>}
     </div>
   );
 }
@@ -121,7 +141,9 @@ export function SendJob({ data, repair: r }: { data: Data; repair: Repair }) {
 export const toldText = (r: Repair) => (r.toldOn ? t('Sent to {who} {when}', { who: r.worker, when: relative(r.toldOn) }) : t('Not sent to {who} yet', { who: r.worker }));
 
 /** Whether the worker has the job yet, in one small line. */
-export const SentLine = ({ repair: r }: { repair: Repair }) => <small className={`sent-line ${r.toldOn ? 'sent' : ''}`}>{r.toldOn && <Check aria-hidden />}{toldText(r)}</small>;
+export const SentLine = ({ repair: r }: { repair: Repair }) => (!r.toldOn && r.sent?.state === 'failed'
+  ? <small role="alert" className="sent-line bad">{t('Did not arrive')}. {heard(r.sent.why)}</small>
+  : <small className={`sent-line ${r.toldOn ? 'sent' : ''}`}>{r.toldOn && <Check aria-hidden />}{r.toldOn && r.sent?.state === 'delivered' ? t('{who} got it', { who: r.worker }) : toldText(r)}</small>);
 
 function WorkerForm({ worker, onClose }: { worker?: Worker; onClose: () => void }) {
   const [name, setName] = useState(worker?.name ?? '');
@@ -148,11 +170,33 @@ export function AddWorker() {
 function SendAll({ data, worker, jobs }: { data: Data; worker: Worker; jobs: Repair[] }) {
   const [links, setLinks] = useState<string[]>([]);
   const [wrong, setWrong] = useState('');
+  const [sending, setSending] = useState(false);
   const ids = jobs.map((r) => r.id).join();
+  const by = worker.email ? 'email' : 'text';
+  const direct = data.sending?.[by] ?? false;
   useEffect(() => {
     setLinks([]);
+    if (direct) return;
     Promise.all(ids.split(',').map(createJobLink)).then(setLinks, (e: Error) => setWrong(e.message));
-  }, [ids]);
+  }, [ids, direct]);
+  // One message for each job, so each is followed until it arrives.
+  if (direct) {
+    return (
+      <div className="acts">
+        <button type="button" disabled={sending} onClick={async () => {
+          setWrong('');
+          setSending(true);
+          try {
+            for (const r of jobs) await sendJob(r.id, by);
+          } catch (e) {
+            setWrong((e as Error).message);
+          }
+          setSending(false);
+        }}>{by === 'email' ? <Mail /> : <MessageSquare />} {sending ? t('Sending…') : by === 'email' ? t('Email the {n} not sent yet', { n: jobs.length }) : t('Text the {n} not sent yet', { n: jobs.length })}</button>
+        {wrong && <p role="alert" className="bad">{wrong}</p>}
+      </div>
+    );
+  }
   if (wrong) return <p role="alert" className="bad">{wrong}</p>;
   if (links.length !== jobs.length) return <p className="facts">{t('Getting the links…')}</p>;
   const body = encodeURIComponent(jobs.map((r, i) => messageFor(data, r, links[i])).join('\n\n'));

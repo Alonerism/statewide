@@ -143,6 +143,8 @@ export interface Repair {
   workerPhone?: string;
   /** When the worker was sent the job. */
   toldOn?: Day | null;
+  /** The newest message that StateWide itself sent this worker about the job. Null when it sent none. Not for managers. */
+  sent?: { by: 'text' | 'email'; state: SentMessage['state']; why: string } | null;
   /** When the person who picks the workers put this job away. It stays open, and the office sees it. Managers don't. */
   putAwayOn?: Day | null;
   scheduledOn: Day | null;
@@ -260,8 +262,49 @@ export interface Data {
   reminders: Reminder[];
   /** Left out for everyone outside the office. */
   markKinds?: MarkKind[];
+  /** Whether StateWide can send by itself, and how many insurance warnings did not get through. Left out for managers. */
+  sending?: { text: boolean; email: boolean; failed: number };
   /** Left out until the office has chosen, and for everyone outside the office. */
   updates?: InsuranceUpdates;
+}
+
+/** A message that StateWide sent by itself. */
+export interface SentMessage {
+  id: string;
+  channel: 'text' | 'email';
+  about: 'job' | 'policy' | 'test';
+  repairId: string | null;
+  name: string;
+  /** The phone number or email address. */
+  address: string;
+  subject: string;
+  /** 'sent' means that the service took it. Only texts also become 'delivered'. */
+  state: 'sending' | 'sent' | 'delivered' | 'failed';
+  /** Why it failed, in words to show. */
+  why: string;
+  /** The exact moment, as an ISO time. */
+  at: string;
+  /** Empty when StateWide sent it without anyone asking. */
+  by: string;
+}
+
+/** The number or address that StateWide sends from. */
+export interface SendingAccount {
+  provider: 'quo' | 'twilio' | 'google' | 'smtp' | 'practice';
+  from: string;
+  by: string;
+  on: string;
+  /** False when its key can't be read any more, such as after moving to a new server. */
+  works: boolean;
+}
+
+export interface SendingPage {
+  text: SendingAccount | null;
+  email: SendingAccount | null;
+  /** Offers a service that sends nothing. */
+  practice: boolean;
+  /** Newest first. */
+  messages: SentMessage[];
 }
 
 /** A file from Yardi that the office looks over before anything in it is saved. */

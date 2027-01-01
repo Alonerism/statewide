@@ -2,26 +2,14 @@ import { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { LIVE, createJobLink, removeJobLinks, updateRepair } from '@/data/store';
 import type { Data, Repair } from '@/data/types';
-import { plural, showDay } from '@/lib/dates';
+import { plural } from '@/lib/dates';
 import { titleShown } from '@/lib/problems';
-import { codeName, addressLine, unitName } from '@/lib/logic';
+import { codeName, unitName } from '@/lib/logic';
+import { messageFor } from '@/lib/message';
 import { toast } from './toast';
 import { t } from '@/lib/language';
 
-/** Everything a worker needs in one text. */
-export function messageFor(data: Data, r: Repair, link: string): string {
-  const building = data.buildings.find((b) => b.id === r.buildingId)!;
-  const unit = data.units.find((u) => u.id === r.unitId);
-  return [
-    `${r.urgent ? `${t('URGENT')}: ` : ''}${titleShown(r.title)}`,
-    [building.name, addressLine(building), unitName(data, r.unitId)].filter(Boolean).join(', '),
-    r.details,
-    r.sentBack && t('Still wrong: {why}', { why: r.sentBack }),
-    r.scheduledOn && t('Visit: {day}', { day: showDay(r.scheduledOn) }),
-    unit?.tenant && t('Tenant: {name}', { name: [unit.tenant, unit.phone].filter(Boolean).join(', ') }),
-    t('Open this to see the job and report back, with photos if you can (también en español): {link}', { link }),
-  ].filter(Boolean).join('\n');
-}
+export { messageFor };
 
 /** For the dispatcher, whose own page already has everything. The plain address opens it, so no secret travels in the text. */
 function headsUp(data: Data, repairs: Repair[]): string {
