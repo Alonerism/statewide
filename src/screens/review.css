@@ -12,7 +12,7 @@
 .one-building { margin-top: 18px; }
 .one-building + .album > header { border: 0; }
 /* Every filter keeps its place and its size, whatever is picked. */
-.review { min-height: 100vh; }
+main.review { min-height: 100vh; }
 .review .picks.five { display: grid; grid-template-columns: minmax(0, 1.7fr) repeat(4, minmax(0, 1fr)); }
 .picks.five select { text-overflow: ellipsis; }
 .picks.five select:disabled { color: var(--soft); background: #f7f9fd; opacity: 1; }
