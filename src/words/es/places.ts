@@ -1,6 +1,6 @@
 /** Home, buildings and apartments, with their marks, and the bar with everybody's views. */
 export const places: Record<string, string> = {
-  'Finished, to check': 'Terminadas, por revisar',
+  'Finished, to check#many': 'Terminadas, por revisar',
   'Leases and dates': 'Contratos y fechas',
   'Nothing here right now.': 'Nada por ahora.',
   'Open this apartment': 'Abrir este apartamento',

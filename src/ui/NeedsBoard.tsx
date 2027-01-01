@@ -18,7 +18,7 @@ const isCheck = (a: Alert) => isRepair(a) && a.href === 'check';
 
 const columns: { id: string; name: string; icon: LucideIcon; has: (a: Alert) => boolean }[] = [
   { id: 'repairs', name: say('Repairs'), icon: Wrench, has: (a) => isRepair(a) && !isCheck(a) },
-  { id: 'check', name: say('Finished, to check'), icon: ClipboardCheck, has: isCheck },
+  { id: 'check', name: say('Finished, to check#many'), icon: ClipboardCheck, has: isCheck },
   { id: 'insurance', name: say('Insurance'), icon: ShieldCheck, has: isInsurance },
   { id: 'dates', name: say('Leases and dates'), icon: CalendarClock, has: (a) => !isRepair(a) && !isInsurance(a) },
 ];
