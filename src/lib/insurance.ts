@@ -150,6 +150,8 @@ export interface Notice {
   daysLeft: number;
   subject: string;
   text: string;
+  /** One line, for a text message. */
+  short?: string;
 }
 
 /**

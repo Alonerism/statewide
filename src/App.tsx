@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { CircleUserRound, ClipboardCheck, DoorOpen, FileUp, House, Images, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
+import { CircleUserRound, ClipboardCheck, DoorOpen, FileUp, House, Images, MessagesSquare, Plus, Search, ShieldCheck, Wrench } from 'lucide-react';
 import { LIVE, finishWork, markStuck, resetSample, setViewer, useData, useSession, useViewer, viewAs } from '@/data/store';
 import { MOST_HITS, addressLine, jobsOut, search } from '@/lib/logic';
 import { titleShown } from '@/lib/problems';
@@ -20,6 +20,7 @@ import { People } from '@/screens/People';
 import { RepairPage, Repairs } from '@/screens/Repairs';
 import { Review } from '@/screens/Review';
 import { YardiFiles, YardiReview, useWaitingFiles } from '@/screens/Yardi';
+import { Sending } from '@/screens/Sending';
 import { UnitPage } from '@/screens/UnitPage';
 import { RepairForm } from '@/ui/forms';
 import { Logo } from '@/ui/Logo';
@@ -43,6 +44,7 @@ function Screen({ data, route }: { data: Data; route: string }) {
   if (page === 'check') return <Check key={route} data={data} repairId={route.slice(6)} />;
   if (page === 'people' && LIVE) return <People data={data} />;
   if (page === 'yardi' && LIVE) return id ? <YardiReview key={id} id={route.slice(6)} /> : <YardiFiles />;
+  if (page === 'sending') return <Sending data={data} />;
   if (page === 'find') return <Found data={data} find={route.slice(5)} />;
   if (page === 'insurance') return <Insurance data={data} view={id} />;
   if (page === 'review') return <Review data={data} route={route} />;
@@ -210,6 +212,7 @@ function Office({ route }: { route: string }) {
             <SearchBox data={data} />
             <nav aria-label={t('Office')}>
               <LanguageSwitch />
+              <a className={`button quiet to-sending ${data.sending?.failed ? 'wrong' : ''}`} href="#sending" aria-label={data.sending?.failed ? t('Texts and emails, {n} did not arrive', { n: data.sending.failed }) : t('Texts and emails')}><MessagesSquare /> <span>{t('Messages')}</span>{!!data.sending?.failed && <em>{data.sending.failed}</em>}</a>
               {me && <>
                 <a className="button quiet" href="#yardi" aria-label={files ? t('Yardi files, {n} waiting', { n: files }) : t('Yardi files')}><FileUp /> <span>Yardi</span>{files > 0 && <em>{files}</em>}</a>
                 <a className="button quiet" href="#people" aria-label={t('People')}><CircleUserRound /> <span>{t('People')}</span></a>

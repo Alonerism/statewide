@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Copy, LogOut, Plus } from 'lucide-react';
+import { Copy, LogOut, MessagesSquare, Plus } from 'lucide-react';
 import { createEntryLink, createPasswordLink, removeEntryLinks, saveUser, signOut, useSession } from '@/data/store';
 import type { Data, Role, User } from '@/data/types';
 import { byName, codeName } from '@/lib/logic';
@@ -136,7 +136,7 @@ export function People({ data }: { data: Data }) {
           </li>
         ))}
       </ul>
-      <SignOut />
+      <div className="acts"><a className="button quiet" href="#sending"><MessagesSquare /> {t('Texts and emails')}</a><SignOut /></div>
       {open?.what === 'edit' && <PersonForm data={data} person={person} isMe={person !== undefined && person.id === me?.id} onClose={close} onAdded={(id, role) => setOpen({ what: role !== 'office' ? 'entry' : 'link', id })} />}
       {open?.what === 'entry' && person && <EntryLink person={person} onClose={close} />}
       {open?.what === 'link' && person && <PasswordLink person={person} onClose={close} />}

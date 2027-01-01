@@ -2,13 +2,13 @@ import { useSyncExternalStore } from 'react';
 import { nextDue } from '@/lib/logic';
 import { today } from '@/lib/dates';
 import { markKinds } from '@/lib/marks';
-import { showIn, t, type Language } from '@/lib/language';
+import { currentLanguage, showIn, t, type Language } from '@/lib/language';
 import { newId } from './ids';
 import { listenToPage, phone, tellPage } from './phone';
 import { keepPaper } from './papers';
 import { sampleData } from './sample';
 import { LIVE, startSync, toBlob, type Saved, type Session } from './sync';
-import type { Building, Data, Day, ImportColumns, InsuranceUpdates, MarkKind, Note, Photo, Policy, Reminder, Repair, Unit, UnitMark, User, Worker } from './types';
+import type { Building, Data, Day, ImportColumns, InsuranceUpdates, MarkKind, Note, Photo, Policy, Reminder, Repair, SendingPage, Unit, UnitMark, User, Worker } from './types';
 
 /**
  * Everything the screens read and change. Changes show at once. In the production build they are also
@@ -459,6 +459,38 @@ export const removeEntryLinks = async (userId: string) => live().removeEntryLink
 /** The worker's page for one repair. The sample has no real address to open, so its links open the page inside the sample. */
 export const createJobLink = async (repairId: string) => (sync ? sync.createJobLink(repairId, data.repairs.find((r) => r.id === repairId)?.worker ?? '') : `https://statewide.example/#job-${repairId}`);
 export const removeJobLinks = async (repairId: string) => live().removeJobLinks(repairId);
+
+// Texts and emails that StateWide sends by itself. Use these only when `data.sending` says that one is connected.
+/** Sends the job to its worker. The repair's `sent` then tells how it went, and `toldOn` is set when it went out. */
+export async function sendJob(repairId: string, by: 'text' | 'email') {
+  if (sync) return sync.sendJob(repairId, by, currentLanguage());
+  await new Promise((ok) => setTimeout(ok, 700));
+  const r = data.repairs.find((x) => x.id === repairId);
+  if (!r) return;
+  const worker = data.workers?.find((w) => w.name === r.worker);
+  set({ ...data, repairs: data.repairs.map((x) => (x.id === repairId ? { ...x, toldOn: today(), sent: { by, state: by === 'text' ? 'delivered' : 'sent', why: '' } } : x)) });
+  samplePage = { ...samplePage, messages: [{ id: newId(), channel: by, about: 'job', repairId, name: r.worker, address: (by === 'email' ? worker?.email : r.workerPhone || worker?.phone) ?? '', subject: r.title, state: by === 'text' ? 'delivered' : 'sent', why: '', at: new Date().toISOString(), by: '' }, ...samplePage.messages] };
+}
+/** The sample has no service to connect, so it only plays that there is one. */
+let samplePage: SendingPage = { text: null, email: null, practice: true, messages: [] };
+const samplePlays = (channel: 'text' | 'email', on: boolean) => {
+  set({ ...data, sending: { text: false, email: false, failed: 0, ...data.sending, [channel]: on } });
+  return readSample();
+};
+const readSample = (): SendingPage => {
+  const play = (channel: 'text' | 'email', from: string) => (data.sending?.[channel] ? { provider: 'practice' as const, from, by: '', on: new Date().toISOString(), works: true } : null);
+  return { ...samplePage, text: play('text', '(555) 555-0100'), email: play('email', 'office@statewide.example') };
+};
+// Office only. These throw an Error whose message can be shown as it is.
+export const readSending = async (): Promise<SendingPage> => (sync ? sync.sending.page() : readSample());
+/** Checks the details with the service first. `choose` holds the numbers when the account has more than one. */
+export const connectSending = async (channel: 'text' | 'email', account: object) => (sync ? sync.sending.connect(channel, account) : { page: samplePlays(channel, true), choose: null });
+export const disconnectSending = async (channel: 'text' | 'email') => (sync ? sync.sending.disconnect(channel) : samplePlays(channel, false));
+export async function testSending(channel: 'text' | 'email', to: string): Promise<SendingPage> {
+  if (sync) return sync.sending.test(channel, to);
+  samplePage = { ...samplePage, messages: [{ id: newId(), channel, about: 'test', repairId: null, name: t('Test'), address: to, subject: 'StateWide test', state: channel === 'text' ? 'delivered' : 'sent', why: '', at: new Date().toISOString(), by: '' }, ...samplePage.messages] };
+  return readSample();
+}
 
 // Files from Yardi. Office only, and not in the sample. These also throw an Error whose message can be shown as it is.
 export const listImports = async () => live().imports.list();

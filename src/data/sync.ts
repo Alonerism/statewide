@@ -1,6 +1,7 @@
 import { heard, showIn, t, type Language } from '@/lib/language';
 import { keepWaiting, readWaiting } from './outbox';
-import type { Data, ImportColumns, ImportFile, ImportReview, SendKey, User } from './types';
+import { newId } from './ids';
+import type { Data, ImportColumns, ImportFile, ImportReview, SendingPage, SendKey, User } from './types';
 
 /** The production build talks to the server. `npm run dev` and the preview build use the sample instead. */
 export const LIVE = import.meta.env.MODE === 'production' || import.meta.env.MODE === 'server';
@@ -88,6 +89,8 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
   const queue: (Request & { as: string; sent?: boolean; tries?: number; form?: boolean; settle?: (saved: boolean) => void })[] = [];
   /** One link for each job while the page is open, however often it is shown. */
   const jobLinks = new Map<string, Promise<string>>();
+  /** Kept until the server has answered, so a second press after a lost connection doesn't send a job twice. */
+  const sendIds = new Map<string, string>();
   let running = false;
   /** Whose waiting changes were read from this device. Nothing is written there before that, or it would replace them. */
   let restored = '';
@@ -355,6 +358,36 @@ export function startSync(show: (data: Data) => void, merge: (saved: Saved[]) =>
         jobLinks.set(which, link);
       }
       return link;
+    },
+    /** StateWide sends the job by itself. The repair then says in `sent` how that went. */
+    async sendJob(repairId: string, by: 'text' | 'email', language: Language) {
+      await settled();
+      const which = `${repairId} ${by}`;
+      const id = sendIds.get(which) ?? newId();
+      sendIds.set(which, id);
+      try {
+        const saved: Saved = await (await call('POST', `/repairs/${repairId}/send`, { id, by, language })).json();
+        edits++;
+        sendIds.delete(which);
+        merge([saved]);
+      } catch (e) {
+        if (e instanceof Refused) sendIds.delete(which);
+        throw e;
+      }
+    },
+    sending: {
+      page: async (): Promise<SendingPage> => (await call('GET', '/sending')).json(),
+      async connect(channel: 'text' | 'email', account: object): Promise<{ page: SendingPage; choose: { id: string; number: string; name: string }[] | null }> {
+        const answer = await (await call('PUT', `/sending/${channel}`, account)).json();
+        await refresh();
+        return answer;
+      },
+      async disconnect(channel: 'text' | 'email'): Promise<SendingPage> {
+        const { page } = await (await call('DELETE', `/sending/${channel}`)).json();
+        await refresh();
+        return page;
+      },
+      test: async (channel: 'text' | 'email', to: string): Promise<SendingPage> => (await (await call('POST', `/sending/${channel}/test`, { id: newId(), to })).json()).page,
     },
     async removeJobLinks(repairId: string) {
       for (const which of jobLinks.keys()) if (which.startsWith(`${repairId} `)) jobLinks.delete(which);

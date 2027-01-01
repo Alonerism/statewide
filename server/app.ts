@@ -15,6 +15,7 @@ import { transaction, type Db, type Tx } from './db';
 import { fileType, type FileStore } from './files';
 import { addHelper, type Helper } from './helper';
 import { addImports, addIncoming } from './imports';
+import { addSending, createSender, type Sender } from './sending';
 import { archiveWork, keepOthers, rememberTenant } from './keep';
 
 export interface Settings {
@@ -26,6 +27,8 @@ export interface Settings {
   addressOf?: (c: Context) => string;
   /** Claude, when the server has a key for it. */
   helper?: Helper;
+  /** Sends texts and emails. Made by main.ts, which also runs its daily work. */
+  sender?: Sender;
 }
 
 export type Env = { Variables: {
@@ -116,7 +119,7 @@ function explain(e: unknown): HTTPException | null {
   return null;
 }
 
-export function createApp({ db, files, publicUrl, addressOf = () => '', helper }: Settings) {
+export function createApp({ db, files, publicUrl, addressOf = () => '', helper, sender = createSender({ db, publicUrl, key: randomBytes(32) }) }: Settings) {
   const app = new Hono<Env>();
   const secure = publicUrl.startsWith('https:');
   const cookie = { httpOnly: true, sameSite: 'Strict', secure, path: '/', maxAge: 30 * 86_400 } as const;
@@ -294,7 +297,9 @@ export function createApp({ db, files, publicUrl, addressOf = () => '', helper }
     c.header('cache-control', 'private, no-cache');
     c.header('vary', 'x-view-as', { append: true });
     const viewedBy = seen ? { id: c.get('me').id, name: c.get('me').name } : null;
-    return c.json({ me, viewedBy, users, data: await readAll(db, me, everyone) });
+    const data = await readAll(db, me, everyone);
+    if (me.role !== 'manager') data.sending = await sender.summary();
+    return c.json({ me, viewedBy, users, data });
   });
 
   const canSee = (me: User, buildingId: string) => me.role !== 'manager' || me.buildingIds.includes(buildingId);
@@ -501,6 +506,23 @@ export function createApp({ db, files, publicUrl, addressOf = () => '', helper }
       return createJobLink(tx, r, c.get('me').id);
     });
     return c.json(linkTo('job', token));
+  });
+
+  /** StateWide sends the job itself. The id comes from the page, so asking again after a lost connection doesn't send it twice. */
+  api.post('/repairs/:id/send', async (c) => {
+    const me = c.get('me');
+    noManager(me);
+    const repairId = key(c);
+    const m = await body(c, z.object({ id, by: z.enum(['text', 'email']), language: z.enum(['en', 'es']) }));
+    await sender.room(repairId);
+    const token = await change(c, async (tx) => {
+      const r = await repairFor(tx, me, repairId);
+      if (r.status !== 'scheduled') throw stop(409, r.status === 'new' ? 'Send this request on first.' : 'This job is already finished.');
+      if (!r.worker) throw stop(400, 'Pick a worker first.');
+      return createJobLink(tx, r, me.id);
+    });
+    await sender.sendJob({ id: m.id, repairId, channel: m.by, language: m.language, link: linkTo('job', token).url, me });
+    return sendRepair(c, repairId);
   });
 
   api.delete('/repairs/:id/link', async (c) => {
@@ -838,6 +860,7 @@ export function createApp({ db, files, publicUrl, addressOf = () => '', helper }
 
   addImports(api, db);
   addHelper(api, db, helper);
+  addSending(api, sender);
 
   api.notFound((c) => c.json({ error: 'Not found.' }, 404));
   app.route('/api', api);

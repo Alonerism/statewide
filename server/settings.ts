@@ -14,6 +14,8 @@ export function settings() {
     siteFolder: path.resolve(env.SITE_DIR ?? 'dist'),
     claudeKey: env.ANTHROPIC_API_KEY ?? '',
     claudeModel: env.CLAUDE_MODEL || 'claude-opus-5-6',
+    /** Offers a service that sends nothing. Only for trying things out. */
+    practice: env.PRACTICE_SENDING === '1',
     behindProxy: env.BEHIND_PROXY === '1',
   };
 }

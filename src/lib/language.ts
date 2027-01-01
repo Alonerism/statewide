@@ -22,6 +22,17 @@ let language = start();
 const label = () => { if (page) page.documentElement.lang = language; };
 label();
 
+/** Writes one text in this language, whatever is on screen. `write` must not wait for anything, or others would see the change. */
+export function inLanguage<T>(other: Language, write: () => T): T {
+  const now = language;
+  language = other;
+  try {
+    return write();
+  } finally {
+    language = now;
+  }
+}
+
 export const currentLanguage = () => language;
 /** For dates and times that the browser writes out. */
 export const locale = () => (language === 'es' ? 'es-US' : 'en-US');

@@ -98,6 +98,19 @@ The button at the bottom right of the office's pages. StateWide answers simple r
 - Claude gets what was typed, the names of buildings, managers and workers, and the repairs, apartments and policies it looks up for the answer. Tenants' full names, any phone numbers and the reasons for marks on apartments are hidden first. Photos are never sent. A first name alone, or another private detail in a repair's text or in the question, is not.
 - Claude can open a page or fill in a new repair. It can't save anything: a person looks it over and presses Save.
 
+## Texts and emails
+
+The office connects a number and an address under Messages. Texts go through Quo or Twilio, and emails through Google or any
+other SMTP server. The details are tried out first. Until something is connected, people send from their own phones.
+
+- **Keys** are locked with `sending.key`, which StateWide makes in the folder that holds `FILES_DIR`. It is not in the backups, so after moving to a new server the office connects again.
+- **Jobs** go to the worker when someone presses the button. If a text turns out not to have arrived, the job goes back to "not sent".
+- **Insurance warnings** go out between 8 am and 6 pm in the server's time zone (`TZ`), to the people on the Insurance page. Each one goes once to each address, and is tried up to three times.
+- **What is kept:** who got what, when, and whether it arrived. The text itself is not, because it holds the job's link.
+- **Limits:** 300 messages a day, and 12 a day for one job.
+- StateWide asks the service whether a text arrived, so nothing outside has to reach this server. A bounced email lands in the inbox of the address it was sent from.
+- `PRACTICE_SENDING=1` offers a service that sends nothing, for a test copy.
+
 ## Files from Yardi
 
 The office adds a rent roll, unit list or property list as `.xlsx` or `.csv`. A property list has no apartments, so it only adds
