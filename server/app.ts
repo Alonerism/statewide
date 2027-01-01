@@ -68,12 +68,12 @@ const unitBody = z.object({ tenant: line, phone: line, notes: text, rent: amount
 const repairBody = z.object({
   id, buildingId: id, unitId: id.nullable(), title: needed, details: text, urgent: z.boolean(), type: z.enum(['', 'water', 'heat', 'power', 'appliance', 'door', 'shell', 'other']).optional(), status, worker: line,
   scheduledOn: day.nullable(), reportedOn: day, doneOn: day.nullable(), workDone: text, cost: repairCost,
-  hours: hours.optional(), finishedOn: day.nullable().optional(), workerPhone: line.optional(), toldOn: day.nullable().optional(),
+  hours: hours.optional(), finishedOn: day.nullable().optional(), workerPhone: line.optional(), toldOn: day.nullable().optional(), putAwayOn: day.nullable().optional(),
 });
 const repairChange = repairBody.omit({ id: true, reportedOn: true }).extend({ was }).partial();
 /** What the person who picks the workers may change. Anything else is refused, not ignored. */
 const jobChange = z.strictObject({
-  worker: line, workerPhone: line, scheduledOn: day.nullable(), toldOn: day.nullable(), status: z.enum(['scheduled', 'review']),
+  worker: line, workerPhone: line, scheduledOn: day.nullable(), toldOn: day.nullable(), putAwayOn: day.nullable(), status: z.enum(['scheduled', 'review']),
   workDone: text, cost: repairCost, hours, finishedOn: day.nullable(), sentBack: z.literal(''), managerSays: z.literal(''), was,
 }).partial();
 const workerBody = z.object({ name: needed, phone: phoneNumber, email: z.union([z.literal(''), z.email().max(200)], 'Check the email address.') });
@@ -460,7 +460,7 @@ export function createApp({ db, files, publicUrl, addressOf = () => '', helper, 
       const r = await repairFor(tx, me, repairId);
       const [now] = await readRepairs(tx, { ids: [repairId] });
       const late = sent.status === 'scheduled' && r.status === 'review';
-      keepOthers(now, sent, seen, late ? ['status', 'toldOn'] : ['toldOn', 'managerSays', 'finishedOn']);
+      keepOthers(now, sent, seen, late ? ['status', 'toldOn', 'putAwayOn'] : ['toldOn', 'putAwayOn', 'managerSays', 'finishedOn']);
       const has = <K extends keyof typeof sent>(k: K, now: unknown) => (sent[k] === undefined ? now : sent[k]);
       // The worker can report before the office marks the job as passed on. That must not undo the report.
       const next = late ? 'review' : has('status', r.status);
@@ -481,14 +481,16 @@ export function createApp({ db, files, publicUrl, addressOf = () => '', helper, 
         `update repairs set title = $2, details = $3, urgent = $4, status = $5, worker = $6, scheduled_on = $7, done_on = $8, work_done = $9, cost = $10,
            approved_by = $11, approved_by_id = $12, type = $13, sent_back = case when $5 in ('review', 'done') then '' else sent_back end,
            manager_says = case when $5 in ('review', 'done') then manager_says else '' end, hours = $14, finished_on = $15,
-           worker_phone = $16, told_on = case when $5 = 'new' then null else $17::date end, building_id = $18, unit_id = $19,
+           worker_phone = $16, told_on = case when $5 = 'new' then null else $17::date end, building_id = $18, unit_id = $19, put_away_on = $20,
            stuck = case when $5 = 'scheduled' and $6 = worker and $7::date is not distinct from scheduled_on then stuck else '' end,
            tenant = case when unit_id is not distinct from $19 then tenant else coalesce((select tenant from units where id = $19), '') end where id = $1`,
         [repairId, has('title', r.title), has('details', r.details), has('urgent', r.urgent), next, has('worker', r.worker), has('scheduledOn', r.scheduled_on), doneOn,
           has('workDone', r.work_done), has('cost', r.cost), newlyDone ? me.name : done ? r.approved_by : '', newlyDone ? me.id : done ? r.approved_by_id : null, has('type', r.type), has('hours', r.hours), has('finishedOn', r.finished_on),
           sent.workerPhone ?? (has('worker', r.worker) === r.worker ? r.worker_phone : ''), sent.toldOn === undefined && has('worker', r.worker) !== r.worker ? null : has('toldOn', r.told_on),
           // Sent in for the wrong place. Another building without an apartment means the whole building.
-          has('buildingId', r.building_id), sent.unitId === undefined ? (has('buildingId', r.building_id) === r.building_id ? r.unit_id : null) : sent.unitId]);
+          has('buildingId', r.building_id), sent.unitId === undefined ? (has('buildingId', r.building_id) === r.building_id ? r.unit_id : null) : sent.unitId,
+          // A new step or another worker brings back a job that was put away.
+          sent.putAwayOn === undefined && (next !== r.status || has('worker', r.worker) !== r.worker) ? null : has('putAwayOn', r.put_away_on)]);
       // Whoever marks it as urgent has seen it.
       if (sent.urgent && me.role === 'office') await tx.query("update repairs set seen_by = $2 where id = $1 and seen_by = ''", [repairId, me.name]);
     });

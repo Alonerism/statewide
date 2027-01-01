@@ -69,8 +69,6 @@ export const insurance: Record<string, string> = {
   Updates: 'Avisos', 'Insurance updates': 'Avisos de seguros', '{n} people': '{n} personas',
   
   
-  'Saved. Nothing is sent until StateWide is online.': 'Guardado. No se envía nada hasta que StateWide esté en línea.',
-  'Nothing is sent yet. StateWide keeps what you choose here, and starts sending once it is online.': 'Todavía no se envía nada. StateWide guarda lo que elija aquí y empieza a enviar cuando esté en línea.',
   'Warn before a policy ends': 'Avisar antes de que venza una póliza', '{n} days before': '{n} días antes', 'And once more on the day after it ended.': 'Y una vez más el día después de que venció.',
   'Who gets them?': '¿Quién los recibe?', 'Send by': 'Enviar por', 'Text message': 'Mensaje de texto', 'Email and text': 'Correo y mensaje', 'Mobile phone': 'Teléfono celular', 'this person': 'esta persona',
   'Someone has no email address or phone number for the way you picked.': 'A alguien le falta el correo o el teléfono para la forma que eligió.',

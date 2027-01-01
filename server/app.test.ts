@@ -95,7 +95,7 @@ describe.skipIf(!base)('server', () => {
     expect(sorted(data.policies)).toEqual(sorted(sample.policies).map((p) => ({ insured: '', lender: '', covers: [], caveats: [], ...p, files: [] })));
     expect(data.updates).toBeUndefined();
     expect(sorted(data.reminders)).toEqual(sorted(sample.reminders));
-    expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', hours: null, finishedOn: null, managerSays: '', workerPhone: '', toldOn: null, earlier: [], tenant: '', stuck: '', seenBy: '', sent: null, ...r, photos: [], receipts: undefined })));
+    expect(sorted(data.repairs)).toEqual(sorted(sample.repairs).map((r) => ({ type: '', hours: null, finishedOn: null, managerSays: '', workerPhone: '', toldOn: null, putAwayOn: null, earlier: [], tenant: '', stuck: '', seenBy: '', sent: null, ...r, photos: [], receipts: undefined })));
     expect(me.role).toBe('office');
     expect(users).toHaveLength(3 + (sample.dispatchers ?? []).length);
     expect(JSON.stringify(users)).not.toContain('scrypt');
@@ -554,7 +554,14 @@ describe.skipIf(!base)('server', () => {
       await office.ask('PATCH', '/repairs/w1', { status: 'scheduled' });
       const { data, users } = await sam.data();
       expect(data.repairs.length).toBeGreaterThan(0);
-      expect(data.repairs.every((r) => ['scheduled', 'review'].includes(r.status))).toBe(true);
+      const open = data.repairs.filter((r) => r.status !== 'done');
+      expect(open.every((r) => ['scheduled', 'review'].includes(r.status))).toBe(true);
+      const closed = data.repairs.filter((r) => r.status === 'done');
+      const month = Date.now() - 31 * 86_400_000;
+      expect(closed.length).toBeGreaterThan(0);
+      expect(closed.every((r) => r.worker && Date.parse(r.doneOn!) >= month && !r.photos.length && !r.notes.length && !r.receipts)).toBe(true);
+      expect(data.units.filter((u) => !open.some((r) => r.unitId === u.id)).every((u) => !u.tenant && !u.phone)).toBe(true);
+      expect(await sam.status('PATCH', `/repairs/${closed[0].id}`, { worker: 'Pete' })).toBe(404);
       const places = new Set(data.repairs.map((r) => r.unitId));
       expect([data.markKinds, ...data.units.map((u) => u.marks)].every((x) => x === undefined)).toBe(true);
       expect(data.units.every((u) => places.has(u.id) && u.rent === null && !u.notes && u.leaseEndsOn === null)).toBe(true);
@@ -581,6 +588,18 @@ describe.skipIf(!base)('server', () => {
       expect(await sam.status('GET', '/photos/w1r')).toBe(404);
       expect(await sam.repair('w1')).not.toHaveProperty('receipts');
       expect((await office.repair('w1'))?.receipts).toHaveLength(1);
+    });
+    it('puts a job away and brings it back, and the office keeps seeing it', async () => {
+      expect(await sam.status('PATCH', '/repairs/w1', { putAwayOn: '2026-12-31' })).toBe(200);
+      expect(await office.repair('w1')).toMatchObject({ status: 'scheduled', worker: 'Someone Once', putAwayOn: '2026-12-31' });
+      expect((await ramon.repair('w1'))!.putAwayOn).toBeNull();
+      expect(await sam.status('PATCH', '/repairs/w1', { putAwayOn: null })).toBe(200);
+      expect((await office.repair('w1'))!.putAwayOn).toBeNull();
+      // Another worker brings it back too.
+      expect(await sam.status('PATCH', '/repairs/w1', { putAwayOn: '2026-12-31' })).toBe(200);
+      expect(await office.status('PATCH', '/repairs/w1', { worker: 'Pete' })).toBe(200);
+      expect(await sam.repair('w1')).toMatchObject({ worker: 'Pete', putAwayOn: null });
+      expect(await office.status('PATCH', '/repairs/w1', { worker: 'Someone Once' })).toBe(200);
     });
     it('reports for a worker who only calls, but can not close or change the request', async () => {
       const report = { status: 'review', worker: 'Someone Once', workDone: 'New glass', cost: 20, hours: 1, finishedOn: '2026-12-31' };

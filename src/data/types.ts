@@ -145,6 +145,8 @@ export interface Repair {
   toldOn?: Day | null;
   /** The newest message that StateWide itself sent this worker about the job. Null when it sent none. Not for managers. */
   sent?: { by: 'text' | 'email'; state: SentMessage['state']; why: string } | null;
+  /** When the person who picks the workers put this job away. It stays open, and the office sees it. Managers don't. */
+  putAwayOn?: Day | null;
   scheduledOn: Day | null;
   reportedOn: Day;
   doneOn: Day | null;

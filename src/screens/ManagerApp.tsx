@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Check, Plus, X } from 'lucide-react';
+import { Check, Pencil, Plus, X } from 'lucide-react';
 import { LIVE, addNote, addPhotos, addRepair, answerFixed, cancelRequest, newId, useSession } from '@/data/store';
 import { SignOut } from './People';
 import { KeepOnPhone } from '@/ui/KeepOnPhone';
-import type { Data, Manager, Photo, Repair } from '@/data/types';
+import type { Data, Manager, Photo, Repair, RepairType } from '@/data/types';
 import { today } from '@/lib/dates';
 import { PROBLEMS, isListed, noteShown } from '@/lib/problems';
 import { t } from '@/lib/language';
@@ -122,21 +122,39 @@ function Requests({ data, repairs, manager }: { data: Data; repairs: Repair[]; m
 /** Picking this asks for their own words. */
 const OTHER = 'other';
 
-/** One field with every problem in it. The phone opens its own list, which works with one thumb. */
+/** Boxes instead of a long list: first what it is about, then the problem itself. What was picked shrinks to one line. */
 function ProblemPicker({ value, onPick }: { value: string; onPick: (v: string) => void }) {
   const w = useManagerWords();
+  const [group, setGroup] = useState<RepairType | ''>('');
+  const at = PROBLEMS.find((g) => g.type === group);
+  if (value) {
+    return (
+      <div className="problem-picked">
+        {value === OTHER ? <span className="kind" aria-hidden><Pencil /></span> : <KindIcon title={value} />}
+        <b>{value === OTHER ? w.other : showProblem(w, value)}</b>
+        <button type="button" onClick={() => onPick('')}>{w.change}</button>
+      </div>
+    );
+  }
+  if (at) {
+    return (
+      <div role="group" aria-label={w.group(at)}>
+        <div className="problem-at"><KindIcon title="" type={at.type} /><h2>{w.group(at)}</h2><button type="button" className="quiet" onClick={() => setGroup('')}>{w.allKinds}</button></div>
+        <div className="problem-boxes">
+          {at.list.map(([name]) => <button key={name} type="button" onClick={() => onPick(name)}>{showProblem(w, name)}</button>)}
+          <button type="button" className="own" onClick={() => onPick(OTHER)}>{w.other}</button>
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className="field problem">
-      <label htmlFor="problem">{w.problem}</label>
-      <select id="problem" required value={value} onChange={(e) => onPick(e.target.value)}>
-        <option value="" disabled>{w.choose}</option>
-        {PROBLEMS.map((g) => (
-          <optgroup key={g.type} label={w.group(g)}>
-            {g.list.map(([name]) => <option key={name} value={name}>{showProblem(w, name)}</option>)}
-          </optgroup>
-        ))}
-        <option value={OTHER}>{w.other}</option>
-      </select>
+    <div className="problem-boxes by-kind" role="group" aria-label={w.problem}>
+      {PROBLEMS.map((g) => (
+        <button key={g.type} type="button" onClick={() => setGroup(g.type)}>
+          <KindIcon title="" type={g.type} /><b>{w.group(g)}</b><small>{g.list.slice(0, 2).map(([name]) => showProblem(w, name)).join(', ')}</small>
+        </button>
+      ))}
+      <button type="button" onClick={() => onPick(OTHER)}><span className="kind" aria-hidden><Pencil /></span><b>{w.other}</b><small>{w.otherMore}</small></button>
     </div>
   );
 }
@@ -241,12 +259,14 @@ function Report({ data, manager, asked }: { data: Data; manager: Manager; asked:
           <h1>{w.what}</h1>
           <p className="facts">{where}</p>
           <OpenHere data={data} buildingId={b.id} unitId={unit} />
-          <Form submit={w.next} onSubmit={() => go('report-3')}>
-            <ProblemPicker value={other ? OTHER : title} onPick={(v) => change(v === OTHER ? { title: '', other: true } : { title: v, other: false })} />
-            {other && <Field label={w.words} required maxLength={80} value={title} onChange={(v) => change({ title: v, other: true })} />}
-            <Field label={w.notes} rows={5} value={details} onChange={(v) => change({ details: v })} hint={w.hint} />
-            <label className="check"><input type="checkbox" checked={urgent} onChange={(e) => change({ urgent: e.target.checked })} /> {w.isUrgent}</label>
-          </Form>
+          <ProblemPicker value={other ? OTHER : title} onPick={(v) => { change(v === OTHER ? { title: '', other: true } : { title: v, other: false }); scrollTo(0, 0); }} />
+          {(other || title) && (
+            <Form submit={w.next} onSubmit={() => go('report-3')}>
+              {other && <Field label={w.words} required maxLength={80} value={title} onChange={(v) => change({ title: v, other: true })} autoFocus={!title} />}
+              <Field label={w.notes} rows={5} value={details} onChange={(v) => change({ details: v })} hint={w.hint} />
+              <label className="check"><input type="checkbox" checked={urgent} onChange={(e) => change({ urgent: e.target.checked })} /> {w.isUrgent}</label>
+            </Form>
+          )}
         </>
       )}
 
@@ -349,6 +369,7 @@ function Request({ data, manager, repair: r, sent }: { data: Data; manager: Mana
           </span>
         ) : <button className="quiet" onClick={() => setSure(true)}>{w.mistake}</button>}</p>
       )}
+      {sent && <a className="button primary big all-done" href="#home">{w.close}</a>}
     </main>
   );
 }

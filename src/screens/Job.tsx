@@ -62,8 +62,9 @@ export function JobPage({ job, onSend, onStuck }: { job: Job; onSend: (work: Wor
                   if (ok) { setEditing(false); scrollTo(0, 0); }
                   return ok;
                 }} />
+                {job.status !== 'review' && reason === null && <button className="link not-today" onClick={() => setReason('')}>{w.cantFinish}</button>}
               </div>
-              {job.status !== 'review' && (reason === null ? <p className="end"><button onClick={() => setReason('')}>{w.cantFinish}</button></p> : (
+              {job.status !== 'review' && reason !== null && (
                 <div className="card">
                   <h2>{w.cantFinish}</h2>
                   <Form submit={w.tell} aside={<button type="button" className="quiet" onClick={() => setReason(null)}>{w.cancel}</button>} onSubmit={async () => {
@@ -76,7 +77,7 @@ export function JobPage({ job, onSend, onStuck }: { job: Job; onSend: (work: Wor
                     {failed && <p role="alert" className="bad">{w.failed}</p>}
                   </Form>
                 </div>
-              ))}
+              )}
             </>
           )}
         </main>

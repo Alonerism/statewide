@@ -102,7 +102,7 @@ export function createSender({ db, key, publicUrl, outside: out = outside, pract
     const { rows } = await tx.query("update messages set state = 'failed', why = $2 where id = $1 and state in ('sending', 'sent') returning repair_id, name, created_at", [id, why]);
     if (rows[0]?.repair_id)
       await tx.query(
-        `update repairs set told_on = null where id = $1 and status = 'scheduled' and worker = $2
+        `update repairs set told_on = null, put_away_on = null where id = $1 and status = 'scheduled' and worker = $2
            and not exists (select 1 from messages where repair_id = $1 and state <> 'failed' and created_at > $3)`, [rows[0].repair_id, rows[0].name, rows[0].created_at]);
   });
 

@@ -23,6 +23,7 @@ export const sending: Record<string, string> = {
   'Connect an address': 'Conectar una dirección de correo',
   Test: 'Prueba',
   'Did not arrive': 'No llegó',
+  '{who} got it': '{who} lo recibió',
   Arrived: 'Llegó',
   'Sending…': 'Enviando…',
   Sent: 'Enviado',
@@ -56,6 +57,9 @@ export const sending: Record<string, string> = {
   'Send a test email': 'Enviar un correo de prueba',
   'Your phone number': 'Su número de teléfono',
   'Your email address': 'Su correo electrónico',
+  'Nothing is sent yet, because no number or email address is connected.': 'Todavía no se envía nada, porque no hay ningún número ni correo conectado.',
+  'Emails go out. Texts don’t yet, because no number is connected.': 'Los correos sí salen. Los mensajes de texto todavía no, porque no hay un número conectado.',
+  'Texts go out. Emails don’t yet, because no email address is connected.': 'Los mensajes de texto sí salen. Los correos todavía no, porque no hay un correo conectado.',
   // What the server says
   'Check the email address.': 'Revise el correo electrónico.',
   'That is not connected yet. See Texts and emails.': 'Eso todavía no está conectado. Vea Mensajes y correos.',
