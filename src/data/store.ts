@@ -215,14 +215,17 @@ export async function addRepair(draft: Omit<Repair, 'number' | 'notes' | 'approv
   return (await saved) && sent.every(Boolean) ? id : null;
 }
 
-export type RepairChange = Partial<Pick<Repair, 'title' | 'details' | 'urgent' | 'type' | 'status' | 'worker' | 'scheduledOn' | 'doneOn' | 'workDone' | 'cost' | 'sentBack' | 'hours' | 'finishedOn' | 'managerSays' | 'workerPhone' | 'toldOn' | 'buildingId' | 'unitId'>>;
+export type RepairChange = Partial<Pick<Repair, 'title' | 'details' | 'urgent' | 'type' | 'status' | 'worker' | 'scheduledOn' | 'doneOn' | 'workDone' | 'cost' | 'sentBack' | 'hours' | 'finishedOn' | 'managerSays' | 'workerPhone' | 'toldOn' | 'putAwayOn' | 'buildingId' | 'unitId'>>;
 
 /** The same fields as they are now, for the server to compare. */
 const before = (r: Partial<Repair> | undefined, c: RepairChange) => r && Object.fromEntries(Object.keys(c).map((k) => [k, r[k as keyof RepairChange] ?? null]));
 
+/** A new step or another worker brings back a job that was put away. The server does the same. */
+const movesOn = (r: Repair, c: RepairChange) => c.putAwayOn === undefined && ((c.status ?? r.status) !== r.status || (c.worker ?? r.worker) !== r.worker);
+
 /** False when the sample had no room for it. `was` is the repair as the form showed it, if there was a form. */
 export function updateRepair(id: string, c: RepairChange, was = data.repairs.find((r) => r.id === id)): boolean {
-  const shown = change(id, (r) => ({ ...c, ...undone(r, c), ...((c.status ?? r.status) !== 'scheduled' || (c.worker ?? r.worker) !== r.worker || (c.scheduledOn !== undefined && c.scheduledOn !== r.scheduledOn) ? { stuck: '' } : {}), ...((c.status ?? r.status) === 'done' ? { approvedBy: r.approvedBy || byMe(), sentBack: '' } : { approvedBy: '' }), ...(c.urgent && { seenBy: r.seenBy || byMe() }) }));
+  const shown = change(id, (r) => ({ ...c, ...undone(r, c), ...((c.status ?? r.status) !== 'scheduled' || (c.worker ?? r.worker) !== r.worker || (c.scheduledOn !== undefined && c.scheduledOn !== r.scheduledOn) ? { stuck: '' } : {}), ...((c.status ?? r.status) === 'done' ? { approvedBy: r.approvedBy || byMe(), sentBack: '' } : { approvedBy: '' }), ...(movesOn(r, c) && { putAwayOn: null }), ...(c.urgent && { seenBy: r.seenBy || byMe() }) }));
   send({ method: 'PATCH', path: `/repairs/${id}`, body: { ...c, was: before(was, c) } });
   return shown;
 }

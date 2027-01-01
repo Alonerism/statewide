@@ -93,4 +93,7 @@ export const repairs: Record<string, string> = {
   'The manager has not answered yet': 'El encargado todavía no ha contestado',
   'None#receipt': 'Ninguno',
   'No photos were sent.': 'No se enviaron fotos.',
+  '{name} put this away {when}': '{name} la guardó {when}',
+  'The job is still open.': 'El trabajo sigue abierto.',
+  'Put it back': 'Devolverlo a la lista',
 };

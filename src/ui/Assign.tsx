@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Mail, MessageSquare, Phone } from 'lucide-react';
-import { LIVE, assignWorker, createJobLink, deleteWorker, markTold, saveWorker, updateRepair } from '@/data/store';
+import { Check, Mail, MessageSquare, Phone, UserPlus } from 'lucide-react';
+import { assignWorker, createJobLink, deleteWorker, markTold, saveWorker, updateRepair } from '@/data/store';
 import type { Data, Repair, Worker } from '@/data/types';
 import { plural, relative, showDay } from '@/lib/dates';
 import { titleShown } from '@/lib/problems';
@@ -100,28 +100,28 @@ export function SendJob({ data, repair: r }: { data: Data; repair: Repair }) {
   const body = encodeURIComponent(text);
   // Only workers who like email have an address on the list, so it goes first for them.
   const byEmail = Boolean(worker?.email);
-  const look = (first: boolean) => `button ${first && !r.toldOn ? 'primary' : ''}`;
-  const textIt = phone && <a className={look(!byEmail)} href={`sms:${phone}?&body=${body}`} onClick={told}><MessageSquare /> {byEmail ? t('Text') : r.toldOn ? t('Text again') : t('Text it to {who}', { who: r.worker })}</a>;
+  const email = byEmail && { href: `mailto:${worker!.email}?subject=${encodeURIComponent(titleShown(r.title))}&body=${body}`, icon: <Mail /> };
+  const sms = phone && { href: `sms:${phone}?&body=${body}`, icon: <MessageSquare /> };
+  const main = email || sms;
   return (
     <div className="send" role="group" aria-label={t('Send it to {who}', { who: r.worker })}>
-      {byEmail && <a className={look(true)} href={`mailto:${worker!.email}?subject=${encodeURIComponent(titleShown(r.title))}&body=${body}`} onClick={told}><Mail /> {r.toldOn ? t('Email again') : t('Email it to {who}', { who: r.worker })}</a>}
-      {textIt}
+      {main && <a className={`button ${r.toldOn ? '' : 'primary'}`} href={main.href} onClick={told}>{main.icon} {r.toldOn ? t('Send again') : t('Send to {who}', { who: r.worker })}</a>}
+      {email && sms && <a className="button" href={sms.href} onClick={told}>{sms.icon} {t('Text')}</a>}
       {phone && <a className="button" href={`tel:${phone}`} onClick={() => { if (!r.toldOn) setCalling(true); }}><Phone /> {t('Call')}</a>}
-      {calling && !r.toldOn && (
+      {calling && !r.toldOn ? (
         <div className="reached" role="status">
           <b>{t('Did you reach {who}?', { who: r.worker })}</b>
           <div><button onClick={told}>{t('Yes')}</button><button onClick={() => setCalling(false)}>{t('No answer')}</button></div>
         </div>
-      )}
-      <div className="links">
-        <a href={LIVE ? link : `#job-${r.id}`} target={LIVE ? '_blank' : undefined} rel="noreferrer">{t('See what {who} gets', { who: r.worker })}</a>
-        <button className="link" onClick={() => void navigator.clipboard.writeText(text).then(() => { toast(t('Copied. Paste it anywhere.')); told(); }, () => toast(t('This browser does not allow copying')))}>{t('Copy the message')}</button>
-      </div>
+      ) : main ? <SentLine repair={r} /> : <small className="sent-line">{t('There is no phone number for {who}.', { who: r.worker })}</small>}
     </div>
   );
 }
 
 export const toldText = (r: Repair) => (r.toldOn ? t('Sent to {who} {when}', { who: r.worker, when: relative(r.toldOn) }) : t('Not sent to {who} yet', { who: r.worker }));
+
+/** Whether the worker has the job yet, in one small line. */
+export const SentLine = ({ repair: r }: { repair: Repair }) => <small className={`sent-line ${r.toldOn ? 'sent' : ''}`}>{r.toldOn && <Check aria-hidden />}{toldText(r)}</small>;
 
 function WorkerForm({ worker, onClose }: { worker?: Worker; onClose: () => void }) {
   const [name, setName] = useState(worker?.name ?? '');
@@ -141,7 +141,7 @@ function WorkerForm({ worker, onClose }: { worker?: Worker; onClose: () => void 
 
 export function AddWorker() {
   const [open, setOpen] = useState(false);
-  return <><button type="button" onClick={() => setOpen(true)}>{t('Add a worker')}</button>{open && <WorkerForm onClose={() => setOpen(false)} />}</>;
+  return <><button type="button" onClick={() => setOpen(true)}><UserPlus /> {t('Add a worker')}</button>{open && <WorkerForm onClose={() => setOpen(false)} />}</>;
 }
 
 /** All of a worker's unsent jobs in one text, each with its own link. */

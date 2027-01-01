@@ -24,7 +24,7 @@ const en = {
   // Report
   noBuilding: 'No building is assigned to you yet. Ask the office to add one.', step: (n: number) => `Step ${n} of 3`,
   where: 'Where is it?', find: 'Type the apartment number', noMatch: (t: string) => `No apartment matches “${t}”.`, shared: 'Whole building or shared area',
-  what: 'What is wrong?', problem: 'Problem', choose: 'Choose from the list', other: 'Other (type it)', words: 'Say it in a few words', group: (g: Group): string => REPAIR_TYPES.find((t) => t.id === g.type)!.label, isUrgent: 'Urgent, needs someone today', next: 'Next',
+  what: 'What is wrong?', problem: 'Problem', change: 'Change', allKinds: 'All kinds', other: 'Other', otherMore: 'Say it in your own words', words: 'Say it in a few words', group: (g: Group): string => REPAIR_TYPES.find((t) => t.id === g.type)!.label, isUrgent: 'Urgent, needs someone today', next: 'Next',
   addPhotos: 'Add photos', morePhotos: 'Add more photos', adding: 'Adding photos…', sending: 'Sending…', send: 'Send to the office', sendBare: 'Send without photos',
   noRoom: 'There is no room to keep these photos. Send the report before you close this page.',
   hint: 'When it started, how bad it is, when someone can come in. If another apartment has it too, write that here.',
@@ -60,7 +60,7 @@ const es: ManagerWords = {
   yes: 'Sí', no: 'No', thanks: 'Gracias',
   noBuilding: 'Todavía no tiene un edificio asignado. Pida a la oficina que le agregue uno.', step: (n) => `Paso ${n} de 3`,
   where: '¿Dónde es?', find: 'Escriba el número de apartamento', noMatch: (t) => `Ningún apartamento coincide con “${t}”.`, shared: 'Todo el edificio o área común',
-  what: '¿Qué pasa?', problem: 'Problema', choose: 'Elija de la lista', other: 'Otro (escríbalo)', words: 'Dígalo en pocas palabras', group: (g) => g.es, isUrgent: 'Urgente, alguien debe venir hoy', next: 'Siguiente',
+  what: '¿Qué pasa?', problem: 'Problema', change: 'Cambiar', allKinds: 'Ver todo', other: 'Otro', otherMore: 'Dígalo con sus palabras', words: 'Dígalo en pocas palabras', group: (g) => g.es, isUrgent: 'Urgente, alguien debe venir hoy', next: 'Siguiente',
   addPhotos: 'Agregar fotos', morePhotos: 'Agregar más fotos', adding: 'Agregando fotos…', sending: 'Enviando…', send: 'Enviar a la oficina', sendBare: 'Enviar sin fotos',
   noRoom: 'No hay espacio para guardar estas fotos. Envíe el reporte antes de cerrar esta página.',
   hint: 'Cuándo empezó, qué tan grave es y cuándo puede entrar alguien. Si otro apartamento tiene el mismo problema, escríbalo aquí.',

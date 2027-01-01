@@ -143,6 +143,8 @@ export interface Repair {
   workerPhone?: string;
   /** When the worker was sent the job. */
   toldOn?: Day | null;
+  /** When the person who picks the workers put this job away. It stays open, and the office sees it. Managers don't. */
+  putAwayOn?: Day | null;
   scheduledOn: Day | null;
   reportedOn: Day;
   doneOn: Day | null;
