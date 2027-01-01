@@ -4,12 +4,14 @@ import { openPaper } from '@/data/papers';
 import { deletePolicy, savePolicy } from '@/data/store';
 import type { CoverLine, Data, Policy, PolicyFile } from '@/data/types';
 import { addMonths, daysBetween, plural, showDay, today } from '@/lib/dates';
+import { caveatsIn, type Caveat } from '@/lib/caveats';
 import { changes, currentPolicies, earlierDraft, POLICY_KINDS, renewalDraft, savedKind } from '@/lib/insurance';
 import { byName, codeName } from '@/lib/logic';
 import { isScan, type Paper } from '@/lib/paper';
 import { readPdf, UnreadablePdf } from '@/lib/pdf';
 import { COVER_NAMES, readPolicy, type PolicyField, type PolicyReading } from '@/lib/readPolicy';
 import { DeleteButton, Dialog, Field, Form, num } from './bits';
+import { CaveatRows } from './Caveats';
 import { DocumentInput, takePapers } from './Documents';
 import { PaperView } from './PaperView';
 import { t } from '@/lib/language';
@@ -20,12 +22,12 @@ export type PolicyTask =
 
 type Values = Record<PolicyField, string>;
 type Outcome = 'read' | 'nothing' | 'scan' | 'picture' | 'locked';
-interface Row { name: string; pays: 'amount' | 'included' | 'no'; amount: string }
+interface Row { name: string; pays: 'amount' | 'included' | 'no'; amount: string; more: string }
 
 const FIELDS: PolicyField[] = ['buildingId', 'kind', 'company', 'startsOn', 'endsOn', 'premium', 'limit', 'deductible', 'policyNumber', 'contact', 'insured', 'lender'];
 /** On a renewal these belong to the new paper. Last year's would look right and be wrong. */
 const NEW_EACH_YEAR: PolicyField[] = ['startsOn', 'endsOn', 'premium', 'limit', 'deductible', 'policyNumber'];
-const rowOf = (c: CoverLine): Row => ({ name: t(c.name), pays: !c.covered ? 'no' : c.amount === null ? 'included' : 'amount', amount: commas(c.amount) });
+const rowOf = (c: CoverLine): Row => ({ name: t(c.name), pays: !c.covered ? 'no' : c.amount === null ? 'included' : 'amount', amount: commas(c.amount), more: c.more ?? '' });
 const savedCover = (shown: string) => COVER_NAMES.find((c) => t(c).toLowerCase() === shown.trim().toLowerCase()) ?? shown.trim();
 
 /** Large amounts are easier to check with their commas. */
@@ -59,6 +61,8 @@ export function PolicyForm({ data, buildingId, task, onClose }: { data: Data; bu
     startsOn: start?.startsOn ?? today(), endsOn: start?.endsOn ?? addMonths(today(), 12), insured: start?.insured ?? '', lender: start?.lender ?? '',
   });
   const [rows, setRows] = useState<Row[]>((start?.covers ?? []).map(rowOf));
+  const [caveats, setCaveats] = useState<string[]>(start?.caveats ?? []);
+  const [finePrint, setFinePrint] = useState<Caveat[]>([]);
   const [notes, setNotes] = useState(start?.notes ?? '');
   const [files, setFiles] = useState<PolicyFile[]>(start?.files ?? []);
   const [was] = useState(task.do === 'edit' ? task.policy : undefined);
@@ -111,6 +115,7 @@ export function PolicyForm({ data, buildingId, task, onClose }: { data: Data; bu
     const unknown = () => { if (task.do === 'add') setV((all) => ({ ...all, startsOn: '', endsOn: '' })); };
     if (!best) { unknown(); return void setOutcome(why); }
     const read = readPolicy(best.paper, data);
+    setFinePrint(caveatsIn(best.paper));
     // The building or kind that was picked before stays. The paper is then only a second opinion.
     if (buildingId) { delete read.found.buildingId; delete read.why.buildingId; }
     const any = Object.keys(read.found).length > 0;
@@ -160,7 +165,8 @@ export function PolicyForm({ data, buildingId, task, onClose }: { data: Data; bu
     savePolicy({
       ...terms, id: task.do === 'edit' ? task.policy.id : undefined, buildingId: v.buildingId, kind,
       policyNumber: v.policyNumber.trim(), contact: v.contact.trim(), endsOn: v.endsOn, insured: v.insured.trim(), lender: v.lender.trim(), notes: notes.trim(), files,
-      covers: rows.filter((r) => r.name.trim()).map((r) => ({ name: savedCover(r.name), amount: r.pays === 'amount' ? num(r.amount) : null, covered: r.pays !== 'no' })),
+      covers: rows.filter((r) => r.name.trim()).map((r) => ({ name: savedCover(r.name), amount: r.pays === 'amount' ? num(r.amount) : null, covered: r.pays !== 'no', ...(r.pays !== 'no' && r.more.trim() && { more: r.more.trim() }) })),
+      caveats: caveats.map((c) => c.trim()).filter(Boolean),
       renewedById: start?.renewedById ?? null, renewalStartedOn: start?.renewalStartedOn ?? null, closedOn: start?.closedOn ?? null,
     }, before?.id, was);
     onClose();
@@ -217,8 +223,8 @@ export function PolicyForm({ data, buildingId, task, onClose }: { data: Data; bu
           <ul>{different.map((c) => <li key={c.text} className={c.better === false ? 'bad' : undefined}>{c.text}</li>)}</ul>
         </div>
       )}
-      <details className="policy-more" open={Boolean(reading) || undefined}>
-        <summary>{t('What it covers, owner, lender and notes')}</summary>
+      <details className="policy-more" open={Boolean(reading) || finePrint.length > 0 || undefined}>
+        <summary>{t('What it covers, caveats, owner, lender and notes')}</summary>
         <div>
           <div className="cover-lines">
             {rows.length > 0 && <b>{t('What it covers')}</b>}
@@ -232,12 +238,14 @@ export function PolicyForm({ data, buildingId, task, onClose }: { data: Data; bu
                   </select>
                   {r.pays === 'amount' ? <input aria-label={t('Amount for {name}', { name: r.name })} inputMode="decimal" pattern={String.raw`[\s$\d.,]*`} value={r.amount} onChange={(e) => change({ amount: e.target.value })} /> : <span />}
                   <button type="button" className="icon" aria-label={t('Remove {name}', { name: r.name })} onClick={() => setRows(rows.filter((_, n) => n !== i))}><X /></button>
+                  {r.pays !== 'no' && <input className="cover-more" aria-label={t('More about {name}', { name: r.name })} placeholder={t('More, such as its own deductible')} maxLength={200} value={r.more} onChange={(e) => change({ more: e.target.value })} />}
                 </div>
               );
             })}
             <datalist id="cover-names">{COVER_NAMES.map((c) => <option key={c} value={t(c)} />)}</datalist>
-            <button type="button" onClick={() => setRows([...rows, { name: '', pays: 'amount', amount: '' }])}>{t('Add something it covers')}</button>
+            <button type="button" onClick={() => setRows([...rows, { name: '', pays: 'amount', amount: '', more: '' }])}>{t('Add something it covers')}</button>
           </div>
+          <CaveatRows list={caveats} found={finePrint} onChange={setCaveats} onPage={(page) => setShown((s) => s && { ...s, page })} />
           <div className="two">
             {field('insured', { label: t('In the name of') })}
             {field('lender', { label: t('Lender') })}

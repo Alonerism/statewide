@@ -357,7 +357,7 @@ export function deleteRepair(id: string) {
 
 // Insurance and dates
 
-type PolicyExtras = 'renewalStartedOn' | 'closedOn' | 'notes' | 'files' | 'insured' | 'lender' | 'covers';
+type PolicyExtras = 'renewalStartedOn' | 'closedOn' | 'notes' | 'files' | 'insured' | 'lender' | 'covers' | 'caveats';
 /** The extras can be left out. They then stay as they were. */
 export type PolicyDraft = Omit<Draft<Policy>, PolicyExtras> & Partial<Pick<Policy, PolicyExtras>>;
 

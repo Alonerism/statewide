@@ -31,9 +31,9 @@ export async function loadSample(db: Db, d: Data) {
     // Newest first, so the policy that a renewal points to is already there.
     for (const p of [...d.policies].sort((a, b) => b.startsOn.localeCompare(a.startsOn)))
       await tx.query(
-        `insert into policies (id, building_id, kind, company, policy_number, contact, premium, coverage_limit, deductible, starts_on, ends_on, renewed_by_id, renewal_started_on, closed_on, notes, insured, lender, covers)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
-        [p.id, p.buildingId, p.kind, p.company, p.policyNumber, p.contact, p.premium, p.limit, p.deductible, p.startsOn, p.endsOn, p.renewedById, p.renewalStartedOn, p.closedOn, p.notes, p.insured ?? '', p.lender ?? '', JSON.stringify(p.covers ?? [])]);
+        `insert into policies (id, building_id, kind, company, policy_number, contact, premium, coverage_limit, deductible, starts_on, ends_on, renewed_by_id, renewal_started_on, closed_on, notes, insured, lender, covers, caveats)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+        [p.id, p.buildingId, p.kind, p.company, p.policyNumber, p.contact, p.premium, p.limit, p.deductible, p.startsOn, p.endsOn, p.renewedById, p.renewalStartedOn, p.closedOn, p.notes, p.insured ?? '', p.lender ?? '', JSON.stringify(p.covers ?? []), JSON.stringify(p.caveats ?? [])]);
     for (const r of d.reminders)
       await tx.query('insert into reminders (id, building_id, title, due_on, every_months, done_on, closed) values ($1, $2, $3, $4, $5, $6, $7)',
         [r.id, r.buildingId, r.title, r.dueOn, r.everyMonths, r.doneOn, r.closed]);

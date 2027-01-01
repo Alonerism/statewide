@@ -149,7 +149,7 @@ export async function answer({ client, model }: Helper, data: Data, q: z.infer<t
       description: 'The current insurance policies, and which expected kinds are missing.',
       inputSchema: z.object({ building: z.string().optional() }),
       run: (i) => give({
-        policies: currentPolicies(data, i.building && building(i.building).id).map((p) => ({ building: nameOf(p.buildingId), kind: p.kind, company: p.company, yearly_cost: p.premium, pays_up_to: p.limit, deductible: p.deductible, policy_number: p.policyNumber, agent: readAgent(p.contact).name, covers: p.covers, page: `insurance-policy-${p.id}`, starts: p.startsOn, ends: p.endsOn, state: { late: 'ended', soon: 'renew soon', ok: 'fine' }[levelOf(p, now)], renewal_started: Boolean(p.renewalStartedOn) })),
+        policies: currentPolicies(data, i.building && building(i.building).id).map((p) => ({ building: nameOf(p.buildingId), kind: p.kind, company: p.company, yearly_cost: p.premium, pays_up_to: p.limit, deductible: p.deductible, policy_number: p.policyNumber, agent: readAgent(p.contact).name, covers: p.covers, caveats: p.caveats, page: `insurance-policy-${p.id}`, starts: p.startsOn, ends: p.endsOn, state: { late: 'ended', soon: 'renew soon', ok: 'fine' }[levelOf(p, now)], renewal_started: Boolean(p.renewalStartedOn) })),
         missing: data.buildings.filter((b) => !i.building || b.id === i.building).map((b) => ({ building: b.name, kinds: missingKinds(data, b.id) })).filter((m) => m.kinds.length),
       }),
     }),
