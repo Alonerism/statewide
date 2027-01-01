@@ -151,7 +151,7 @@ export interface Notice {
   subject: string;
   text: string;
   /** One line, for a text message. */
-  short?: string;
+  short: string;
 }
 
 /**
@@ -181,6 +181,7 @@ export function policyNotices(data: Data, now: Day = today(), days = data.update
       daysLeft,
       subject: `${codeName(building)}: ${p.kind.toLowerCase()} insurance ${ends}`,
       text: lines.filter((l) => l !== false).join('\n'),
+      short: `StateWide: ${codeName(building)}, ${p.kind.toLowerCase()} insurance ${ends}, on ${showDay(p.endsOn)}.${p.contact ? ` Agent: ${p.contact}` : ''}`,
     }];
   });
 }

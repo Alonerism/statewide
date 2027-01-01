@@ -189,7 +189,7 @@ describe.skipIf(!base)('sending', () => {
     beforeAll(async () => {
       await db.query('update policies set closed_on = $1', [today()]);
       await db.query(`insert into policies (id, building_id, kind, company, starts_on, ends_on) values ('i1', 'b1', 'Flood', 'Made Up Mutual', $1, $2), ('i2', 'b2', 'Flood', 'Made Up Mutual', $1, $3)`, [addDays(today(), -300), addDays(today(), 25), addDays(today(), 200)]);
-      await ask('o1', 'PUT', '/insurance-updates', { every: 'needed', before: [60, 30, 7], people });
+      await ask('o1', 'PUT', '/insurance-updates', { before: [60, 30, 7], people });
     });
     it('go out by day, to everyone who was picked, once', async () => {
       await sender.warn(new Date(2027, 0, 4, 5));

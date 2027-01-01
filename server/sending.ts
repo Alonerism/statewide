@@ -146,12 +146,12 @@ export function createSender({ db, key, publicUrl, outside: out = outside, pract
         const fresh = due.filter((n) => !rows.some((r) => r.key === n.key));
         if (!fresh.length) continue;
         const link = `${publicUrl.replace(/\/+$/, '')}/#insurance`;
-        const short = fresh.map((n) => n.short ?? n.subject);
+        const short = fresh.map((n) => n.short.replace(/^StateWide: /, ''));
         await send({
           id: randomBytes(12).toString('hex'), channel, about: 'policy', keys: fresh.map((n) => n.key), name: p.name, address, by: null,
           subject: fresh.length === 1 ? fresh[0].subject : `${fresh.length} insurance policies to look at`,
           text: channel === 'email' ? [...fresh.map((n) => n.text), `Open StateWide: ${link}`].join('\n\n')
-            : ['StateWide:', ...short.slice(0, 5), short.length > 5 && `and ${short.length - 5} more`, link].filter(Boolean).join('\n'),
+            : [`StateWide: ${short[0]}`, ...short.slice(1, 5), short.length > 5 && `and ${short.length - 5} more`, link].filter(Boolean).join('\n'),
         });
       }
   }

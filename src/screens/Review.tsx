@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Building2, ChevronLeft, ChevronRight, Download, HardHat, Images } from 'lucide-react';
+import { Building2, ChevronRight, Download, HardHat, Images } from 'lucide-react';
 import type { Data, Repair } from '@/data/types';
-import { money, plural, showDay, today } from '@/lib/dates';
+import { money, monthName, plural, showDay, today } from '@/lib/dates';
 import { titleShown } from '@/lib/problems';
 import { byLabel, byName, codeName, costOf, unitName } from '@/lib/logic';
-import { currentLanguage, say, t } from '@/lib/language';
+import { say, t } from '@/lib/language';
 import { zipShots } from '@/lib/photoFiles';
 import { REPAIR_TYPES, SHORT_TYPES } from '@/lib/repairTypes';
 import {
@@ -15,12 +15,12 @@ import { go } from '@/lib/route';
 import { repairDay } from '@/lib/timeline';
 import { BuildingName } from '@/ui/BuildingName';
 import { Back, Dialog, Status } from '@/ui/bits';
+import { BigPhoto, kindNames } from '@/ui/BigPhoto';
 import { KindIcon, typeIcons } from '@/ui/kind';
 import './review.css';
 
 type Props = { data: Data; pick: ReviewPick; set: (more: Partial<ReviewPick>) => void };
 
-const kindNames: Record<PhotoKind, string> = { before: say('Before'), after: say('After'), receipt: say('Receipt') };
 const periodNames: Record<number, string> = { 0: say('Any time'), 1: say('Last month'), 3: say('Last 3 months'), 12: say('Last 12 months'), 36: say('Last 3 years') };
 const typeName = (id: string) => t(REPAIR_TYPES.find((x) => x.id === id)?.label ?? '');
 /** For the middle of a sentence. */
@@ -141,7 +141,7 @@ function PhotoWall({ data, pick, set }: Props) {
       </div>
       {pick.by === 'date' ? months.map((month) => (
         <section className="album" key={month}>
-          <header><h2>{new Date(`${month}-15T12:00`).toLocaleDateString(currentLanguage() === 'es' ? 'es-US' : 'en-US', { month: 'long', year: 'numeric' })}</h2></header>
+          <header><h2>{monthName(month)}</h2></header>
           {wall(shots.slice(0, limit).filter((s) => s.photo.on.startsWith(month)), (s) => [unitName(data, s.repair.unitId), codeName(s.building)].join(', '))}
         </section>
       )) : pick.building ? (
@@ -169,36 +169,6 @@ function PhotoWall({ data, pick, set }: Props) {
       {(pick.by === 'date' || pick.building) && shots.length > limit && <button className="more" onClick={() => setLimit(limit + PAGE)}>{pick.by === 'date' ? t('Show older photos') : t('Show more photos')}</button>}
       {open !== null && ordered[open] && <BigPhoto data={data} shots={ordered} all={all} at={open} onAt={setOpen} />}
     </>
-  );
-}
-
-/** One picture with its story, and the other pictures of the same job under it. */
-function BigPhoto({ data, shots, all, at, onAt }: { data: Data; shots: Shot[]; all: Shot[]; at: number; onAt: (at: number | null) => void }) {
-  const [other, setOther] = useState<Shot | null>(null);
-  const s = other ?? shots[at];
-  const order = { before: 0, after: 1, receipt: 2 };
-  const same = all.filter((x) => x.repair.id === s.repair.id).sort((a, b) => order[a.kind] - order[b.kind] || a.photo.on.localeCompare(b.photo.on));
-  const move = (to: number) => { setOther(null); onAt(to); };
-  const cost = costOf(s.repair);
-  return (
-    <Dialog title={titleShown(s.repair.title)} onClose={() => onAt(null)}>
-      <div className="big-photo" onKeyDown={(e) => { if (e.key === 'ArrowLeft' && at > 0) move(at - 1); if (e.key === 'ArrowRight' && at < shots.length - 1) move(at + 1); }}>
-        <img className="full" src={s.photo.url} alt={`${t(kindNames[s.kind])}, ${showDay(s.photo.on)}`} />
-        <div className="turn">
-          <button className="icon" aria-label={t('Previous photo')} disabled={at === 0} onClick={() => move(at - 1)}><ChevronLeft /></button>
-          <span aria-live="polite"><b>{t(kindNames[s.kind])}</b>, {showDay(s.photo.on)}</span>
-          <button className="icon" aria-label={t('Next photo')} disabled={at === shots.length - 1} onClick={() => move(at + 1)}><ChevronRight /></button>
-        </div>
-        {same.length > 1 && (
-          <div className="strip" role="group" aria-label={t('Photos of the same repair')}>
-            {same.map((x) => <button key={x.photo.id} aria-pressed={x.photo.id === s.photo.id} onClick={() => setOther(x)}><img src={x.photo.url} alt="" /><small>{t(kindNames[x.kind])}</small></button>)}
-          </div>
-        )}
-        <p>{codeName(s.building)}, {unitName(data, s.repair.unitId)}{s.worker && `. ${t('Worker')}: ${s.worker}`}{cost !== null && `. ${t('Material')}: ${money(cost)}`}.</p>
-        {s.repair.workDone && <p className="facts">{s.repair.workDone}</p>}
-        <a className="button" href={`#repair-${s.repair.id}`}>{t('Open this repair')}</a>
-      </div>
-    </Dialog>
   );
 }
 

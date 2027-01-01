@@ -4,7 +4,9 @@ import { sampleData } from '@/data/sample';
 import type { Building } from '@/data/types';
 import { isScan, type Paper } from './paper';
 import { readPdf } from './pdf';
-import { datesIn, passages, readPolicy, type PolicyReading } from './readPolicy';
+import { caveatsIn } from './caveats';
+import { COVER_MEANING } from './coverWords';
+import { COVER_NAMES, datesIn, passages, readPolicy, type PolicyReading } from './readPolicy';
 
 /** Made-up papers, laid out like the ones that insurance companies send. */
 const paper = (name: string) => readPdf(new Uint8Array(readFileSync(`src/lib/papers/${name}.pdf`)));
@@ -30,6 +32,21 @@ describe('reading a policy', () => {
       ['Equipment breakdown', 'included'], ['Water and sewer backup', 25_000], ['Earthquake', 'no'], ['Flood', 'no'],
     ]);
   });
+  it('keeps what stands beside an amount, when a heading says what it is', async () => {
+    const { covers } = await read('property');
+    expect(covers.filter((c) => c.more).map((c) => [c.name, c.more])).toEqual([
+      ['Building', 'Deductible $10,000. Replacement cost'], ['Contents', 'Deductible $10,000. Actual cash value'], ['Lost rent', 'Deductible 72 hours. 12 months'], ['Water and sewer backup', 'Deductible $2,500'],
+    ]);
+  });
+  it('offers whole sentences of the fine print, and nothing from a page without any', async () => {
+    expect(caveatsIn(await paper('property'))).toEqual([
+      { page: 2, text: 'Vacancy: If the building is vacant for more than 60 days before a loss, we pay 15 percent less, and nothing for vandalism, theft or sprinkler leakage.' },
+      { page: 2, text: 'We do not pay for water damage caused by a leak that goes on for 14 days or more.' },
+      { page: 2, text: 'You must give us prompt notice of a loss.' },
+    ]);
+    expect(caveatsIn(await paper('certificate'))).toEqual([]);
+  });
+  it('explains everything it can name', () => expect(Object.keys(COVER_MEANING).sort()).toEqual([...COVER_NAMES].sort()));
   it('reads a certificate, where the headings stand above the answers', async () => {
     const r = await read('certificate');
     expect(values(r)).toEqual({

@@ -1,41 +1,41 @@
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { CalendarClock, ClipboardCheck, DoorOpen, Plus, Wrench, type LucideIcon } from 'lucide-react';
 import type { Data } from '@/data/types';
 import { plural } from '@/lib/dates';
 import { t } from '@/lib/language';
-import { byName, codeName, getAlerts, groupChecks, groupUninsured, leaseEnding } from '@/lib/logic';
-import { AlertList } from '@/ui/bits';
+import { byName, getAlerts, groupChecks, groupUninsured, leaseEnding } from '@/lib/logic';
 import { BuildingName } from '@/ui/BuildingName';
 import { vacantIn } from '@/ui/UnitRows';
 import { Facade, Key, Sky } from '@/ui/Facade';
+import { NeedsBoard } from '@/ui/NeedsBoard';
 import { NotifyMe, UrgentNow } from '@/ui/UrgentNow';
 import { BuildingForm } from '@/ui/forms';
 import '@/ui/home.css';
-
-const SHOWN = 6;
 
 /** The most buildings side by side. More of them stand in rows of about the same length. */
 const SIDE_BY_SIDE = 9;
 
 export function Home({ data }: { data: Data }) {
   const [adding, setAdding] = useState(false);
-  const [all, setAll] = useState(false);
-  const alerts = groupChecks(groupUninsured(getAlerts(data)));
-  const now = alerts.filter((a) => a.level === 'late').length;
+  const alerts = groupUninsured(getAlerts(data));
+  const now = groupChecks(alerts).filter((a) => a.level === 'late').length;
   const hour = new Date().getHours();
   const open = data.repairs.filter((r) => r.status !== 'done');
   const street = [...data.buildings].sort(byName);
   const across = Math.max(1, Math.ceil(street.length / Math.max(1, Math.ceil(street.length / SIDE_BY_SIDE))));
   const missing = (across - (street.length % across)) % across;
-  const figures: [number, string, string][] = [
-    [open.length, t(open.length === 1 ? 'open repair' : 'open repairs'), 'repairs'],
-    [open.filter((r) => r.status === 'review').length, t('of them finished, to check'), 'check'],
-    [data.units.filter((u) => !u.tenant).length, t('vacant apartments'), 'apartments-vacant'],
+  const figures: [number, string, string, LucideIcon][] = [
+    [open.length, t(open.length === 1 ? 'open repair' : 'open repairs'), 'repairs', Wrench],
+    [open.filter((r) => r.status === 'review').length, t('of them finished, to check'), 'check', ClipboardCheck],
+    [data.units.filter((u) => !u.tenant).length, t('vacant apartments'), 'apartments-vacant', DoorOpen],
     // Without any lease dates on file, a 0 here would sound like good news.
-    ...(data.units.some((u) => u.leaseEndsOn) ? [[data.units.filter((u) => leaseEnding(u)).length, t('leases ending soon'), 'apartments-ending'] as [number, string, string]] : []),
+    ...(data.units.some((u) => u.leaseEndsOn) ? [[data.units.filter((u) => leaseEnding(u)).length, t('leases ending soon'), 'apartments-ending', CalendarClock] as [number, string, string, LucideIcon]] : []),
   ];
   return (
     <main className="home-page">
+      <nav className="glance" aria-label={t('At a glance')}>
+        {figures.map(([n, label, href, Icon]) => <a key={label} href={`#${href}`}><Icon aria-hidden /><b>{n}</b><span>{label}</span></a>)}
+      </nav>
       <section className="skyline">
         <Sky />
         <header>
@@ -43,9 +43,6 @@ export function Home({ data }: { data: Data }) {
             <h1>{t(hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening')}</h1>
             <p>{now === 1 ? t('1 thing needs you now.') : now ? t('{n} things need you now.', { n: now }) : t('Nothing is urgent right now.')}</p>
           </div>
-          <nav className="glance" aria-label={t('At a glance')}>
-            {figures.map(([n, label, href]) => <a key={label} href={`#${href}`}><b>{n}</b><span>{label}</span></a>)}
-          </nav>
         </header>
         <UrgentNow data={data} />
         <div className="avenue" style={{ '--across': across } as React.CSSProperties} role="group" aria-label={t('Your buildings')}>
@@ -79,12 +76,9 @@ export function Home({ data }: { data: Data }) {
       <section className="todo needs">
         <h2>{t('What needs you')}</h2>
         <NotifyMe />
-        {alerts.length ? <AlertList alerts={all ? alerts : alerts.slice(0, SHOWN)} where={(id) => codeOf(data, id)} /> : <p className="empty">{t('You are all caught up.')}</p>}
-        {alerts.length > SHOWN && <button className="quiet" onClick={() => setAll(!all)}>{all ? t('Show fewer') : t('Show all {n}', { n: alerts.length })}</button>}
+        {alerts.length ? <NeedsBoard data={data} alerts={alerts} /> : <p className="empty">{t('You are all caught up.')}</p>}
       </section>
       {adding && <BuildingForm data={data} onClose={() => setAdding(false)} />}
     </main>
   );
 }
-
-const codeOf = (data: Data, id: string) => codeName(data.buildings.find((b) => b.id === id));

@@ -20,7 +20,7 @@ describe('renewal emails', () => {
     expect([61, 60, 31, 30, 8, 7, 0, -1, -30, -31].map((d) => point(d)[0])).toEqual([undefined, '60', '60', '30', '30', '7', '7', 'ended', 'ended', undefined]);
   });
   it('follows the days that the office picked', () => {
-    const d = { ...data(policy({ endsOn: addDays(NOW, 20) })), updates: { every: 'week' as const, before: [14], people: [] } };
+    const d = { ...data(policy({ endsOn: addDays(NOW, 20) })), updates: { before: [14], people: [] } };
     expect([policyNotices(d, NOW).length, policyNotices(d, addDays(NOW, 6)).length]).toEqual([0, 1]);
   });
   it('gives a renewed term its own keys', () => {
@@ -29,6 +29,7 @@ describe('renewal emails', () => {
   it('says what is ending, and leaves out what is not filled in', () => {
     const [n] = at(23);
     expect(n.subject).toBe('1 · Test House: property insurance ends in 23 days');
+    expect(n.short).toMatch(/^StateWide: 1 · Test House, property insurance ends in 23 days, on .+\./);
     expect(n.text).toContain('on Jan 22, 2027.\n\nInsurance company: Co\nYearly cost: $1,000');
     expect(n.text).not.toMatch(/Agent|false/);
   });

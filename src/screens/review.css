@@ -12,7 +12,7 @@
 .one-building { margin-top: 18px; }
 .one-building + .album > header { border: 0; }
 /* Every filter keeps its place and its size, whatever is picked. */
-.review { min-height: 100vh; }
+main.review { min-height: 100vh; }
 .review .picks.five { display: grid; grid-template-columns: minmax(0, 1.7fr) repeat(4, minmax(0, 1fr)); }
 .picks.five select { text-overflow: ellipsis; }
 .picks.five select:disabled { color: var(--soft); background: #f7f9fd; opacity: 1; }
@@ -23,27 +23,7 @@
 .sorting { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 10px; }
 .sorting .facts { margin: 0; }
 .sorting .ranges { flex: none; }
-.photo-wall { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 20px 16px; }
-.photo-wall button { display: grid; gap: 0; justify-items: start; align-content: start; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 400; text-align: left; line-height: 1.35; }
-.photo-wall button:hover b { color: var(--blue); }
-.photo-wall b, .photo-wall small { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The next picture peeks in, to show that there is more. */
-.photo-wall.row { display: flex; overflow-x: auto; scroll-snap-type: x proximity; padding: 3px 3px 8px; margin: 0 -3px; scrollbar-width: thin; }
-.photo-wall.row li { flex: 0 0 calc((100% - 64px) / 4.3); scroll-snap-align: start; }
-.shot { position: relative; display: block; width: 100%; margin-bottom: 8px; }
-.shot img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 14px; background: var(--blue-soft); }
-.shot .tag { position: absolute; left: 8px; bottom: 8px; background: #fff; color: var(--ink); }
-.shot .tag.kind-after { background: var(--blue); color: #fff; }
-.shot .tag.kind-receipt { background: var(--ink); color: #fff; }
 .review .more { margin-top: 26px; }
-.big-photo { display: grid; gap: 12px; justify-items: start; }
-.big-photo > .full { max-height: 52vh; background: var(--blue-soft); }
-.big-photo .facts { margin: 0; }
-.turn { display: flex; align-items: center; justify-content: space-between; width: 100%; }
-.strip { display: flex; gap: 10px; max-width: 100%; overflow-x: auto; padding: 3px; }
-.strip button { display: grid; flex: none; gap: 2px; min-height: 0; padding: 3px; border-width: 2px; border-color: transparent; font-weight: 400; }
-.strip [aria-pressed='true'] { border-color: var(--blue); }
-.strip img { width: 84px; height: 63px; object-fit: cover; border-radius: 8px; }
 
 .people { margin-top: 18px; }
 .people a, .grid th a { color: var(--blue-dark); }

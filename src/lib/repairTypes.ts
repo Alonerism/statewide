@@ -41,5 +41,5 @@ export const guessType = (title: string): RepairType => words.find(([re]) => re.
 /** What the office chose, or else a guess from the title. */
 export const typeOf = (r: Pick<Repair, 'title' | 'type'>): RepairType => r.type || guessType(r.title);
 
-/** Gives anything the color of a repair's kind: `<li className={`kind-card ${typeClass(r)}`}>`. */
+/** The color of a repair's kind, for an icon or a dot. Never color a whole box or row with it. */
 export const typeClass = (r: { title: string; type?: RepairType | '' }) => `type-${typeOf(r)}`;

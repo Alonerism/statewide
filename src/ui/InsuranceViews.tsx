@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { addressLine, byName, codeName } from '@/lib/logic';
 import { Plus } from 'lucide-react';
 import type { Building, Data, Policy } from '@/data/types';
@@ -97,10 +97,11 @@ export function EndCalendar({ data, onOpen }: View) {
 
 /** One policy, opened from any of the views. */
 export function PolicyDialog({ data, policy: p, onTask, onClose }: { data: Data; policy: Policy; onTask: (t: PolicyTask) => void; onClose: () => void }) {
+  const [typing, setTyping] = useState(false);
   const b = data.buildings.find((x) => x.id === p.buildingId);
   return (
-    <Dialog title={<><KindIcon title={p.kind} kind="insurance" hot={levelOf(p) === 'late'} /><span>{t('{kind} insurance', { kind: t(p.kind) })}<small><BuildingName building={b} /></small></span></>} onClose={onClose} wide>
-      <PolicyDetails data={data} policy={p} onTask={onTask} />
+    <Dialog title={<><KindIcon title={p.kind} kind="insurance" hot={levelOf(p) === 'late'} /><span>{t('{kind} insurance', { kind: t(p.kind) })}<small><BuildingName building={b} /></small></span></>} onClose={onClose} typing={typing} wide>
+      <PolicyDetails data={data} policy={p} onTask={onTask} onTyping={setTyping} />
     </Dialog>
   );
 }
