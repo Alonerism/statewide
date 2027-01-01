@@ -186,6 +186,8 @@ export interface CoverLine {
   name: string;
   amount: number | null;
   covered: boolean;
+  /** Its own deductible, or how it pays, such as "Deductible $10,000. Replacement cost". */
+  more?: string;
 }
 
 export interface Policy {
@@ -212,6 +214,8 @@ export interface Policy {
   /** The bank that has to be told about changes. */
   lender?: string;
   covers?: CoverLine[];
+  /** Fine print worth knowing, one sentence each. */
+  caveats?: string[];
   notes: string;
   files: PolicyFile[];
 }
@@ -225,10 +229,8 @@ export interface UpdatePerson {
   by: 'email' | 'text' | 'both';
 }
 
-/** How often the office wants to hear about insurance, and who gets it. */
+/** When the office is warned that a policy ends, and who gets the warning. */
 export interface InsuranceUpdates {
-  /** 'needed' sends nothing on a fixed day, only the warnings. */
-  every: 'week' | 'month' | 'needed';
   /** Days before a policy ends at which a warning goes out. */
   before: number[];
   people: UpdatePerson[];

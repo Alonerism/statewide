@@ -173,6 +173,16 @@ const COVERS: [RegExp, string][] = [
 ];
 export const COVER_NAMES = COVERS.map(([, n]) => n);
 
+/** What stands beside an amount, such as its own deductible. Only under a heading that says what it is. */
+function besides(paper: Paper, l: Line, cells: Cell[]): string {
+  const above = paper.slice(0, paper.indexOf(l)).filter((x) => x.page === l.page).reverse().slice(0, 20);
+  const said = cells.flatMap((c) => {
+    const title = above.flatMap((x) => x.cells).find((h) => Math.abs(h.x - c.x) < 24 && /^(deductible|ded\.?|valuation|coinsurance|waiting period)$/i.test(h.text.trim()))?.text.trim() ?? '';
+    return !title || c.text.length > 40 ? [] : [/^val/i.test(title) ? c.text : `${/^ded/i.test(title) ? 'Deductible' : title} ${c.text}`];
+  });
+  return said.join('. ');
+}
+
 function coversIn(paper: Paper): CoverLine[] {
   const got = new Map<string, (CoverLine | null)>();
   for (const l of paper)
@@ -189,6 +199,8 @@ function coversIn(paper: Paper): CoverLine[] {
       const line: CoverLine | null = DENIED.test(text) ? { name: title, amount: null, covered: false }
         : n ? { name: title, amount: Number(n), covered: true } : /\bincluded\b/i.test(text) ? { name: title, amount: null, covered: true } : null;
       if (!line) return;
+      const more = line.covered && besides(paper, l, l.cells.slice(i + 1, i + (stop < 0 ? 5 : stop)));
+      if (more) line.more = more;
       const before = got.get(title);
       // Two amounts for one name, such as for two buildings: neither is the answer.
       if (before === undefined) got.set(title, line);
