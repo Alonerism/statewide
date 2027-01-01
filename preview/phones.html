@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Publish this as index.html, next to dist-single/index.html (from `npm run build:preview`) as app.html.
+     VITE_DISPATCHER_NAME in that build puts the dispatcher's real name on both. Keep it out of the repo. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StateWide on three phones</title>
+<meta name="claude:search" content="A clickable simulation of three phones side by side: a building manager, the person who sends out workers, and a repair worker. Report a repair on the first phone and follow it to the next ones until it is closed. White and blue with orange, all made-up data. An app simulator, phone mock-up and work order demo.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+/* StateWide's own look: always light, like the program itself. */
+:root{color-scheme:light;--ink:#0c1f45;--blue:#1557e0;--orange:#ff8a1f;--soft:#4b5b7c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#1557e0;color:var(--ink);font:17px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:26px 20px 44px}
+header{color:#fff}
+h1{margin:0;font-size:clamp(30px,4.4vw,44px);line-height:1.05;font-weight:800;letter-spacing:-.02em}
+header p{margin:8px 0 18px;max-width:64ch}
+button{font:600 16px/1.2 Figtree,system-ui,sans-serif;min-height:46px;padding:0 18px;border:0;border-radius:23px;background:#fff;color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+button.go{background:var(--orange);color:#2b1200}
+#story{background:#fff;border-radius:22px;padding:16px 20px;margin-bottom:22px}
+#story ol{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:0 0 12px;padding:0;list-style:none;font-size:15px;line-height:1.25;color:var(--soft)}
+#story li{border-top:6px solid #d7e2f8;padding-top:7px}
+#story li.done{border-color:var(--blue);color:var(--ink)}
+#story li.now{border-color:var(--orange);color:var(--ink);font-weight:600}
+#next{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+#next p{margin:0;flex:1 1 300px}
+#next .quiet{background:#e8effd}
+nav{display:none;gap:6px;margin-bottom:14px}
+nav button{flex:1;padding:0 8px;background:#0f43b3;color:#fff}
+nav button[aria-pressed=true]{background:#fff;color:var(--ink)}
+nav button.now::after{content:"";display:inline-block;width:10px;height:10px;margin-left:7px;border-radius:50%;background:var(--orange)}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,393px));gap:26px;justify-content:center}
+h2{margin:0;font-size:22px;line-height:1.2;font-weight:800;color:#fff}
+section>p{margin:2px 0 12px;color:#dfe9ff;min-height:3em}
+.phone{position:relative;height:clamp(560px,calc(100vh - 40px),800px);padding:9px;border-radius:50px;background:#0a1530;transition:box-shadow .2s}
+section.now .phone{box-shadow:0 0 0 5px var(--orange)}
+iframe,.texts{display:block;width:100%;height:100%;border:0;border-radius:41px;background:#fff}
+.texts{position:absolute;inset:9px;width:auto;height:auto;overflow-y:auto;padding:22px 14px;background:#fff}
+.texts h3{margin:0 0 14px;font-size:26px;line-height:1.1}
+.texts p{margin:0 0 6px;font-size:14px;color:var(--soft)}
+.sms{display:block;width:100%;height:auto;margin:0 0 18px;padding:12px 15px;border-radius:20px 20px 20px 6px;background:#e9edf5;text-align:left;font-weight:400;line-height:1.4;white-space:pre-line;overflow-wrap:anywhere}
+.sms u{color:var(--blue);font-weight:600}
+.phone.open .texts{display:none}
+.phone .back{display:none;margin-top:0}
+.phone.open.worker iframe{height:calc(100% - 46px);border-radius:0 0 41px 41px}
+.phone.open .back{display:block;width:100%;border-radius:41px 41px 0 0;background:#fff;color:var(--blue);text-align:left;padding-left:24px}
+#call{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);max-width:92vw;padding:12px 20px;border-radius:16px;background:var(--ink);color:#fff;z-index:9}
+#call:empty{display:none}
+footer{margin-top:28px;color:#fff;max-width:70ch}
+footer p{margin:0 0 10px}
+@media(min-width:1060px){#story{position:sticky;top:10px;z-index:5;box-shadow:0 10px 24px -12px #0a1530}.phone{height:clamp(540px,calc(100vh - 170px),800px)}}
+@media(max-width:1059px){nav{display:flex}.row{display:block}section{max-width:411px;margin:auto;position:absolute;visibility:hidden;left:-9999px;width:411px}section.on{position:static;visibility:visible;width:auto}section>p{min-height:0}section h2{display:none}}
+@media(max-width:640px){#story ol{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:480px){main{padding:20px 12px 32px}.phone{padding:5px;border-radius:34px}.texts{inset:5px}iframe,.texts{border-radius:29px}nav button{font-size:15px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>One repair, three phones</h1>
+<p>These phones really work. Report a problem on the manager’s phone, then follow the orange marks until the repair is closed.</p>
+</header>
+<div id="story"><ol></ol><div id="next" aria-live="polite"></div></div>
+<nav aria-label="Phone"></nav>
+<div class="row"></div>
+<footer>
+<p>All buildings, tenants and repairs are made up. Nothing is sent, and reloading the page starts over.</p>
+<p>The office works on a computer, so its two steps are buttons at the top. A real phone can still differ, for example in its camera, keyboard and signal.</p>
+</footer>
+</main>
+<div id="call" role="status"></div>
+<script>
+{
+const $ = (s, at = document) => at.querySelector(s);
+const make = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text ?? '' }, props);
+const steps = ['Manager reports it', 'Office passes it on', 'A worker is picked', 'Worker sends a report', 'Manager says it is fixed', 'Office closes it'];
+const people = [
+	{ id: 'm1', tab: 'Manager', title: 'Building manager', text: 'Sends the problem with photos, and says at the end if it is fixed.' },
+	{ id: 'dispatch', tab: 'Sends workers', title: 'Sends the workers', text: 'Picks who goes, and texts them the job.' },
+	{ id: 'office', tab: 'Worker', title: 'Worker', text: 'Gets a text. The link opens the job, with no app and no password.' },
+];
+let data, first, texts, on = 0, timer;
+const row = $('.row'), nav = $('nav');
+const frames = [];
+people.forEach((p, i) => {
+	const box = make('section');
+	box.append(make('h2', p.title), make('p', p.text));
+	const shell = make('div', '', { className: i === 2 ? 'phone worker' : 'phone' });
+	box.append(shell);
+	row.append(box);
+	const tab = make('button', p.tab, { onclick: () => { on = i; draw(); } });
+	nav.append(tab);
+	frames.push({ ...p, box, shell, tabButton: tab });
+});
+const worker = frames[2];
+const list = make('div', '', { className: 'texts' });
+const back = make('button', '‹ Messages', { className: 'back', onclick: () => worker.shell.classList.remove('open') });
+
+function start() {
+	data = undefined;
+	texts = [];
+	try {
+		Object.keys(localStorage).filter((k) => /^statewide-(draft|job|note)-/.test(k)).forEach((k) => localStorage.removeItem(k));
+	} catch { /* Nothing was kept. */ }
+	frames.forEach((f, i) => {
+		f.frame = make('iframe', '', { name: `phone-${f.id}`, title: `${f.title}, phone`, src: 'app.html#home', allow: 'clipboard-write' });
+		f.shell.classList.remove('open');
+		f.shell.replaceChildren(...(i === 2 ? [back, f.frame, list] : [f.frame]));
+	});
+	on = 0;
+	draw();
+}
+const post = (f, message) => f.frame.contentWindow.postMessage(message, '*');
+const act = (kind, r, more) => post(worker, { kind, id: r.id, ...more });
+const place = (r) => `${data.buildings.find((b) => b.id === r.buildingId).name}, ${data.units.find((u) => u.id === r.unitId)?.label ?? 'whole building'}`;
+
+addEventListener('message', (e) => {
+	const from = frames.find((f) => f.frame?.contentWindow === e.source);
+	const m = e.data;
+	if (!from || !m) return;
+	if (m.kind === 'ready') {
+		if (!data) {
+			data = m.data;
+			const sender = data.dispatchers?.[0]?.name;
+			if (sender) {
+				frames[1].tabButton.textContent = sender.split(' ')[0];
+				frames[1].box.querySelector('h2').textContent = sender;
+			}
+			first = Math.max(...data.repairs.map((r) => r.number));
+			const old = data.repairs.find((r) => r.status === 'scheduled' && r.toldOn && r.photos.length);
+			if (old) texts = [{ id: old.id, to: old.worker, text: `${old.title}\n${place(old)}\n${old.details}` }];
+		}
+		post(from, { kind: 'data', data });
+	}
+	if (m.kind === 'data') {
+		data = m.data;
+		// Told by phone or with a copied message: the worker still needs the job on their phone.
+		data.repairs.filter((r) => r.number > first && r.status === 'scheduled' && r.toldOn && !texts.some((t) => t.id === r.id))
+			.forEach((r) => texts.unshift({ id: r.id, to: r.worker, text: `${r.title}\n${place(r)}\n${r.details}` }));
+		frames.forEach((f) => f !== from && post(f, { kind: 'data', data }));
+	}
+	if (m.kind === 'send') {
+		const ids = [...m.text.matchAll(/#job-([\w-]+)/g)].map((x) => x[1]);
+		if (ids.length) {
+			m.text.split(/\n\n(?=[^]*#job-)/).forEach((t, i) => {
+				const r = data.repairs.find((x) => x.id === ids[i]);
+				if (r) texts.unshift({ id: r.id, to: r.worker, text: t.replace(/https?:\S+/, '').trim() });
+			});
+			worker.shell.classList.remove('open');
+		} else {
+			$('#call').textContent = m.how === 'tel' ? `A real phone would now call ${m.to}.` : `A real phone would now write to ${m.to}.`;
+			clearTimeout(timer);
+			timer = setTimeout(() => { $('#call').textContent = ''; }, 3500);
+		}
+	}
+	draw();
+});
+
+/** Which step the repair is at, whose turn it is, and what they do. */
+function turn(r) {
+	if (!r) return [0, 0, 'Start on the manager’s phone: tap “Report a problem”.'];
+	if (r.status === 'new') return [1, -1, r.sentBack ? 'It is open again. The office passes it on once more.' : 'The office sees the new request on its computer.', [['Pass it on', () => act('pass', r)]]];
+	if (r.status === 'scheduled' && !(r.worker && r.toldOn)) return [2, 1, r.worker ? `Now send the job to ${r.worker} with the blue button.` : 'Find it on the second phone, pick a worker, then send it with the blue button.'];
+	if (r.status === 'scheduled') return [3, 2, r.stuck ? `${r.worker} can’t finish yet: ${r.stuck}` : 'Open the text on the worker’s phone, and send the report.'];
+	if (r.status === 'review' && !r.managerSays) return [4, 0, 'The manager opens the request and answers “Is it fixed?”.'];
+	if (r.status === 'review') return r.managerSays === 'yes'
+		? [5, -1, 'The manager says it is fixed. The office closes it.', [['Close it', () => act('close', r)]]]
+		: [5, -1, 'The manager says it is not fixed, so the office keeps it open.', [['Keep it open', () => act('back', r, { reason: r.notes.at(-1)?.text ?? 'The manager says it is not fixed' })]]];
+	return [6, -1, 'Closed. All of it is now in the history of the apartment or building.'];
+}
+
+function draw() {
+	const r = data?.repairs.filter((x) => x.number > first).sort((a, b) => b.number - a.number)[0];
+	const [at, who, text, buttons = []] = turn(r);
+	$('#story ol').replaceChildren(...steps.map((s, i) => make('li', s, { className: i < at ? 'done' : i === at ? 'now' : '' })));
+	const p = make('p');
+	if (r) p.append(make('b', `${r.title}, ${place(r)}. `));
+	p.append(text);
+	$('#next').replaceChildren(p, ...buttons.map(([name, onclick]) => make('button', name, { onclick, className: 'go' })), make('button', 'Start over', { onclick: start, className: 'quiet' }));
+	frames.forEach((f, i) => {
+		f.box.className = `${i === on ? 'on' : ''} ${i === who ? 'now' : ''}`;
+		f.tabButton.className = i === who ? 'now' : '';
+		f.tabButton.setAttribute('aria-pressed', i === on);
+	});
+	list.replaceChildren(make('h3', 'Messages'), ...texts.flatMap((t) => {
+		const b = make('button', `${t.text}\n`, { className: 'sms', onclick: () => { post(worker, { kind: 'open', route: `worker-${t.id}` }); worker.shell.classList.add('open'); } });
+		b.append(make('u', 'Open the job'));
+		return [make('p', `From StateWide, to ${t.to}`), b];
+	}));
+}
+start();
+}
+</script>
+</body>
+</html>

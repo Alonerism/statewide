@@ -1,0 +1,8 @@
+.directions { display: flex; align-items: center; gap: 12px; min-height: 56px; margin-bottom: 18px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 16px; color: var(--ink); text-decoration: none; }
+.directions:hover { background: var(--blue-soft); }
+.directions svg { flex: none; color: var(--blue); }
+.directions small { display: block; color: var(--soft); font-size: 15px; }
+.directions .go { color: var(--blue-dark); text-decoration: underline; text-underline-offset: 3px; }
+.done-by { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; }
+.done-by button { min-height: 44px; }
+.card > .not-today { justify-self: center; min-height: 44px; margin: -6px 0 -12px; padding: 0 12px; color: var(--soft); font-size: 15.5px; font-weight: 500; }

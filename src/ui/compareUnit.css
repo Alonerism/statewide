@@ -1,0 +1,29 @@
+/* One apartment beside the others in its building. */
+.beside-others { display: grid; gap: 22px; }
+.beside-others > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
+.beside-others > header select { width: auto; }
+.versus { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.versus button { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; justify-items: start; align-content: start; gap: 0; padding: 16px 18px 18px; border: 2px solid var(--line); border-radius: 20px; background: #fff; color: var(--ink); text-align: left; }
+.versus button:hover { border-color: #9dbdf3; background: #fff; }
+.versus button[aria-pressed='true'] { border-color: var(--blue); background: #f4f8ff; }
+.versus-name { display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 15px; }
+.versus-name svg { color: var(--blue); }
+.versus strong { margin: 6px 0 10px; font-size: 32px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; }
+.versus-bar { display: block; width: 100%; height: 8px; margin-bottom: 4px; border-radius: 4px; background: #e9eef8; }
+.versus-bar em { display: block; height: 100%; border-radius: 4px; background: #8fa0bf; }
+.versus-bar.mine em { background: var(--blue); }
+.versus small { margin-top: 6px; font-weight: 500; }
+.versus-says { margin-top: 10px; padding: 3px 11px; border-radius: 12px; background: var(--blue-soft); color: var(--blue-dark); font-size: 14.5px; font-weight: 650; }
+.painted { padding: 20px 22px 18px; border-radius: 22px; background: #f4f8ff; overflow-x: auto; }
+.painted .facade { --wall: #dbe5f6; --trim: #b7c7e3; margin-top: 10px; }
+.painted .wall { background: var(--wall); }
+.painted .shade { box-shadow: none; }
+.painted .street { height: 26px; }
+.painted .street i { display: none; }
+.painted .this-one { outline: 4px solid var(--ink); outline-offset: 2px; z-index: 1; }
+.scale { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 16px; font-size: 14.5px; color: var(--soft); }
+.scale > i { width: 26px; height: 14px; border: 1px solid #c5d4ef; border-radius: 3px; }
+.scale span:first-child { margin-right: 6px; }
+.scale i + span { margin-left: 6px; }
+.scale .this-key { display: inline-flex; align-items: center; gap: 8px; margin-left: 20px; }
+.this-key i { width: 18px; height: 16px; border: 3px solid var(--ink); border-radius: 4px; }

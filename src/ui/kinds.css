@@ -1,0 +1,33 @@
+/* One color for each kind of repair, on every page. Orange stays for what needs the office, so no kind uses it.
+   Put type-water (and so on, see typeClass) on anything, then use --type, --type-soft and --type-deep in it. */
+.type-water { --type: #1557e0; --on-type: #fff; }
+.type-heat { --type: #c2185b; --on-type: #fff; }
+.type-power { --type: #e0a800; --on-type: var(--ink); }
+.type-appliance { --type: #6a4ce2; --on-type: #fff; }
+.type-door { --type: #00b894; --on-type: var(--ink); }
+.type-shell { --type: #008a17; --on-type: #fff; }
+.type-other { --type: #6d7b95; --on-type: #fff; }
+:is(.type-water, .type-heat, .type-power, .type-appliance, .type-door, .type-shell, .type-other) {
+  --type-soft: color-mix(in srgb, var(--type) 13%, #fff);
+  --type-deep: color-mix(in srgb, var(--type) 68%, var(--ink));
+}
+.kind.kind-colored { background: var(--type-soft); color: var(--type-deep); }
+/* A plain box for one repair. Only its icon has the color of the kind: whole boxes in color were too much (the office, January 2027). */
+.kind-card { border: 1.5px solid var(--line); border-radius: 14px; background: #fff; }
+
+/* The office's own number for a building, before its name or on a line above it. */
+.b-name.stacked { display: inline-grid; justify-items: start; gap: 5px; }
+.b-code { display: inline-block; margin-right: 7px; padding: 0 7px; border-radius: 7px; background: var(--blue); color: #fff; font-size: .84em; font-weight: 750; line-height: 1.55; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.b-name.stacked .b-code { margin: 0; }
+
+/* Each kind with its total, a line, and the total of the totals. */
+.sum-up { width: 100%; max-width: 560px; margin-top: 24px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sum-up th, .sum-up td { padding: 7px 0; text-align: right; font-weight: 400; white-space: nowrap; }
+.sum-up th { width: 100%; text-align: left; font-weight: 600; }
+.sum-up th > span { display: inline-flex; align-items: center; gap: 10px; }
+.sum-up td { padding-left: 26px; }
+.sum-up .kind { width: 32px; height: 32px; border-radius: 10px; }
+.sum-up .kind svg { width: 17px; height: 17px; }
+.sum-up tfoot :is(th, td) { padding-top: 13px; border-top: 2.5px solid var(--ink); font-size: 20px; font-weight: 800; }
+.sum-up tbody tr:last-child > * { padding-bottom: 13px; }
+.sum-up caption { margin-top: 8px; caption-side: bottom; text-align: left; color: var(--soft); font-size: 14.5px; }

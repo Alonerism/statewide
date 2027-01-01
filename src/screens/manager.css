@@ -1,0 +1,28 @@
+/* The manager's phone. The shared parts are in styles.css. */
+.ask { gap: 10px; margin-top: 10px; padding: 16px; }
+.ask > a { display: grid; color: var(--ink); text-decoration: none; }
+.ask > a b { font-size: 18px; }
+.ask > p { margin: 0; }
+.ask .big { min-height: 54px; }
+.find-unit { margin-top: 18px; }
+.find-unit input { width: 100%; min-height: 54px; font-size: 18px; }
+.pick > p { margin: 0; color: #fff; }
+
+/* What is wrong, in boxes. Only the picture has the color of its kind. */
+.problem-boxes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.problem-boxes > button { min-height: 64px; padding: 10px 12px; border-radius: 16px; font-size: 16.5px; line-height: 1.25; text-align: center; white-space: normal; }
+.problem-boxes > .own { border-style: dashed; color: var(--blue-dark); }
+.problem-boxes.by-kind > button { display: grid; justify-content: start; align-content: start; justify-items: start; gap: 3px; padding: 14px; text-align: left; }
+.problem-boxes.by-kind .kind { margin-bottom: 7px; }
+.problem-boxes small { color: var(--soft); font-size: 14px; font-weight: 400; line-height: 1.3; }
+.problem-at, .problem-picked { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.problem-at h2 { flex: 1; margin: 0; font-size: 20px; }
+.problem-picked { margin-bottom: 20px; padding: 12px; border: 2px solid var(--blue); border-radius: 18px; }
+.problem-picked b { flex: 1; font-size: 19px; }
+.problem-at .kind, .problem-picked .kind { flex: none; }
+a.all-done { display: flex; margin-top: 28px; min-height: 58px; font-size: 18px; }
+a.all-done { background: var(--blue); border-color: var(--blue); color: #fff; }
+a.all-done:hover { background: var(--blue-dark); }
+/* Just sent: Done is the one thing to press. */
+.phone:has(.all-done) form footer > .primary { min-height: 48px; border-color: var(--line); background: #fff; color: var(--blue-dark); font-size: 16px; }
+@media (hover: none) { .problem-boxes > button:hover { border-color: var(--line); background: #fff; } }

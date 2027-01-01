@@ -1,0 +1,8 @@
+/* A short top floor stands on the roof as a smaller block. */
+.facade { --pad: 14px; }
+.facade.small { --pad: 7px; }
+.facade.large { --pad: 20px; }
+.avenue .facade { --pad: 8px; }
+.crown { width: calc((100% - 2 * var(--pad) + var(--gap)) * var(--share) - var(--gap) + 2 * var(--pad)); margin: 0 auto; }
+.crown .wall { padding-bottom: var(--gap) !important; }
+.facade .roof.ledge { margin-top: 0; }

@@ -1,0 +1,6 @@
+/* The worker's report. A photo button that is left alone in its row fills it. */
+.work-photos > .photo-input { align-content: start; }
+.work-photos > .photo-input:last-of-type:nth-child(odd) { grid-column: 1 / -1; }
+.work-photos > small { grid-column: 1 / -1; margin-top: -6px; }
+.work-numbers { align-items: end; }
+.work-numbers .field label span { display: inline; }

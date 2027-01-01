@@ -1,0 +1,26 @@
+/* Twelve months at a glance. Shared by every page that shows dates. */
+.calendar-head { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 14px; }
+.calendar-head h2 { min-width: 280px; text-align: center; }
+.calendar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.calendar > section { display: grid; align-content: start; gap: 8px; min-height: 150px; padding: 14px; border: 1.5px solid var(--line); border-radius: 16px; }
+.calendar h3 { font-size: 16px; }
+.calendar .quiet-month h3 { color: var(--soft); font-weight: 600; }
+.calendar .this-month { border-color: var(--blue); }
+.due-date { display: flex; align-items: center; gap: 8px; justify-content: flex-start; text-decoration: none; width: 100%; min-height: 54px; padding: 6px 12px; border: 2px solid transparent; border-radius: 12px; background: var(--blue-soft); color: var(--ink); font-weight: 600; text-align: left; line-height: 1.25; }
+.due-date > b { min-width: 26px; font-size: 20px; }
+.due-date small { display: block; color: inherit; font-weight: 400; }
+.overdue { margin-bottom: 18px; }
+.overdue > div { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.overdue .due-date { width: auto; }
+.overdue .due-date > b { font-size: 16px; }
+.due-date:hover { border-color: var(--blue); background: var(--blue-soft); }
+.due-date.soon, .due-date.soon:hover { background: var(--orange-soft); }
+.due-date.late, .due-date.late:hover { background: var(--orange); color: #2b1200; }
+.due-date.soon:hover, .due-date.late:hover { border-color: var(--orange-text); }
+@media (max-width: 900px) { .calendar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .calendar { grid-template-columns: minmax(0, 1fr); }
+  .calendar > section { min-height: 0; }
+  .calendar .quiet-month { display: none; }
+  .calendar-head h2 { min-width: 0; font-size: 18px; }
+}

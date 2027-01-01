@@ -1,0 +1,75 @@
+/* Only what the shared styles lack. Colours come from the shared variables. */
+.rows > li > .policy-panel { display: block; min-height: 0; padding: 0; }
+.rows > li > .policy-panel[hidden] { display: none; }
+.more svg { transition: transform 0.15s; }
+.more[aria-expanded='true'] svg { transform: rotate(180deg); }
+.policy-details { display: grid; gap: 16px; padding: 4px 8px 22px 64px; }
+.policy-details dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
+.policy-details p { max-width: 65ch; }
+.policy-details .check { font-weight: 600; }
+.policy-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.policy-details table .quiet { min-height: 40px; }
+.docs { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; padding: 0; }
+.docs li { display: flex; align-items: center; }
+.doc { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; color: var(--blue-dark); overflow-wrap: anywhere; }
+.changes { margin-top: 0; }
+.changes ul { padding-left: 20px; margin-top: 4px; }
+.closed-policies { margin-top: 8px; }
+.closed-policies summary { min-height: 44px; padding-block: 10px; color: var(--soft); font-weight: 600; cursor: pointer; }
+@media (max-width: 640px) {
+  .rows > li > .policy { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; gap: 2px 14px; }
+  .policy .kind { grid-row: 1 / span 2; align-self: start; margin-top: 4px; }
+  .policy .more { grid-column: 3; grid-row: 1; justify-self: end; }
+  .policy .when { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; text-align: left; }
+  .rows .policy .acts { grid-column: 3; grid-row: 2; flex-basis: auto; padding: 0; }
+  .policy-details { padding-left: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .more svg { transition: none; } }
+
+/* The main insurance page: buildings and agents */
+.insurance .chips a { gap: 8px; }
+.insurance > .chips { margin-bottom: 26px; }
+button.doc { padding: 0; border: 0; background: none; text-decoration: underline; text-align: left; }
+button.doc:hover { background: none; }
+.tile { display: grid; justify-content: start; justify-items: start; align-content: center; gap: 1px; width: 100%; min-height: 72px; padding: 10px 14px; border: 2px solid transparent; border-radius: 14px; background: var(--blue-soft); color: var(--ink); font-weight: 400; text-align: left; line-height: 1.35; }
+.tile:hover { border-color: var(--blue); background: var(--blue-soft); }
+.tile span { display: inline-flex; align-items: center; gap: 4px; font-size: 14.5px; }
+.tile.soon, .tile.soon:hover { background: var(--orange-soft); }
+.tile.late, .tile.late:hover { background: var(--orange); color: #2b1200; }
+.tile.soon:hover, .tile.late:hover { border-color: var(--orange-text); }
+.tile.missing, .tile.missing:hover { border: 2px dashed var(--orange); background: #fff; color: var(--orange-text); }
+.tile.missing svg { width: 16px; height: 16px; }
+.tile.blank { justify-content: center; background: #f7f9fd; color: var(--field); }
+.board { display: grid; gap: 10px; }
+.board-row { display: grid; grid-template-columns: minmax(150px, 1.1fr) repeat(var(--kinds), minmax(140px, 1fr)); gap: 10px; align-items: stretch; }
+.board-row.head { color: var(--soft); font-weight: 600; font-size: 15px; }
+.board-row.head span { padding-left: 14px; }
+.board-row > a { display: grid; align-content: center; text-decoration: none; }
+.board-row > a b { font-size: 17px; }
+.board-row > a:hover b, .agent-building > a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cell { display: grid; gap: 8px; }
+.kind-name { display: none; }
+.board-scroll { overflow-x: auto; padding: 3px; margin: -3px; }
+
+.agents { display: grid; gap: 16px; }
+.agent { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 18px 28px; padding: 22px; border: 1.5px solid var(--line); border-radius: 20px; }
+.agent header p { margin-top: 4px; color: var(--soft); }
+.agent > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); gap: 18px 14px; }
+.agent-building { display: grid; align-content: start; gap: 8px; }
+.agent-building > a { text-decoration: none; }
+
+dialog .policy-details { padding: 0; }
+
+@media (max-width: 640px) {
+  .board { gap: 26px; }
+  .board-row.head { display: none; }
+  .board-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .board-row > a { grid-column: 1 / -1; }
+  .cell { align-content: start; gap: 4px; }
+  .cell.spare { display: none; }
+  .kind-name { display: block; }
+  .insurance .chips { flex-wrap: nowrap; }
+  .insurance .chips a { flex: 1 1 auto; justify-content: center; padding: 0 10px; }
+  .agent { grid-template-columns: minmax(0, 1fr); }
+  .agent > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

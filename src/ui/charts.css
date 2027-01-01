@@ -1,0 +1,87 @@
+/* Repairs over time, and comparisons. The colors of the kinds are in kinds.css. */
+.timeline { --names: 214px; margin: 22px 0 34px; }
+.ranges { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: #f1f5fd; }
+.ranges button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--soft); font-size: 15px; }
+.ranges [aria-pressed='true'] { background: #fff; color: var(--blue-dark); box-shadow: 0 1px 4px #0c214826; }
+.lanes { position: relative; margin-top: 12px; }
+.lines, .axis { padding-left: var(--names); }
+.lines { position: absolute; inset: 0 0 26px; }
+.lines > div { position: relative; height: 100%; }
+.lines i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
+.axis > div { position: relative; height: 26px; font-size: 14px; color: var(--soft); }
+.axis span { position: absolute; top: 5px; transform: translateX(-50%); white-space: nowrap; }
+.axis .now { right: 0; transform: none; font-weight: 650; color: var(--ink); }
+.lane { position: relative; display: grid; grid-template-columns: var(--names) minmax(0, 1fr); align-items: center; min-height: 48px; transition: opacity .15s; }
+.lane.dim { opacity: .3; }
+.lane:has(.on) { z-index: 3; opacity: 1; }
+.lane-name { justify-content: flex-start; gap: 9px; min-height: 44px; padding: 0 8px; margin-left: -8px; border-color: transparent; background: none; color: var(--ink); font-size: 15px; text-align: left; width: fit-content; }
+.lane-name svg { color: var(--type); }
+.lane-name[aria-pressed='true'] { border-color: var(--blue); background: var(--blue-soft); }
+.track { position: relative; height: 48px; }
+.track::before { content: ''; position: absolute; inset: 50% 0 auto; height: 2px; margin-top: -1px; background: var(--type); opacity: .22; }
+.point { position: absolute; top: 0; height: 100%; }
+.point > button { position: absolute; top: 2px; left: -13px; width: 26px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; }
+.point > button > i { display: grid; place-items: center; flex: none; width: 15px; height: 15px; border-radius: 50%; background: var(--type); color: var(--on-type); box-shadow: 0 0 0 2px #fff; font-size: 13px; font-style: normal; font-weight: 750; transition: transform .12s; }
+.point i.many { width: 24px; height: 24px; }
+.point i.pending { background: #fff; border: 4px solid var(--type); color: var(--ink); }
+.point i.many.pending { border-width: 3px; }
+.point.on > button > i { transform: scale(1.2); }
+.point .name { position: absolute; top: 50%; transform: translateY(-50%); padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #fff; color: var(--ink); font-size: 14px; font-weight: 500; line-height: 1.4; }
+.point .name.right { left: 25px; }
+.point .name.left { right: 25px; }
+.tip { position: absolute; z-index: 4; top: 38px; padding-top: 6px; }
+.tip > span { display: grid; padding: 6px; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 14px 36px #0c21482e; }
+.tip a { display: grid; padding: 8px 10px; border-radius: 10px; text-decoration: none; line-height: 1.3; }
+.tip a:hover { background: var(--blue-soft); }
+.tip small { padding-block: 1px; }
+.tip > span > small { padding: 6px 10px; }
+.key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 14.5px; color: var(--soft); }
+.key > span { display: inline-flex; align-items: center; gap: 8px; }
+.key i { flex: none; font-style: normal; }
+.key .ring { width: 15px; height: 15px; border: 4px solid var(--soft); border-radius: 50%; }
+.key .number { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--soft); color: #fff; font-size: 13px; font-weight: 750; }
+.key .dash { width: 0; height: 18px; border-left: 2px dashed var(--soft); }
+.key .block { width: 14px; height: 14px; border-radius: 4px; background: var(--blue); }
+.key .block.other { background: #a9b8d3; }
+
+.compare { display: grid; gap: 14px; }
+.compare > section { margin-top: 20px; }
+.compare h3 { margin-bottom: 8px; }
+.picks { display: flex; flex-wrap: wrap; gap: 10px; }
+.picks select { width: auto; flex: 0 1 260px; }
+.verdict { margin-top: 10px; padding: 22px; border-radius: 20px; background: #f4f8ff; }
+.verdict h2 { text-wrap: balance; }
+.verdict dl { display: flex; flex-wrap: wrap; gap: 14px 44px; margin-top: 16px; }
+.verdict dd { font-size: 34px; line-height: 1.15; font-weight: 800; letter-spacing: -0.02em; color: var(--soft); }
+.verdict .mine dd { color: var(--blue); }
+.verdict .facts { margin-top: 12px; font-size: 14.5px; }
+.bars { list-style: none; padding: 0; }
+.bars li > a { display: grid; grid-template-columns: 260px minmax(0, 1fr); align-items: center; padding: 0 8px; margin: 0 -8px; border-radius: 10px; text-decoration: none; }
+.bars li > a:hover, .bars li > a:hover b { background: #f4f8ff; }
+.rail { --value: 84px; position: relative; display: flex; align-items: center; gap: 8px; height: 44px; padding-right: var(--value); }
+.rail i { flex: none; height: 18px; border-radius: 0 5px 5px 0; background: #a9b8d3; }
+.rail b { position: relative; z-index: 1; flex: none; padding: 0 2px; background: #fff; font-size: 15px; font-variant-numeric: tabular-nums; }
+.rail em { position: absolute; top: 0; bottom: 0; left: calc((100% - var(--value)) * var(--at)); border-left: 2px dashed var(--soft); }
+.bars .mine i { background: var(--blue); }
+.bars li.mine .who { font-weight: 700; }
+.bars .picked i { background: var(--soft); }
+.bars + .key { margin-top: 6px; min-height: 46px; }
+.pairs { margin-top: 6px; }
+.pairs li { display: grid; grid-template-columns: 214px minmax(0, 1fr); padding: 11px 0; border-top: 1px solid var(--line); }
+.pairs li:first-child { border: 0; }
+.pairs .who { grid-row: 1 / 3; display: flex; align-items: center; gap: 9px; }
+.pairs .who svg { color: var(--type); }
+.pairs .rail { grid-column: 2; height: 22px; }
+.pairs .rail i { height: 12px; }
+.pairs .rail:not(.mine) b { font-weight: 500; color: var(--soft); }
+
+@media (max-width: 640px) {
+  .timeline { --names: 0px; }
+  .lane { grid-template-columns: minmax(0, 1fr); padding-top: 4px; }
+  .lane-name { z-index: 1; margin-bottom: -8px; }
+  .lane-name:not([aria-pressed="true"]) { background: #fff; }
+  .bars li > a { grid-template-columns: 124px minmax(0, 1fr); }
+  .pairs li { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+  .pairs .who, .pairs .rail { grid-row: auto; grid-column: 1; }
+  .picks select { flex: 1 1 100%; }
+}
