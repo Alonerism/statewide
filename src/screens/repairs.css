@@ -39,7 +39,7 @@
 .job-card > a { display: flex; gap: 10px; text-decoration: none; }
 .job-card > a:hover b { text-decoration: underline; }
 .job-card > a small { display: block; }
-.job-card .kind { width: 34px; height: 34px; border-radius: 10px; background: #fff; }
+.job-card .kind { width: 34px; height: 34px; border-radius: 10px; }
 .job-card footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 0; font-size: 14.5px; font-weight: 600; }
 .move { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1.5px solid #c5d4ef; border-radius: 10px; background: #fff; color: var(--blue-dark); font-size: 14.5px; }
 .move svg { width: 16px; height: 16px; }
@@ -92,9 +92,9 @@
 .spans button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--ink); white-space: nowrap; }
 .spans [aria-pressed='true'] { background: #fff; color: var(--blue-dark); box-shadow: 0 1px 4px rgb(12 33 72 / 18%); }
 .type-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.type-picks button { min-height: 38px; padding: 0 13px; gap: 8px; border: 1.5px solid color-mix(in srgb, var(--type) 32%, #fff); border-radius: 20px; background: var(--type-soft); color: var(--type-deep); font-size: 15px; }
+.type-picks button { min-height: 38px; padding: 0 13px; gap: 8px; border: 1.5px solid #c5d4ef; border-radius: 20px; background: #fff; color: var(--ink); font-size: 15px; }
 .type-picks button small { color: inherit; }
-.type-picks [aria-pressed='true'] { border-color: var(--type); background: var(--type); color: var(--on-type); }
+.type-picks [aria-pressed='true'] { border-color: var(--blue); background: var(--blue-soft); }
 .type-picks [aria-pressed='true'] i { background: var(--on-type); }
 .found-line { margin: 18px 0 8px; }
 .found-line .link { display: inline-flex; align-items: center; gap: 4px; margin-left: 14px; }
@@ -102,7 +102,7 @@
 .closed-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .closed-table th { padding: 8px 12px; border-bottom: 2px solid var(--blue); color: var(--soft); font-size: 14.5px; font-weight: 650; text-align: left; white-space: nowrap; }
 .closed-table td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: normal; overflow-wrap: break-word; }
-.closed-table td:first-child { width: 36%; box-shadow: inset 5px 0 0 var(--type); }
+.closed-table td:first-child { width: 36%; }
 .closed-table td:first-child > button { display: flex; justify-content: flex-start; gap: 12px; width: 100%; min-height: 0; padding: 0; border: 0; background: none; color: inherit; font-weight: inherit; text-align: left; }
 .closed-table td small { display: block; }
 .closed-table .kind { width: 36px; height: 36px; }
@@ -129,7 +129,7 @@
   .spans button { flex: 1; padding: 0 4px; font-size: 14.5px; }
   .closed-picks select { flex: 1 1 140px; }
   .closed-table thead { display: none; }
-  .closed-table tr { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 10px 0 10px 14px; border-bottom: 1px solid var(--line); box-shadow: inset 5px 0 0 var(--type); }
+  .closed-table tr { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 10px 0 10px 14px; border-bottom: 1px solid var(--line); }
   .closed-table td, .closed-table td:first-child { width: auto; padding: 0; border: 0; box-shadow: none; }
   .closed-table td:first-child, .closed-table td:nth-child(2) { flex: 1 1 100%; }
 }
