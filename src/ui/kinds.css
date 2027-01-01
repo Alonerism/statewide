@@ -12,8 +12,8 @@
   --type-deep: color-mix(in srgb, var(--type) 68%, var(--ink));
 }
 .kind.kind-colored { background: var(--type-soft); color: var(--type-deep); }
-/* A box or row in the color of its kind. */
-.kind-card { border: 1.5px solid color-mix(in srgb, var(--type) 32%, #fff); border-left: 6px solid var(--type); border-radius: 14px; background: var(--type-soft); }
+/* A plain box for one repair. Only its icon has the color of the kind: whole boxes in color were too much (the office, January 2027). */
+.kind-card { border: 1.5px solid var(--line); border-radius: 14px; background: #fff; }
 
 /* The office's own number for a building, before its name or on a line above it. */
 .b-name.stacked { display: inline-grid; justify-items: start; gap: 5px; }
