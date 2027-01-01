@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
-import { ArrowRight, Check as Tick, ChevronDown, Phone, PhoneMissed } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ArrowRight, Check as Tick, ChevronDown, Inbox, MessageSquareText, Phone, PhoneMissed, RotateCcw, Send, type LucideIcon } from 'lucide-react';
 import { LIVE, closeRepair, markMissed, sendBack, updateRepair } from '@/data/store';
-import type { Data, Manager, Photo, Repair } from '@/data/types';
+import type { Data, Day, Manager, Photo, Repair } from '@/data/types';
 import { addDays, money, plural, relative, showDay, today } from '@/lib/dates';
 import { titleShown } from '@/lib/problems';
-import { unitName, callLink } from '@/lib/logic';
+import { callLink, costOf, unitName } from '@/lib/logic';
 import { Field, Form } from '@/ui/bits';
+import { KindIcon } from '@/ui/kind';
 import { Photos } from '@/ui/Photos';
 import { BuildingName } from '@/ui/BuildingName';
 import { toast } from '@/ui/toast';
@@ -32,11 +33,10 @@ function CameBack({ repair: r }: { repair: Repair }) {
   return <p className="bad">{times.length === 1 ? t('Came back once.') : t('Came back {n} times.', { n: times.length })} {t('Last time: {why}', { why: times[times.length - 1].text.slice(BACK.length) })}</p>;
 }
 
-/** What the worker reported, what the manager said, and the two answers: closed, or still open. */
-export function Verdict({ repair: r, onDone }: { repair: Repair; onDone?: () => void }) {
+/** The two answers: closed, or still open. */
+function Verdict({ repair: r, onDone }: { repair: Repair; onDone?: () => void }) {
   const key = `statewide-why-${r.id}`;
   const [reason, setReason] = useKept<string | null>(key, null);
-  const facts = [r.finishedOn && t('finished {when}', { when: relative(r.finishedOn) }), r.cost === null ? t('no material cost given') : t('{cost} in material', { cost: money(r.cost) }), r.hours != null && plural(r.hours, 'hour')].filter(Boolean).join(', ');
   const close = () => {
     if (!closeRepair(r)) return;
     onDone?.();
@@ -45,9 +45,6 @@ export function Verdict({ repair: r, onDone }: { repair: Repair; onDone?: () => 
   return (
     <>
       <CameBack repair={r} />
-      {r.workDone && <p className="reported"><small>{t('What was done')}</small>{r.workDone}</p>}
-      <p className="facts">{r.worker && <><b>{r.worker}</b> <Role worker /> </>}{facts}</p>
-      {r.managerSays && <p><span className={`tag ${r.managerSays === 'yes' ? 'yes' : 'urgent'}`}>{r.managerSays === 'yes' ? t('The manager says it is fixed') : t('The manager says it is not fixed')}</span></p>}
       {reason === null ? (
         <div className="acts even">
           <button className={r.managerSays === 'no' ? undefined : 'primary'} onClick={close}><Tick /> {t('Closed')}</button>
@@ -59,6 +56,55 @@ export function Verdict({ repair: r, onDone }: { repair: Repair; onDone?: () => 
         </Form>
       )}
     </>
+  );
+}
+
+/** Who had the job, one after the other, and when. What nobody wrote down is left out. */
+function Moves({ repair: r }: { repair: Repair }) {
+  const steps: { on: Day | null | undefined; icon: LucideIcon; text: ReactNode }[] = [
+    { on: r.reportedOn, icon: Inbox, text: <>{t(r.reportedBy)} <Role /></> },
+    ...(r.earlier ?? []).map((v) => ({ on: v.on, icon: RotateCcw, text: <>{v.worker && <>{v.worker} <Role worker /><br /></>}<small>{t('First try did not fix it')}</small></> })),
+    ...(r.toldOn ? [{ on: r.toldOn, icon: Send, text: t('Sent out by the office') }] : []),
+    { on: r.finishedOn, icon: Tick, text: r.worker ? <>{r.worker} <Role worker /></> : t('Finished#repair') },
+  ];
+  const says = { '': t('The manager has not answered yet'), yes: t('The manager says it is fixed'), no: t('The manager says it is not fixed') }[r.managerSays || ''];
+  return (
+    <ol className="job-moves">
+      {steps.map((s, i) => <li key={i}><i aria-hidden><s.icon /></i><span>{s.text}</span>{s.on && <time dateTime={s.on}>{showDay(s.on, false)}</time>}</li>)}
+      <li className={`says-${r.managerSays || 'nothing'}`}><i aria-hidden><MessageSquareText /></i><span>{says}</span></li>
+    </ol>
+  );
+}
+
+/** One finished job with all there is to judge it: the photos, what was wrong, what was done and who had it. */
+function JobToCheck({ repair: r, place, others, onDone }: { repair: Repair; place: ReactNode; others: string; onDone: () => void }) {
+  const pictures = picturesOf(r);
+  const cost = costOf(r);
+  return (
+    <article className={`card job-check ${pictures.length ? '' : 'no-pictures'}`} id={`job-${r.id}`}>
+      {pictures.length > 0 && <Photos photos={pictures} />}
+      <div className="job-about">
+        <header>
+          <KindIcon title={r.title} type={r.type} />
+          <div><h3><a href={`#repair-${r.id}`}>{titleShown(r.title)}</a></h3><small>{place}</small></div>
+        </header>
+        <div className="job-sides">
+          <div>
+            {r.details && <p className="reported"><small>{t('What was wrong')}</small>{r.details}</p>}
+            <p className="reported"><small>{t('What was done')}</small>{r.workDone || t('No report')}</p>
+            <dl>
+              <div><dt>{t('Material')}</dt><dd>{cost === null ? t('Not set') : money(cost)}</dd></div>
+              <div><dt>{t('Hours')}</dt><dd>{r.hours ?? t('Not set')}</dd></div>
+              <div><dt>{t('Receipt')}</dt><dd>{r.receipts?.length ? plural(r.receipts.length, 'photo') : t('None#receipt')}</dd></div>
+            </dl>
+          </div>
+          <Moves repair={r} />
+        </div>
+        {!pictures.length && <p className="facts">{t('No photos were sent.')}</p>}
+        {others && <p className="facts">{t('Also manages this building: {names}', { names: others })}</p>}
+        <Verdict repair={r} onDone={onDone} />
+      </div>
+    </article>
   );
 }
 
@@ -169,13 +215,7 @@ export function Check({ data, repairId }: { data: Data; /** The job to start at,
                       {r.status === 'done' && <button className="quiet" onClick={() => reopenCheck(r)}>{t('Undo')}</button>}
                     </article>
                   ) : (
-                    <article className="card" key={r.id} id={`job-${r.id}`}>
-                      <div><h3><a href={`#repair-${r.id}`}>{titleShown(r.title)}</a></h3><small>{place(r)}</small></div>
-                      {others.length > 0 && <p className="facts">{t('Also manages this building: {names}', { names: others.map((o) => [o.name, o.phone].filter(Boolean).join(', ')).join('. ') })}</p>}
-                      <p className="reported"><small>{t('Reported {when}#repair', { when: relative(r.reportedOn) })}</small>{r.details}</p>
-                      {picturesOf(r).length ? <Photos photos={picturesOf(r)} /> : <p className="facts">{t('No photos were sent.')}</p>}
-                      <Verdict repair={r} onDone={() => done(id, [r.id])} />
-                    </article>
+                    <JobToCheck key={r.id} repair={r} place={place(r)} others={others.map((o) => [o.name, o.phone].filter(Boolean).join(', ')).join('. ')} onDone={() => done(id, [r.id])} />
                   );
                 })}
                 {!left.length && nextCall && <button className="primary next-call" onClick={() => goTo(nextCall.id)}>{missedOn(nextCall.id) ? t('Try {name} again', { name: nextCall.m!.name }) : t('Next, call {name}', { name: nextCall.m!.name })} <ArrowRight /></button>}

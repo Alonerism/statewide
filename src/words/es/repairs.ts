@@ -47,19 +47,26 @@ export const repairs: Record<string, string> = {
 
   // Workers
   'Who has what': 'Quién tiene qué',
-  'Drag a job to another worker, or press Move.': 'Arrastre un trabajo a otro trabajador, o presione Mover.',
+  'Drag a job onto the worker who should do it.': 'Arrastre un trabajo al trabajador que debe hacerlo.',
+  'Drop a job here': 'Suelte un trabajo aquí',
+  'No worker any more.': 'Ya no tiene trabajador.',
+  'No worker any more. Tell {before}.': 'Ya no tiene trabajador. Avise a {before}.',
   Free: 'Libre',
-  Move: 'Mover',
-  'Give to': 'Dar a',
-  'Give {title} to': 'Dar {title} a',
   'Visit was {when}': 'La visita era {when}',
   'Now with {who}. Send it to them.': 'Ahora lo tiene {who}. Envíeselo.',
   'Now with {who}. Send it to them, and tell {before}.': 'Ahora lo tiene {who}. Envíeselo y avise a {before}.',
 
   // Calendar
   Visits: 'Visitas',
-  'Earlier month': 'Mes anterior',
-  'Next month': 'Mes siguiente',
+  'Month#span': 'Mes',
+  '2 weeks': '2 semanas',
+  '1 week': '1 semana',
+  Later: 'Después',
+  'How much to show': 'Cuánto mostrar',
+  '{n} without a visit date': '{n} sin día de visita',
+  'Open#visit': 'Abierta',
+  'Late or urgent': 'Atrasada o urgente',
+  'Finished, to check': 'Terminada, por revisar',
   'Drag one onto a day. Jobs without a worker need one first.': 'Arrastre uno a un día. Los trabajos sin trabajador necesitan uno primero.',
   'Visit is now {day}': 'La visita ahora es el {day}',
   'Visit is now {day}. {who} doesn’t know yet.': 'La visita ahora es el {day}. {who} todavía no lo sabe.',
@@ -81,6 +88,10 @@ export const repairs: Record<string, string> = {
   'closed repairs': 'reparaciones cerradas',
 
   // Weekly check
+  'What was wrong': 'Cuál era el problema',
+  'Sent out by the office': 'Enviada por la oficina',
+  'The manager has not answered yet': 'El encargado todavía no ha contestado',
+  'None#receipt': 'Ninguno',
   'No photos were sent.': 'No se enviaron fotos.',
   '{name} put this away {when}': '{name} la guardó {when}',
   'The job is still open.': 'El trabajo sigue abierto.',
