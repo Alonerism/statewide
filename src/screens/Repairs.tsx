@@ -4,7 +4,7 @@ import { addNote, addPhotos, deleteRepair, finishWork, reopenRepair, sendBack, u
 import type { Data, Repair } from '@/data/types';
 import { daysBetween, money, plural, relative, showDay, today } from '@/lib/dates';
 import { noteShown, titleShown } from '@/lib/problems';
-import { codeName, costOf, isStuck, missingFrom, unitName, workersOf, callLink } from '@/lib/logic';
+import { codeName, costOf, isPutAway, isStuck, missingFrom, unitName, workersOf, callLink } from '@/lib/logic';
 import { CorrectRepair, EarlierVisits, TenantThen } from '@/ui/RepairExtras';
 import { REPAIR_TYPES, typeOf, type RepairType } from '@/lib/repairTypes';
 import { KindIcon } from '@/ui/kind';
@@ -29,14 +29,15 @@ import { rich } from '@/ui/words';
 const unfixed = (r: Repair) => r.status === 'review' && r.managerSays === 'no';
 
 /** The visit day went by, the worker is held up, nothing has moved for too long, or the manager says it is not fixed. */
-const needsCall = (r: Repair) => unfixed(r) || r.status === 'scheduled' && (Boolean(r.stuck) || (r.scheduledOn !== null && r.scheduledOn < today()) || isStuck(r));
+const needsCall = (r: Repair) => unfixed(r) || r.status === 'scheduled' && (Boolean(r.stuck) || (isPutAway(r) && !r.toldOn) || (r.scheduledOn !== null && r.scheduledOn < today()) || isStuck(r));
 
 /** Why a job is held up, and who to call about it. */
 function CallAbout({ data, repair: r }: { data: Data; repair: Repair }) {
   const manager = data.managers.find((m) => m.buildingIds.includes(r.buildingId));
   const to = data.dispatchers?.[0];
   const worker = r.worker && { name: r.worker, phone: r.workerPhone || data.workers?.find((w) => w.name === r.worker)?.phone };
-  const [why, who] = unfixed(r) ? [t('The manager says it is not fixed'), manager]
+  const [why, who] = isPutAway(r) && !r.toldOn ? [t('{name} put this away {when}', { name: to?.name ?? t('Someone'), when: relative(r.putAwayOn!) }), to]
+    : unfixed(r) ? [t('The manager says it is not fixed'), manager]
     : r.stuck ? [r.stuck, worker || to]
       : r.scheduledOn && r.scheduledOn < today() ? [t('The visit was {when} and nobody reported back', { when: relative(r.scheduledOn) }), worker || to]
         : r.worker ? [t('No news since {when}', { when: relative(r.toldOn ?? r.reportedOn) }), worker]
@@ -226,7 +227,8 @@ export function RepairPage({ data, repair: r }: { data: Data; repair: Repair }) 
             <>
               <h2>{r.scheduledOn ? t(missed ? '{name} was due {day}' : '{name} is going {day}', { name: r.worker || t('Someone'), day: showDay(r.scheduledOn, false) }) : r.worker ? t('{name} has this job', { name: r.worker }) : t('Waiting for a worker')}</h2>
               {r.stuck && <p className="note back-note"><b>{t('{name} can’t finish yet', { name: r.worker || t('The worker') })}</b><br />{r.stuck}</p>}
-              <p>{missed ? t('The visit date has passed. Was it fixed?') : r.worker ? `${r.toldOn ? t('Sent to {who} {when}#repair', { who: r.worker, when: relative(r.toldOn) }) : t('Not sent to {who} yet#repair', { who: r.worker })}. ${t('You will see it here when it is finished.')}` : to ? t('{name} is picking a worker.', { name: to.name }) : t('You will see it here when the worker reports it finished.')}</p>
+              {(r.worker || missed || !isPutAway(r)) && <p>{missed ? t('The visit date has passed. Was it fixed?') : r.worker ? `${r.toldOn ? t('Sent to {who} {when}#repair', { who: r.worker, when: relative(r.toldOn) }) : t('Not sent to {who} yet#repair', { who: r.worker })}. ${t('You will see it here when it is finished.')}` : to ? t('{name} is picking a worker.', { name: to.name }) : t('You will see it here when the worker reports it finished.')}</p>}
+              {isPutAway(r) && <p className="note">{t('{name} put this away {when}', { name: to?.name ?? t('Someone'), when: relative(r.putAwayOn!) })}. {t('The job is still open.')} <button className="link" onClick={() => updateRepair(r.id, { putAwayOn: null })}>{t('Put it back')}</button></p>}
               {r.worker && !r.toldOn && <SendJob key={`${r.worker}${r.workerPhone}`} data={data} repair={r} />}
               <div className="acts">
                 <button className={r.worker && !r.toldOn ? undefined : 'primary'} onClick={() => setOpen('work')}><Check /> {t('It is finished#repair')}</button>

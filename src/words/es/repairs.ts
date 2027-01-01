@@ -82,4 +82,7 @@ export const repairs: Record<string, string> = {
 
   // Weekly check
   'No photos were sent.': 'No se enviaron fotos.',
+  '{name} put this away {when}': '{name} la guardó {when}',
+  'The job is still open.': 'El trabajo sigue abierto.',
+  'Put it back': 'Devolverlo a la lista',
 };

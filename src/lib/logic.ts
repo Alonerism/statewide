@@ -117,6 +117,9 @@ export const waitingUrgent = (data: Data) =>
 export const isStuck = (r: Repair, now: Day = today()) =>
   r.status === 'scheduled' && r.scheduledOn === null && daysBetween(r.reportedOn, now) >= (r.worker ? SLOW_REPAIR_DAYS : STALE_REPAIR_DAYS);
 
+/** Put away by the person who picks the workers. A worker who can't finish brings the job back. */
+export const isPutAway = (r: Repair) => r.status === 'scheduled' && Boolean(r.putAwayOn) && !r.stuck;
+
 /** True from 60 days before the lease ends, for as long as the tenant is still listed. */
 export const leaseEnding = (u: Unit, now: Day = today()) =>
   u.tenant !== '' && u.leaseEndsOn !== null && daysBetween(now, u.leaseEndsOn) <= LEASE_WARNING_DAYS;

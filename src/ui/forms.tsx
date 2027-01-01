@@ -129,7 +129,7 @@ export function RepairForm({ data, buildingId, unitId, history = false, start, o
 
 /** What a worker reports about a finished job. The worker fills it in from the link, or the office does it for them. */
 export function WorkForm({ repair, submit, store, receiptsSent = 0, suggestions, aside, onSend }: {
-  repair: Pick<Repair, 'worker' | 'workDone' | 'cost' | 'hours'>; submit: string; store?: string; receiptsSent?: number; suggestions?: string[]; aside?: ReactNode; /** `was` is the repair as this form showed it at first. */ onSend: (work: Work, photos: Photo[], was: Partial<Repair>) => Promise<boolean>;
+  repair: Pick<Repair, 'worker' | 'workDone' | 'cost' | 'hours' | 'photos'>; submit: string; store?: string; receiptsSent?: number; suggestions?: string[]; aside?: ReactNode; /** `was` is the repair as this form showed it at first. */ onSend: (work: Work, photos: Photo[], was: Partial<Repair>) => Promise<boolean>;
 }) {
   const w = useWords();
   const [was] = useState<Partial<Repair>>(repair);
@@ -145,12 +145,14 @@ export function WorkForm({ repair, submit, store, receiptsSent = 0, suggestions,
   const [asked, setAsked] = useState(false);
   /** A worker's own name is already known, so it is only a line. */
   const [naming, setNaming] = useState(!store || !repair.worker || text.worker !== repair.worker);
-  const missing = [!text.cost.trim() && w.materials, !text.hours.trim() && w.hours].filter(Boolean);
+  const missing = text.hours.trim() ? '' : w.hours;
+  /** Most managers send one along with the request. Then another one is no use. */
+  const needsBefore = before.length > 0 || !repair.photos.some((p) => !p.after);
   const set = (part: Partial<typeof first>) => setText({ ...text, ...part });
   return (
-    <Form submit={asked && missing.length ? w.sendAnyway : submit} aside={aside} busy={busy ? w.adding : ''} onSubmit={async () => {
+    <Form submit={asked && missing ? w.sendAnyway : submit} aside={aside} busy={busy ? w.adding : ''} onSubmit={async () => {
       setFailed(false);
-      if (store && !asked && missing.length && !repair.workDone) return setAsked(true);
+      if (store && !asked && missing && !repair.workDone) return setAsked(true);
       // In the sample, the kept copy makes room first. It comes back if sending fails.
       if (!LIVE && store) forget(...keys.slice(1));
       const ok = await onSend({ worker: text.worker.trim(), workDone: text.workDone.trim(), cost: num(text.cost), hours: num(text.hours) }, [...before, ...after, ...receipts], was);
@@ -163,23 +165,22 @@ export function WorkForm({ repair, submit, store, receiptsSent = 0, suggestions,
       setReceipts([...receipts]);
       setFailed(true);
     }}>
-      <div className="two pair">
-        <PhotoInput label={w.photoBefore} more={w.more} photos={before} onChange={setBefore} onBusy={setBusy} />
+      <div className="two pair work-photos">
+        {needsBefore && <PhotoInput label={w.photoBefore} more={w.more} photos={before} onChange={setBefore} onBusy={setBusy} />}
         <PhotoInput label={w.photoAfter} more={w.more} after photos={after} onChange={setAfter} onBusy={setBusy} />
+        <PhotoInput label={w.receipt} more={w.more} receipt photos={receipts} onChange={setReceipts} onBusy={setBusy} />
+        {receiptsSent > 0 && <small>{w.receiptSent}</small>}
       </div>
       {store && !(beforeKept && afterKept && receiptsKept) && <p className="bad">{w.noRoom}</p>}
       <Field label={w.done} rows={3} required value={text.workDone} onChange={(workDone) => set({ workDone })} />
-      <Field label={w.hours} type="number" value={text.hours} onChange={(hours) => set({ hours })} wanted={Boolean(store)} />
-      <fieldset className="materials">
-        <legend>{w.materials}</legend>
-        <Field label={w.material} type="number" value={text.cost} onChange={(cost) => set({ cost })} hint={w.materialHint} wanted={Boolean(store)} />
-        <PhotoInput label={w.receipt} more={w.more} receipt photos={receipts} onChange={setReceipts} onBusy={setBusy} />
-        {receiptsSent > 0 && <small>{w.receiptSent}</small>}
-      </fieldset>
+      <div className="two pair work-numbers">
+        <Field label={w.hours} type="number" value={text.hours} onChange={(hours) => set({ hours })} wanted />
+        <Field label={w.material} type="number" value={text.cost} onChange={(cost) => set({ cost })} />
+      </div>
       {naming ? <Field label={w.by} required value={text.worker} onChange={(worker) => set({ worker })} suggestions={suggestions} autoFocus={Boolean(store && repair.worker)} />
         : <p className="done-by">{w.by} <b>{text.worker}</b><button type="button" className="quiet" onClick={() => { set({ worker: '' }); setNaming(true); }}>{w.notYou}</button></p>}
       {!store && <Unusual cost={num(text.cost)} hours={num(text.hours)} />}
-      {asked && missing.length > 0 && <p role="alert" className="note"><b>{w.missing}: {missing.join(', ')}</b><br />{w.addOrSend}</p>}
+      {asked && missing && <p role="alert" className="note"><b>{w.missing}: {missing}</b><br />{w.addOrSend}</p>}
       {failed && <p role="alert" className="bad">{w.failed}</p>}
     </Form>
   );

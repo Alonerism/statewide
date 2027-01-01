@@ -1,5 +1,6 @@
-.materials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0; padding: 0; border: 0; }
-.materials legend { padding: 0; margin-bottom: 8px; font-size: 18px; font-weight: 700; }
-.materials .photo-input { align-content: start; padding-top: 30px; }
-.materials .photo-input .button { padding: 0 10px; }
-.materials > small { grid-column: 1 / -1; }
+/* The worker's report. A photo button that is left alone in its row fills it. */
+.work-photos > .photo-input { align-content: start; }
+.work-photos > .photo-input:last-of-type:nth-child(odd) { grid-column: 1 / -1; }
+.work-photos > small { grid-column: 1 / -1; margin-top: -6px; }
+.work-numbers { align-items: end; }
+.work-numbers .field label span { display: inline; }
