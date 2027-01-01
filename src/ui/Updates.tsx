@@ -5,31 +5,26 @@ import type { InsuranceUpdates, UpdatePerson } from '@/data/types';
 import { NOTICE_DAYS } from '@/lib/insurance';
 import { Dialog, Field, Form } from './bits';
 import { toast } from './toast';
-import { say, t } from '@/lib/language';
+import { t } from '@/lib/language';
 
-const EVERY: { id: InsuranceUpdates['every']; label: string; more: string }[] = [
-  { id: 'week', label: say('Every week'), more: say('Monday morning, with what ends soon and what is missing.') },
-  { id: 'month', label: say('Every month'), more: say('On the 1st, with what ends soon and what is missing.') },
-  { id: 'needed', label: say('Only when something needs you'), more: say('No fixed day. Only the warnings below.') },
-];
 const DAYS = [90, 60, 30, 14, 7];
 
+const who = (u: InsuranceUpdates) => (u.people.length === 1 ? u.people[0].name : t('{n} people', { n: u.people.length }));
 export const updatesLine = (u: InsuranceUpdates | undefined) =>
-  !u || !u.people.length ? t('Choose how often, and who gets them') : t('{often}, to {people}', { often: t(EVERY.find((e) => e.id === u.every)!.label), people: u.people.length === 1 ? u.people[0].name : t('{n} people', { n: u.people.length }) });
+  !u || !u.people.length ? t('Choose when, and who gets them') : !u.before.length ? t('Only after it ended, to {people}', { people: who(u) }) : t('{days} days before, to {people}', { days: [...u.before].sort((a, b) => b - a).join(', '), people: who(u) });
 
 const blank = (more: Partial<UpdatePerson> = {}): UpdatePerson => ({ id: newId(), name: '', email: '', phone: '', by: 'email', ...more });
 
-/** How often the office hears about insurance, and who gets it. Nothing is sent yet, and it says so. */
+/** When the office is warned that a policy ends, and who gets the warning. Nothing is sent yet, and it says so. */
 export function UpdatesForm({ updates, onClose }: { updates: InsuranceUpdates | undefined; onClose: () => void }) {
   const { users } = useSession();
-  const [every, setEvery] = useState(updates?.every ?? 'week');
   const [before, setBefore] = useState(updates?.before ?? NOTICE_DAYS);
   const [people, setPeople] = useState<UpdatePerson[]>(updates?.people.length ? updates.people : [blank()]);
   const change = (id: string, next: Partial<UpdatePerson>) => setPeople(people.map((p) => (p.id === id ? { ...p, ...next } : p)));
   const known = users.filter((u) => u.role === 'office' && u.active && u.email && !people.some((p) => p.email === u.email));
 
   const save = () => {
-    saveUpdates({ every, before: [...before].sort((a, b) => b - a), people: people.map((p) => ({ ...p, name: p.name.trim(), email: p.by === 'text' ? '' : p.email.trim(), phone: p.by === 'email' ? '' : p.phone.trim() })) });
+    saveUpdates({ before: [...before].sort((a, b) => b - a), people: people.map((p) => ({ ...p, name: p.name.trim(), email: p.by === 'text' ? '' : p.email.trim(), phone: p.by === 'email' ? '' : p.phone.trim() })) });
     toast(t('Saved. Nothing is sent until StateWide is online.'));
     onClose();
   };
@@ -37,12 +32,6 @@ export function UpdatesForm({ updates, onClose }: { updates: InsuranceUpdates | 
     <Dialog title={t('Insurance updates')} onClose={onClose}>
       <p className="note updates-note">{t('Nothing is sent yet. StateWide keeps what you choose here, and starts sending once it is online.')}</p>
       <Form submit={t('Save')} onSubmit={save}>
-        <fieldset className="updates-every">
-          <legend>{t('How often?')}</legend>
-          {EVERY.map((e) => (
-            <label key={e.id}><input type="radio" name="every" checked={every === e.id} onChange={() => setEvery(e.id)} /><span><b>{t(e.label)}</b><small>{t(e.more)}</small></span></label>
-          ))}
-        </fieldset>
         <fieldset>
           <legend>{t('Warn before a policy ends')}</legend>
           <div className="chips">

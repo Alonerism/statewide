@@ -31,6 +31,16 @@ dialog.wide-box:has(.beside-paper) { width: min(1180px, calc(100vw - 24px)); }
 .cover-line { display: grid; grid-template-columns: minmax(0, 1fr) 134px 104px 36px; gap: 6px; }
 .cover-line button.icon { width: 36px; }
 .cover-line input, .cover-line select { padding-inline: 10px; }
+.cover-line .cover-more { grid-column: 1 / -2; min-height: 38px; font-size: 15px; }
+.cover-line:not(:last-of-type) { margin-bottom: 6px; }
+.caveat-rows { display: grid; gap: 8px; }
+.caveat-rows > div:not(.caveat-found) { display: grid; grid-template-columns: minmax(0, 1fr) 36px; gap: 6px; align-items: start; }
+.caveat-rows > div > .icon { width: 36px; }
+.caveat-found { padding: 14px 16px; border-radius: 14px; background: var(--blue-soft); }
+.caveat-found ul { display: grid; margin: 6px 0 0; padding: 0; list-style: none; }
+.caveat-found li { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid #c5d4ef; }
+.caveat-found li span { flex: 1; }
+.caveat-found li .quiet { display: inline; min-height: 0; padding: 0; font-weight: 700; text-decoration: underline; }
 .policy-more { border-top: 1px solid var(--line); padding-top: 6px; }
 .policy-more summary { min-height: 44px; padding-block: 9px; font-weight: 650; color: var(--blue-dark); cursor: pointer; }
 .policy-more > div { display: grid; gap: 18px; padding-top: 8px; }
