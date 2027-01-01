@@ -207,7 +207,7 @@ describe('a finished job', () => {
     const job = sampleData().repairs.find((r) => r.status === 'review' && r.photos.some((p) => p.after))!;
     expect(missingFrom(job)).toEqual([]);
     expect(missingFrom({ ...job, cost: 0, hours: null })).toEqual(['hours']);
-    expect(missingFrom({ ...job, cost: null, photos: [] })).toEqual(['material cost']);
+    expect(missingFrom({ ...job, cost: null, photos: [] })).toEqual([]);
   });
 });
 

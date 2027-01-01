@@ -270,9 +270,9 @@ export function costOf(r: Repair): number | null {
   return all.length ? all.reduce((a, b) => a + b, 0) : null;
 }
 
-/** What the office still wants to know about a finished job. Photos are welcome, but a job without them is complete. */
+/** What the office still wants to know about a finished job. Photos and material cost are welcome, but a job without them is complete. */
 export function missingFrom(r: Repair): string[] {
-  return [r.cost === null && t('material cost'), r.hours == null && t('hours')].filter((x) => x !== false);
+  return r.hours == null ? [t('hours')] : [];
 }
 
 /** All that happened to a building, or to one apartment when unitId is given, newest first. */

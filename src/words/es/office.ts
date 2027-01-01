@@ -115,7 +115,6 @@ export const office: Record<string, string> = {
   'Finished {when}': 'Terminada {when}',
   Finished: 'Terminada',
   '{cost} in material': '{cost} en material',
-  'material cost': 'costo del material',
   'Edit the report': 'Editar el reporte',
   'Finished: {title}': 'Terminado: {title}',
   'Fill this in when the worker calls or texts you instead of using the link.': 'Llene esto si el trabajador le llama o le escribe en vez de usar el enlace.',
