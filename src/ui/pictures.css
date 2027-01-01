@@ -1,0 +1,16 @@
+/* All pictures of one apartment: a folder with a cover, and the box that it opens. */
+.pictures > h3 { font-size: 17px; }
+.pictures > p { margin-top: 4px; color: var(--soft); font-size: 15px; }
+.pictures > button { display: grid; gap: 0; width: 100%; padding: 8px; border-radius: 18px; color: var(--ink); text-align: left; overflow: hidden; }
+.cover { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; overflow: hidden; border-radius: 12px; }
+.cover img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--blue-soft); }
+.cover.of-1 img, .cover.of-3 img:first-child { grid-column: 1 / -1; }
+.pictures-name { display: flex; align-items: center; gap: 12px; padding: 11px 6px 4px; }
+.pictures-name svg { color: var(--blue); }
+.pictures-name b, .pictures-name small { display: block; }
+.pictures-name small { font-weight: 400; }
+.pictures-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.pictures-group { margin-top: 22px; }
+.pictures-group h3 { margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 18px; }
+.pictures-group .photo-wall { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.pictures-more { margin-top: 22px; text-align: center; }

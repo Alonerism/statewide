@@ -4,7 +4,6 @@ import type { Building, Data, Unit } from '@/data/types';
 import { showDay } from '@/lib/dates';
 import { t } from '@/lib/language';
 import { addressLine, byLabel, codeName, unitLight } from '@/lib/logic';
-import { titleShown } from '@/lib/problems';
 import { go } from '@/lib/route';
 import { BuildingName } from '@/ui/BuildingName';
 import { CameFrom } from '@/ui/CameFrom';
@@ -12,6 +11,7 @@ import { CompareUnit } from '@/ui/CompareUnit';
 import { RepairForm, UnitForm } from '@/ui/forms';
 import { History } from '@/ui/History';
 import { Marks } from '@/ui/Marks';
+import { Pictures } from '@/ui/Pictures';
 import { StoryDialog } from '@/ui/Story';
 import { OpenRepairs, UnitFacts, repairsIn, spentOn } from '@/ui/UnitDialog';
 
@@ -32,15 +32,11 @@ function Neighbors({ data, all, unit, compare }: { data: Data; all: Unit[]; unit
   );
 }
 
-const MOST_PHOTOS = 8;
-
 export function UnitPage({ data, building, unit, compare }: { data: Data; building: Building; unit: Unit; compare: boolean }) {
   const [open, setOpen] = useState<'unit' | 'past' | null>(null);
   const [story, setStory] = useState<string | null>(null);
   const repairs = repairsIn(data, unit);
   const now = repairs.filter((r) => r.status !== 'done').sort((a, b) => Number(b.urgent) - Number(a.urgent));
-  /** Those of open repairs already show with the repair itself. */
-  const photos = repairs.filter((r) => r.status === 'done').flatMap((r) => r.photos.map((photo) => ({ photo, repair: r })));
   const all = data.units.filter((u) => u.buildingId === building.id).sort(byLabel);
   const told = repairs.find((r) => r.id === story);
   return (
@@ -63,17 +59,6 @@ export function UnitPage({ data, building, unit, compare }: { data: Data; buildi
             </nav>
             {compare ? <CompareUnit data={data} building={building} unit={unit} /> : (
               <>
-                {photos.length > 0 && (
-                  <section className="snapshots">
-                    <h2>{t('Photos from here')}</h2>
-                    <div>{photos.slice(0, MOST_PHOTOS).map(({ photo, repair }) => (
-                      <button key={photo.id} type="button" onClick={() => setStory(repair.id)}>
-                        <img src={photo.url} alt="" loading="lazy" /><b>{titleShown(repair.title)}</b><small>{t(photo.after ? 'After' : 'Before')}, {showDay(photo.on)}</small>
-                      </button>
-                    ))}</div>
-                    {photos.length > MOST_PHOTOS && <p className="facts">{t('{n} more photos are with their repairs below.', { n: photos.length - MOST_PHOTOS })}</p>}
-                  </section>
-                )}
                 <div className="title"><h2>{t('Repairs in this apartment')}</h2><button className="quiet" onClick={() => setOpen('past')}><Plus /> {t('Add a past repair')}</button></div>
                 <History data={data} buildingId={building.id} unitId={unit.id} />
               </>
@@ -84,6 +69,7 @@ export function UnitPage({ data, building, unit, compare }: { data: Data; buildi
           <UnitFacts unit={unit} spent={spentOn(repairs)} />
           {unit.notes && <p className="unit-note">{unit.notes}</p>}
           <button onClick={() => setOpen('unit')}><Pencil /> {t('Edit')}</button>
+          <Pictures key={`pictures-${unit.id}`} data={data} unit={unit} />
           <Marks key={unit.id} data={data} unit={unit} />
           {!!unit.past?.length && <section className="lived-here"><h3>{t('Who lived here before')}</h3>{unit.past.map((p) => <p key={`${p.name}${p.until}`}>{p.name}<small>{t('until {day}', { day: showDay(p.until) })}</small></p>)}</section>}
         </div>

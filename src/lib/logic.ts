@@ -188,15 +188,22 @@ export const windowWidth = (units: Unit[]) => Math.max(2, ...units.map((u) => u.
 
 /**
  * The rows of a drawn front, so that the whole building fits on one screen: its real floors, or else as many windows side by side as look like a building.
- * A long floor goes in two or three rows, so its numbers stay together.
+ * A long floor goes in two or three rows, so its numbers stay together. So does one over twice as long as another, which would look flat.
  */
 export function frontRows(units: Unit[]): Unit[][] {
   const most = Math.min(LONGEST_ROW, Math.floor(ROOM / (windowWidth(units) + WINDOW_GAP)));
   const inRows = (list: Unit[], each: number) => Array.from({ length: Math.ceil(list.length / each) }, (_, i) => list.slice(i * each, (i + 1) * each));
-  const real = floors(units, Infinity)?.flatMap((floor) => inRows(floor, Math.ceil(floor.length / Math.ceil(floor.length / most))));
+  const levels = floors(units, Infinity);
+  const longest = Math.max(0, ...(levels ?? []).map((floor) => floor.length));
+  const uneven = !!levels && levels.length < 3 && levels[0].length * 2 < longest;
+  const widest = uneven ? Math.min(most, Math.ceil(longest / 2)) : most;
+  const real = levels?.flatMap((floor) => inRows(floor, Math.ceil(floor.length / Math.ceil(floor.length / widest))));
   if (real && real.length <= MOST_ROWS) return real;
   return inRows([...units].sort(byLabel), Math.min(most, Math.max(2, Math.ceil(Math.sqrt(units.length * 1.7)), Math.ceil(units.length / MOST_ROWS))));
 }
+
+/** True when the top floor is much shorter than the rest. It is drawn as a smaller block on the roof. */
+export const hasCrown = (rows: Unit[][]) => rows.length > 1 && rows[0].length * 1.6 < Math.max(...rows.map((r) => r.length));
 
 /** Many buildings have no name of their own and go by their address. This is empty for those, so it isn't shown twice. */
 export const addressLine = (b: Building) => (b.address.trim().toLowerCase() === b.name.trim().toLowerCase() ? '' : b.address);

@@ -3,7 +3,7 @@ import { sampleData } from '@/data/sample';
 import type { Data, Policy, Reminder, Unit } from '@/data/types';
 import { addDays, addMonths, daysBetween, today, twelveMonths } from './dates';
 import { renewalDraft } from './insurance';
-import { addressLine, byName, callLink, codeName, floorOf, floors, frontRows, getAlerts, getHistory, groupChecks, groupUninsured, missingFrom, nextDue, parseUnits, search, unitLight } from './logic';
+import { addressLine, byName, callLink, codeName, floorOf, floors, frontRows, getAlerts, getHistory, groupChecks, groupUninsured, hasCrown, missingFrom, nextDue, parseUnits, search, unitLight } from './logic';
 
 const NOW = '2026-12-30';
 const empty: Data = {
@@ -114,6 +114,13 @@ describe('building front', () => {
     expect(long.map((r) => r.length)).toEqual([14, 14, 12, 14, 14, 12]);
     expect(long[0][0].label).toBe('201');
     expect(floors([])).toBeNull();
+  });
+  it('draws a small top floor as a block on the roof, without mixing floors', () => {
+    const rows = frontRows([...Array.from({ length: 13 }, (_, i) => unit(String(101 + i))), ...['201', '202', '203', '204'].map(unit)]);
+    expect(rows.map((r) => r.length)).toEqual([4, 7, 6]);
+    expect(rows[0][0].label).toBe('201');
+    expect(hasCrown(rows)).toBe(true);
+    expect(hasCrown(frontRows(['101', '102', '201', '202'].map(unit)))).toBe(false);
   });
   it('gives odd labels their own row and keeps the floors', () => {
     expect(floors(['PH1', '101', '102', '201'].map(unit))?.map((r) => r.map((u) => u.label))).toEqual([['PH1'], ['201'], ['101', '102']]);

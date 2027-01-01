@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import type { Building, Data, MarkKind, Unit } from '@/data/types';
 import { t } from '@/lib/language';
-import { WINDOW_GAP, frontRows, unitLight, windowWidth } from '@/lib/logic';
+import { WINDOW_GAP, frontRows, hasCrown, unitLight, windowWidth } from '@/lib/logic';
 import { colorOf, kindsUsed, marksOf, paint } from '@/lib/marks';
 import { titleShown } from '@/lib/problems';
 import { UnitDialog } from './UnitDialog';
+import './facade.css';
 
 /** How high all the floors of a large front may get together, so the whole building is seen at once. */
 const HIGHEST = 290;
@@ -12,6 +13,27 @@ const HIGHEST = 290;
 /** What the colors on buildings and apartments mean. The one place that explains them. Only marks that these units have are named. */
 export function Key({ data, units = data.units, children }: { data: Data; units?: Unit[]; children?: React.ReactNode }) {
   return <p className="legend">{children}<span><i className="occupied" /> {t('occupied')}</span> <span><i className="vacant-unit" /> {t('vacant')}</span> <span><i className="open" /> {t('open repair')}</span> <span><i className="urgent" /> {t('urgent')}</span> {kindsUsed(data, units).map((k) => <span key={k.id}><i style={{ background: colorOf(k).fill }} /> {t(k.name).toLowerCase()}</span>)}</p>;
+}
+
+/** Roof, floors and door. A much shorter top floor stands on the roof as a smaller block. */
+function Walls({ rows, columns, window }: { rows: Unit[][]; columns: number; window: (u: Unit) => React.ReactNode }) {
+  const crown = hasCrown(rows) ? rows[0] : null;
+  const roof = <div className="roof"><i /><i /></div>;
+  return (
+    <>
+      {crown && (
+        <div className="crown" style={{ '--columns': crown.length, '--share': crown.length / columns } as React.CSSProperties}>
+          {roof}
+          <div className="wall"><div className="floor">{crown.map(window)}</div></div>
+        </div>
+      )}
+      {crown ? <div className="roof ledge" /> : roof}
+      <div className="wall">
+        {(crown ? rows.slice(1) : rows).map((row, i) => <div className="floor" key={i}>{row.map(window)}</div>)}
+        <div className="street"><i /></div>
+      </div>
+    </>
+  );
 }
 
 const marked = (marks: { kind: MarkKind }[]) => (marks.length ? 'marked' : '');
@@ -24,11 +46,7 @@ export function Facade({ data, building, small = false }: { data: Data; building
   const width = small ? Math.max(2, Math.min(14, (98 - 3 * (columns - 1)) / columns)) : Math.max(6, Math.min(26, (165 - 9 * (columns - 1)) / columns));
   return (
     <div className={`facade paint-${building.color % 5} ${small ? 'small' : ''}`} style={{ '--columns': columns, '--w': `${width}px` } as React.CSSProperties} aria-hidden>
-      <div className="roof"><i /><i /></div>
-      <div className="wall">
-        {rows.map((row, i) => <div className="floor" key={i}>{row.map((u) => { const marks = marksOf(data, u); return <span key={u.id} className={`window ${unitLight(data, u.id)} ${u.tenant ? '' : 'vacant-unit'} ${marked(marks)}`} style={paint(marks.map((m) => m.kind))} />; })}</div>)}
-        <div className="street"><i /></div>
-      </div>
+      <Walls rows={rows} columns={columns} window={(u) => { const marks = marksOf(data, u); return <span key={u.id} className={`window ${unitLight(data, u.id)} ${u.tenant ? '' : 'vacant-unit'} ${marked(marks)}`} style={paint(marks.map((m) => m.kind))} />; }} />
     </div>
   );
 }
@@ -55,11 +73,7 @@ export function Front({ data, building, look }: { data: Data; building: Building
   };
   return (
     <div className={`facade large paint-${building.color % 5}`} style={{ '--columns': columns, '--h': `${height}px`, '--min': `${windowWidth(units)}px`, '--gap': `${gap}px` } as React.CSSProperties}>
-      <div className="roof"><i /><i /></div>
-      <div className="wall">
-        {rows.map((row, i) => <div className="floor" key={i}>{row.map(window)}</div>)}
-        <div className="street"><i /></div>
-      </div>
+      <Walls rows={rows} columns={columns} window={window} />
       {chosen && <UnitDialog key={chosen.id} data={data} unit={chosen} onClose={() => setShown('')} />}
     </div>
   );
