@@ -20,3 +20,33 @@
 .job-photos { display: inline-flex; flex: none; align-items: center; gap: 4px; }
 .call > header .who .role { display: inline-block; }
 .job-photos img { width: 46px; height: 46px; object-fit: cover; border-radius: 9px; background: var(--blue-soft); }
+
+/* A job to check: photos on the left, all about it beside them */
+.call .job-check { grid-template-columns: 300px minmax(0, 1fr); gap: 24px; padding: 20px; }
+.call .job-check.no-pictures { grid-template-columns: minmax(0, 1fr); }
+.job-check > .photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 10px; }
+.job-check > .photos > button { grid-template-columns: minmax(0, 1fr); justify-items: stretch; width: 100%; text-align: left; }
+.job-check > .photos > button > img { width: 100%; height: 130px; }
+.facts + .call.folded { margin-top: 16px; }
+.job-check > .photos > button:last-of-type:nth-of-type(odd) { grid-column: 1 / -1; }
+.job-check > .photos > button:last-of-type:nth-of-type(odd) > img { height: 180px; }
+.job-about { display: grid; align-content: start; gap: 16px; }
+.job-about > header { display: flex; align-items: center; gap: 12px; }
+.job-sides { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 28px; }
+.job-sides > div { display: grid; align-content: start; gap: 12px; }
+.job-sides dl { display: flex; flex-wrap: wrap; gap: 8px 26px; }
+.job-sides dt { color: var(--soft); font-size: 14px; }
+.job-sides dd { margin: 0; font-weight: 700; }
+.job-moves { display: grid; align-content: start; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.job-moves li { position: relative; display: flex; align-items: flex-start; gap: 10px; }
+.job-moves li:not(:last-child)::before { content: ''; position: absolute; left: 13px; top: 28px; bottom: -12px; width: 2px; background: #c9dafa; }
+.job-moves i { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #dfeaff; color: var(--blue); }
+.job-moves i svg { width: 15px; height: 15px; }
+.job-moves span { flex: 1; padding-top: 2px; }
+.job-moves span .role { padding-top: 0; }
+.job-moves time { padding-top: 3px; color: var(--soft); font-size: 14.5px; white-space: nowrap; }
+.job-moves .says-yes { font-weight: 650; }
+.job-moves .says-yes i { background: #cdebd7; color: #0b4a22; }
+.job-moves .says-no { color: var(--orange-text); font-weight: 650; }
+.job-moves .says-no i { background: var(--orange); color: #2b1200; }
+@media (max-width: 900px) { .call .job-check, .job-sides { grid-template-columns: minmax(0, 1fr); } }

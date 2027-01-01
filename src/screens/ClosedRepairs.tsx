@@ -7,8 +7,8 @@ import { groupRepairs, spentOn } from '@/lib/find';
 import { say, t } from '@/lib/language';
 import { costOf, unitName } from '@/lib/logic';
 import { titleShown } from '@/lib/problems';
-import { REPAIR_TYPES, SHORT_TYPES, typeClass, typeOf, type RepairType } from '@/lib/repairTypes';
-import { KindIcon } from '@/ui/kind';
+import { REPAIR_TYPES, SHORT_TYPES, typeOf, type RepairType } from '@/lib/repairTypes';
+import { KindIcon, typeIcons } from '@/ui/kind';
 import { BuildingName } from '@/ui/BuildingName';
 import { StoryDialog } from '@/ui/Story';
 import { Totals } from '@/ui/Totals';
@@ -53,8 +53,9 @@ export function ClosedRepairs({ data, pick, onPick }: { data: Data; pick: Pick; 
       </div>
       <div className="type-picks" role="group" aria-label={t('Kind of repair')}>
         {REPAIR_TYPES.map((x) => {
+          const Icon = typeIcons[x.id];
           const n = forTypes.filter((r) => typeOf(r) === x.id).length;
-          return <button key={x.id} type="button" className={`type-${x.id}`} aria-pressed={pick.type === x.id} disabled={!n && pick.type !== x.id} onClick={() => onPick({ type: pick.type === x.id ? '' : (x.id as RepairType) })}><i aria-hidden /> {t(SHORT_TYPES[x.id])} <small>{n}</small></button>;
+          return <button key={x.id} type="button" className={`type-${x.id}`} aria-pressed={pick.type === x.id} disabled={!n && pick.type !== x.id} onClick={() => onPick({ type: pick.type === x.id ? '' : (x.id as RepairType) })}><Icon aria-hidden /> {t(SHORT_TYPES[x.id])} <small>{n}</small></button>;
         })}
       </div>
       <p className="facts found-line" role="status"><b>{plural(list.length, 'closed repair')}</b>{spentOn(list) > 0 && `, ${t('{cost} in material', { cost: money(spentOn(list)) })}`}{limited && <button type="button" className="link" onClick={() => onPick({ ...NOTHING, by: pick.by })}><X aria-hidden /> {t('Clear all')}</button>}</p>
@@ -82,7 +83,7 @@ function Table({ id, data, list }: { id: string; data: Data; list: Repair[] }) {
             const b = data.buildings.find((x) => x.id === r.buildingId);
             const hours = [...(r.earlier ?? []), r].reduce((n, v) => n + (v.hours ?? 0), 0);
             return (
-              <tr key={r.id} className={typeClass(r)}>
+              <tr key={r.id}>
                 <td><button type="button" onClick={() => setStory(r)}><KindIcon title={r.title} type={r.type} /><span><b>{titleShown(r.title)}</b><small>{r.workDone || t('Work order {n}', { n: r.number })}</small></span></button></td>
                 <td><a className="where" href={r.unitId ? `#unit-${r.unitId}` : `#building-${r.buildingId}`}><BuildingName building={b} /><small>{unitName(data, r.unitId)}</small></a></td>
                 <td>{r.worker}</td>
